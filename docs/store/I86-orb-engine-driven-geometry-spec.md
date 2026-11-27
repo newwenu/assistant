@@ -74,7 +74,7 @@
 | C3 | 窗口尺寸 | 收起态窗口逻辑像素宽高 = 球尺寸 + 2×`ORB_CHROME_INSET` |
 | C4 | 硬约束·派生单点 | 派生公式只在 `assistant-config::ball_geometry` 一处实现；前端与其它 Rust 调用点只能调它或读回传值 |
 | C5 | 硬约束·运行期真值 | 运行期以窗口实际尺寸为准；除建窗与异常复位外，不得用常量假设窗口形状 |
-| C6 | 硬约束·前端不写窗口 | 前端禁止调用 `window.setSize` / `setPosition` 改动 Orb 几何；只能经命令 |
+| C6 | 硬约束·前端不写窗口 | 前端禁止调用 `window.setSize` 改动 Orb 几何，尺寸只能经命令；位置仅保留拖拽这一条既有路径（`src/orb/OrbDrag.tsx` 的 `setPosition`），其余定位一律走命令。既有拖拽代码不属本次改造范围、不得据本条删除或改写 |
 | C7 | 硬约束·包络不放大 | 派生后的窗口在两轴上都 ≤ 88px，且长边等于 88px（正方形时两轴均 88） |
 | C8 | 硬约束·取整一致性 | 派生使用 `f64 → round`，物理换算使用 `logical * scale → round`；同一函数内不得混用 `as u32` 截断与 `round` |
 | C9 | 硬约束·不破坏截图不变式 | 截图会话进行中，任何几何命令都必须是只读的 |
@@ -98,6 +98,7 @@ pub ball_height: Option<u32>,
 - `new()` 默认 `None`，表示「引擎尚未上报」，此时走正方形兜底。
 - 语义：**上次后端认可过的球尺寸**（逻辑像素），不是画板尺寸、不是窗口尺寸。
 - 兼容：旧 `orb-config.json` 缺这两个键，`serde(default)` 反序列化为 `None`，无需迁移。
+- **唯一写入口**：这两键只能由 `apply_orb_artboard_size` 命令写入。`patch_conf` 是通用 merge，而 orb 的 `ORB_SIDE_EFFECTS`（`src-tauri/src/cmd/config.rs`）只处理 `always_on_top` / `click_through`，任何 UI 或前端代码 patch 这两键都会造成「conf 已变、窗口未变」的静默漂移。因此 `apply_orb_conf` 必须先剔除 `ball_width` / `ball_height` 再合并（剔除后记一条 `warn` 日志），settings 侧也不得为它们生成可编辑控件。
 
 同步改动：
 
@@ -122,6 +123,11 @@ pub artboard_height: Option<f64>,
 
 - 语义：素材作者声明的画板宽高（逻辑单位），可小数。
 - 只有自定义 Rive 素材有伴生 manifest（`rive/custom-manifest.json`）；内置 `mascot.riv` 无 manifest，走运行时探测。
+- **来源优先级**：声明值只用于「引擎未就绪」的抢先上报，`rive.bounds` 才是真值。二者关系固定为：
+  1. manifest 就绪 → 立即上报一次声明值（首帧即正确比例）。
+  2. `rive.bounds` 就绪 → 与「已上报过的值」比较，`Math.round` 后两轴差均 ≤ 1 视为一致，不再上报；超出则**以 bounds 为准**再上报一次（修正作者的过期/错误声明），并记一条 `info` 日志。
+  3. 无 manifest 时跳过第 1 步，直接走第 2 步。
+  4. 同一 `(src|buffer)` 生命周期内 bounds 最多纠正一次，避免抖动。
 - 校验：`read_sibling_manifest` 反序列化后补一条校验——两字段要么都缺省，要么都 `> 0` 且 `<= 8192`；只给一半视为无效声明（记 warn 后按缺省处理）。
 - 写入侧不得丢字段：`src/settings/shared/renderers/RiveManifestEditor.tsx` 的 `toDraft` / `toManifest` 是从草稿重建整个 manifest 的，新增字段必须随草稿透传（否则用户在该编辑器里保存一次，就静默清掉素材已声明的画板尺寸）。本期只做透传，不做编辑 UI、不做自动填充（§10）。
 - 前向兼容代价：旧版应用读新版 manifest 会因 `deny_unknown_fields` 报错。安装路径在旧版上表现为「manifest invalid」，属可接受降级（用户可删伴生文件）。
@@ -160,10 +166,12 @@ pub fn apply_orb_artboard_size(
 | 入参状态 | 行为 | 返回 |
 |---|---|---|
 | 非有限、`<= 0`、`> 8192` | 拒绝 | `Err`（文案不面向用户，仅日志） |
-| 截图会话进行中 | 只读：派生并回传当前已认可几何 | `Ok`，`applied = false` |
-| 展开态（`inner_size` 任一轴 > 最大收起包络 88） | 落盘 `OrbConf`，不改窗 | `Ok`，`applied = false` |
-| 派生结果与当前窗口尺寸相同 | 幂等，不落盘不改窗 | `Ok`，`applied = false` |
+| 截图会话进行中 | 只读：**不做派生**，直接回传 conf 中已认可的几何（`ball_*` + `ball_window_logical()`） | `Ok`，`applied = false` |
+| 展开态（`inner_size` 任一轴 > 最大收起包络 88） | 派生并落盘 `OrbConf`，不改窗 | `Ok`，`applied = false`（回传**新派生**值） |
+| 派生结果与当前窗口尺寸相同 | 幂等，不落盘不改窗 | `Ok`，`applied = false`（回传当前窗口几何） |
 | 其它 | 保持球心 → 改窗 → 屏幕内 clamp → 落盘 | `Ok`，`applied = true` |
+
+截图分支必须回传**旧几何**而不是新派生值：此时窗口是全屏态，前端若拿到新 `ballWidth/ballHeight`，会立刻按新球尺寸渲染进旧窗口（hitbox 仍用未变的 `windowWidth`），出现裁切或露缝；而窗口要等会话结束后的下一次上报才会真正改。展开态分支相反——新值落盘后由 `collapse_orb_panel` 套用，回传新值才能让前端与「收起时将要用的几何」保持一致。
 
 命令注册：`src-tauri/src/ipc.rs` 的 `generate_handler` 增加 `cmd::apply_orb_artboard_size`（`ipc.rs` 现有 Orb 命令块在 14–22 行，插在 `cmd::snap_orb_to_screen` 之后）。前端调用不需要改 `src-tauri/capabilities/*.json`——那是核心/插件权限白名单，自有命令不受其约束。
 
@@ -342,13 +350,14 @@ impl OrbConf {
 
 1. `derive_ball_size` → 失败即 `Err`。
 2. `window_size` → `(ww, wh)`。
-3. 截图 / 展开态判定 → 落盘 `OrbConf`（仅当与 conf 现值不同）→ 返回 `applied = false`。
-4. 读 `outer_position` / `outer_size` / `scale_factor`。
-5. 当前物理窗口尺寸与目标换算值一致（`inner_size` 两轴 == `round(logical * scale)`）→ `applied = false`（幂等）。
-6. `keep_center` → `set_position` → `set_size(LogicalSize)`。
-7. `ensure_orb_on_screen`（新尺寸）→ 若返回新坐标则 `set_position`。
-8. 落盘 `OrbConf`：`ball_width/height` + 实际 `position_x/y`。
-9. 返回实际生效的 `OrbBallGeometryDto`。
+3. 截图判定优先：`crate::screenshot::is_active()` → **不派生、不落盘、不改窗**，直接回传 conf 已认可几何（§3.4）。
+4. 展开态判定（`inner_size` 任一轴 > 88）→ 落盘 `OrbConf`（仅当与 conf 现值不同）→ 回传新派生值，`applied = false`。
+5. 读 `outer_position` / `outer_size` / `scale_factor`。
+6. 幂等判定：`inner_size` 两轴与 `round(logical * scale)` 相等即视为一致 → `applied = false`。若后续发现某缩放比下换算不闭合，改用 `(inner / scale).round() == logical` 比较，二者择一、不得同时存在。
+7. `keep_center` → `set_position` → `set_size(LogicalSize)`。
+8. `ensure_orb_on_screen`（新尺寸）→ 若返回新坐标则 `set_position`。
+9. 落盘 `OrbConf`：`ball_width/height` + 实际 `position_x/y`。
+10. 返回实际生效的 `OrbBallGeometryDto`。
 
 单位约定：`derive_ball_size` / `window_size` 全程逻辑像素；与窗口 API 交互前统一 `logical * scale_factor → round` 转物理，回传 DTO 用逻辑值。
 
@@ -370,6 +379,8 @@ pub fn ensure_orb_on_screen(
 ```
 
 > 现状 `ensure_orb_on_screen` 的 `win_w/win_h` 已是双轴，只有 `hitbox_size` 是单值；巡检路径也已传 `size.width/size.height`。所以双轴化只需改 `hitbox_size` 与 `anchor_bottom_right`，再补齐「建窗路径仍用单值 `collapsed_phys`」这一处。
+>
+> `hitbox_*` 的语义沿用现状：函数内部把视觉框算成 `(win + inset, hitbox_*)`，因此传**窗口尺寸**会让视觉框在右、下各多 `chrome_inset`（当前 `snap_orb_to_screen` 就是这么传的）。本次**只做单值→双轴，不改语义**：不要顺手改成传 `win - 2*inset`，那会改变 clamp 边界且现有测试未覆盖该差异。若要修正，另开一条变更并补测试。
 
 ### 5.5 尺寸消费点改造
 
@@ -428,7 +439,7 @@ export interface MascotRendererProps {
 
 | 渲染器 | 来源 | 时机 |
 |---|---|---|
-| Rive（`RiveMascot.tsx`） | `rive.bounds`（用 `maxX-minX` / `maxY-minY`，包围盒可能带非零 `minX/minY`） | `rive` 就绪后轮询到 `bounds` 有效（宽高均 `> 0`）；上限 2s，超时记 warn 放弃 |
+| Rive（`RiveMascot.tsx`） | `rive.bounds`（用 `maxX-minX` / `maxY-minY`，包围盒可能带非零 `minX/minY`） | **回调优先**：`useRive` 的 `onRiveReady(rive)`（或参数里的 `onLoad`）触发时读一次 `bounds`；无效时才降级为 rAF 轮询（上限 2s，超时记 warn 放弃） |
 | Rive 声明值优先 | `manifest.artboardWidth/Height` | manifest 就绪即可上报，不必等引擎 |
 | GIF（`GifMascot.tsx`） | `<img>` 的 `naturalWidth/Height` | `onLoad` 回调 |
 | SVG（`GhostyMascot.tsx`） | `VIEWBOX`（正方形） | 挂载即上报一次 |
@@ -554,7 +565,7 @@ setBallGeometry: (g: { ballWidth: number; ballHeight: number;
 | R2 | 取整导致盒子比例与画板差 0.1%~0.2% | `Fit.Contain` 留亚像素空档，透明窗口不可见；禁止用小数窗口尺寸换取零误差 |
 | R3 | 前后端各算一遍导致 1px 双源 | C4 单点派生 + 前端只读回传值（前端代码中不得出现 84→短边 的推导） |
 | R4 | 极端长条窗口命中区过窄 | `ORB_BALL_MIN_SHORT_EDGE = 24`；低于则截断（窗口仍 24 短边，用户可抓） |
-| R5 | 探测晚于 settling 完成 → 可见跳变 | 命令改窗在一帧内完成；可接受。后续若要彻底消除，需在 `collapseOrbOnInit` 前 await 首次探测（列为 §10 优化项，不在本期） |
+| R5 | 探测晚于 settling 完成 → 改窗发生在可见期 | 可见像素不移动：`keep_center` 保持球心、`.orb-hitbox` 是 flex 居中，变的只是窗口四周透明边（由 2px 收为 2px 内侧、外侧死区由 20px 收为 4px）。因此不构成「球跳一下」，允许发生在 settling 之后。彻底消除需在 `collapseOrbOnInit` 前 await 首次探测（列为 §10 优化项，不在本期） |
 | R6 | 展开态改窗打断面板 | D12：展开态只落盘不改窗 |
 | R7 | 截图期间改窗破坏快照 | D13 + C9：只读返回 |
 | R8 | conf 与实际窗口不一致（外部改窗、异常退出） | D9：运行期以窗口实测为准；conf 只是提示 |

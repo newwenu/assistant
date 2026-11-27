@@ -63,8 +63,8 @@
 
 | 编号 | 事实 | 位置 |
 |---|---|---|
-| N1 | `zh-CN.json` 2,708 行 / 112 KB，13 个顶级域；已逐域统计的四个域叶子键数为 `settings` 653、`vault` 501、`chat` 351、`tools` 134 | `src/i18n/locales/zh-CN.json` |
-| N2 | `en-US.json` 2,735 行 / 117 KB，与 zh-CN 同结构；两文件是全仓最易冲突的单文件 | `src/i18n/locales/en-US.json` |
+| N1 | `zh-CN.json` 2,735 行 / 83,427 字节，13 个顶级域 / 2,082 个叶子键（P0 实测，逐域见 §3.2） | `src/i18n/locales/zh-CN.json` |
+| N2 | `en-US.json` 2,762 行 / 117,718 字节，13 个顶级域 / 2,082 个叶子键，与 zh-CN 键集完全对齐（`check-i18n-parity` 现全绿）；两文件是全仓最易冲突的单文件 | `src/i18n/locales/en-US.json` |
 | N3 | 前端 `i18n.init` 静态 `import` 两份 JSON，并把 `I18nPath` 由 `typeof zhCN` 的深度键联合类型推导 | `src/i18n/index.ts` |
 | N4 | Rust 侧 `include_str!` 嵌入两份 JSON，`build.rs` 对两文件逐字节算 FNV 指纹写入 `ASSISTANT_I18N_CATALOG_REVISION` | `src-tauri/crates/assistant-i18n/src/lib.rs`、`build.rs` |
 | N5 | `check-i18n-parity.mjs` 以 zh-CN 为基准，逐文件比对键集、占位符与空文案；它假定「一个 locale 一个文件」 | `scripts/check-i18n-parity.mjs` |
@@ -73,10 +73,13 @@
 | N8 | 设置页注册表 305 行 / 274 非空：9 个 `definePage` 硬编码 + 章节定义 + `defineConfSlot`；页面组件分散在 `src/settings/{pages,overview,provider,mcp}` 四处 | `src/settings/core/registry/builtinRegistry.ts` |
 | N9 | 特性聚合已是正确范式：`loadFeatures()` 按 `__VAULT_ENABLED__` / `__TIMEKEEPER_ENABLED__` / `__SERIAL_DEBUG_ENABLED__` 条件 `import`，再 `aggregate` 合并路由、侧边栏、配置槽 | `src/features/registry.ts` |
 | N10 | `assistant-tools` 17,499 非空行 / 97 文件（`src/`），22 个第三方直接依赖，5 个子模块 `contract` / `mcp` / `os` / `runtime` / `sandbox`；`runtime` 引用 `os`、`os` 引用 `runtime`，`mcp` 无内部引用 | `src-tauri/crates/assistant-tools/`、`crate-architecture.md` 的 crate 规模表 |
-| N11 | `cmd/storage` 5,856 非空行 / 28 文件，`mod.rs` 仅 211 行，已按 `entries` / `inventory` / `reclaim` / `sample` 四域切分；命令体仍直接持有 `rusqlite` 语句 | `src-tauri/src/cmd/storage/` |
+| N11 | `cmd/storage` 6,064 非空行 / 29 文件（P0 实测），`mod.rs` 213 行，已按 `entries` / `inventory` / `reclaim` / `sample` 四域切分；但**原始 SQL 只剩一处**：`ledger.rs` 的 1 个 `.prepare(` + 1 个 `.query_map(`（跨 `attachment_refs` / `conversations` 的 LEFT JOIN），其余 28 个文件已是纯计算（清单遍历、采样缓存、条目装配），只调 `assistant_storage::*` | `src-tauri/src/cmd/storage/` |
 | N12 | 编译耗时归属：workspace 自身 13 crate 合计 71.2s（6.5%），第三方 93.5%；vault 三件套整体关闭可省 48 包 / 78.2s / 7.2%，wall 收益 5~15s | `compile-time-attribution.md` |
 | N13 | `ipc.rs` 114 行 / 112 非空，`generate_handler!` 集中注册且**无任何 `#[cfg]`**；`assembly_contract.rs` 对此有硬断言 | `src-tauri/src/ipc.rs` |
 | N14 | `cmd/mod.rs` 175 行 / 162 非空，`CONF_APPLIERS` 为静态注册表；后端命令注册已是「单一来源 + 生成式宏」，不存在手写中心表问题 | `src-tauri/src/cmd/mod.rs` |
+| N15 | Rust 侧 locale 是**独立小目录**，不是前端目录的副本：10 个顶级域 / 49 个叶子键 / 每文件 81 行 / 2.3 KB 与 3.5 KB，键集合（`app` / `tray` / `orb` / `chat` / `conversation` / `window` / `timekeeper` / `error` / `agent` / `agent_mode`）与前端 13 域**无交集**（P0 实测：`onlyRust` 49、`onlyFe` 2,082） | `src-tauri/crates/assistant-i18n/locales/` |
+| N16 | 12 个文件硬编码 locale JSON 路径，直接 `import zhCN from "@/i18n/locales/zh-CN.json"`：`src/i18n/i18next.d.ts`、`src/i18n/index.ts` 与 10 个测试文件（`vault/core/__tests__/vaultEvents.test.ts`、`settings/__tests__/permissionOutcomes.test.ts`、`settings/pages/storage/__tests__/{entryManageDialog,entryOpenDir,lexicon}.test.ts`、`features/orchestration/__tests__/cardKinds.test.ts`、`features/canvas/__tests__/preset.test.ts`、`chat/tool/__tests__/{approvalPresentation,approvalRulesUi}.test.ts`、`chat/tool/__tests__/panelStructure.test.ts` 用路径字符串数组） | 见左列 |
+| N17 | `src/tools` 的 27 个目录中 `serial_debug` / `timekeeper` 与 `config/features.json` 的 id 集合相交（G5 的「无交集」断言现状即红）；`framework` / `ui` / `__tests__` 三个目录不是工具条目，G5 的「目录与 `meta.ts` 一一对应」需排除名单 | `src/tools/`、`config/features.json` |
 
 **取证结论**：四个根因按 ROI 排序为
 
@@ -103,13 +106,22 @@
 
 | 域 | 叶子键 | 变化原因 |
 |---|---|---|
-| `settings` | 653 | 设置页文案，随设置项增长 |
+| `settings` | 673 | 设置页文案，随设置项增长 |
 | `vault` | 501 | 保险库特性，随 vault 特性演进 |
 | `chat` | 351 | 会话与对话流 |
 | `tools` | 134 | 工具名与描述 |
-| 其余 9 域 | 未逐域统计 | P1 动手前用同一脚本补测并写入任务清单 |
+| `common` | 101 | 跨域共用词 |
+| `observation` | 90 | 观察页 |
+| `history` | 88 | 历史会话列表 |
+| `canvas` | 66 | 画布特性 |
+| `orch` | 32 | 编排特性 |
+| `command` | 18 | 命令面板 |
+| `workspace` | 12 | 工作区 |
+| `screenshot` | 12 | 截图 |
+| `mini` | 4 | 迷你窗 |
+| **合计** | **2,082** | 13 域，两语言一致（P0 实测快照） |
 
-规模已明显偏大的域（`settings` / `vault`）在 P1 只做「文件级」切分，**不做二次拆分**：域内再按子域切会破坏「文件内容即该域对象」这条简单规则，且 `settings` 的 653 键按子页分布本就随功能变化，冲突面已被文件边界挡住（J1 的变化原因判据不要求进一步细分）。
+规模已明显偏大的域（`settings` / `vault`）在 P1 只做「文件级」切分，**不做二次拆分**：域内再按子域切会破坏「文件内容即该域对象」这条简单规则，且 `settings` 的 673 键按子页分布本就随功能变化，冲突面已被文件边界挡住（J1 的变化原因判据不要求进一步细分）。
 
 ### 3.3 注册表收集模型
 
@@ -139,12 +151,14 @@ assistant-app             → 以上全部 + 既有 13 crate
 
 ### 3.5 命令层薄化模型
 
-`cmd/storage` 的职责收窄为三段，业务编排下沉到 `assistant-storage`：
+`cmd/storage` 的职责收窄为三段，**原始 SQL**下沉到 `assistant-storage`（P0 实测只剩 1 处，N11）：
 
 | 层 | 只允许 | 禁止 |
 |---|---|---|
-| `cmd/storage/*.rs` | 取 `State<DbState>`、参数校验、调 `assistant_storage::ops::*`、DTO 映射、发事件 | SQL 语句、事务编排、多表读写顺序 |
+| `cmd/storage/*.rs` | 取 `State<DbState>`、参数校验、调 `assistant_storage::*`、DTO 映射、发事件、DTO 侧装配与遍历计算 | SQL 语句、`rusqlite` 符号、事务编排 |
 | `assistant_storage::ops::*` | 收 `&Connection`，完成读写与事务，返回领域结构 | 依赖 `tauri`、依赖 DTO、发事件 |
+
+> 口径澄清（P0 修订）：本规格不要求把 `cmd/storage` 的 6,064 行全部搬到 `assistant-storage`。只有「SQL 与事务」属于越界职责；`entries/assemble`（607 行）、`sample/cache`（680 行）、`inventory/walk`（419 行）等是面向 DTO 的装配与计算，留在命令层不违反「命令层薄」——它们不含 SQL，也不改多表顺序。
 
 ---
 
@@ -154,19 +168,21 @@ assistant-app             → 以上全部 + 既有 13 crate
 
 | 编号 | 契约 |
 |---|---|
-| S1 | 目录为 `src/i18n/locales/<locale>/<domain>.json` 与 `src-tauri/crates/assistant-i18n/locales/<locale>/<domain>.json`；`<locale>` 与 `SHIPPED_LOCALES` 一致 |
-| S2 | `<domain>` 必须是合法 JSON 键，且等于该文件的顶级键；文件内容是**对象**，不允许数组或标量作根 |
+| S1 | 目录为 `src/i18n/locales/<locale>/<domain>.json`；`<locale>` 与 `SUPPORTED_LOCALES` 一致。Rust 侧 `src-tauri/crates/assistant-i18n/locales/*.json` 保持现状（N15 / X10） |
+| S2 | 文件名（去 `.json`）必须属于 13 个允许域名集合；文件根是**该域对象本身**（不加域名外壳），合并时以文件名为键；根必须是对象，不允许数组或标量 |
 | S3 | 文件内键名**不得包含 `.`**（禁止扁平化，J2 / N6） |
 | S4 | 同一 locale 跨域扁平键集合唯一；两语言的域文件集合相等 |
-| S5 | 前端生成索引 `src/i18n/locales/index.generated.ts` 由脚本产出，导出 `zhCN` / `enUS` 两个字面量对象；禁止手改（J3 / J9） |
-| S6 | Rust 侧 `include_str!` 清单由 `build.rs` 生成到 `$OUT_DIR/catalog.rs`；`src/lib.rs` 不出现硬编码 locale 路径；指纹覆盖全部域文件 |
-| S7 | 文案只允许一个权威副本方向：前端与 Rust 两份目录的扁平键集合必须一致（新增门禁 G9；基线在 P1 开工时实测） |
+| S5 | 前端生成索引 `src/i18n/locales/index.generated.ts` 由脚本产出，导出 `zhCN` / `enUS` 两个字面量对象（显式 `import` 各域 JSON + 以域名为键合并，保持字面量类型）；禁止手改（J3 / J9） |
+| S6 | Rust 侧 `include_str!` 清单与 `build.rs` 指纹机制维持现状（已覆盖两份 JSON）；本规格不改其结构，只在其键集发生变化时保持指纹重算（既有行为） |
+| S7 | 前端目录是文案的**唯一权威副本**；Rust 目录是独立小目录（10 域 / 49 键，N15），与前端键集不要求相等，但**其内部两语言键集必须一致**（G9） |
+| S8 | `src/i18n/i18next.d.ts` **不参与生成**，仅声明 module augmentation，并从 `index.generated` 取类型；不得再出现 `locales/zh-CN.json` / `locales/en-US.json` 字面路径（G1）。生成索引同时是运行时资源与类型来源 |
+| S9 | `I18nPath` 是 zh-CN 的编译期唯一真源。`translateKey` 的 `key` 参数**保持 `string`**（I1 公开 API 不变，实测收窄会连带 38 文件 / 83 处调用报错，其中绝大多数是注册表派生的动态键）；字面量键的存在性由 G11 扫描门禁兜底，组件内 `useTranslation()` 的 `t` 由 i18next 的 `CustomTypeOptions.resources = typeof zhCN` 在编译期约束。测试里的文案键数组用 `as const satisfies readonly I18nPath[]`，不得用 `string[]` + 运行时 `pick` 做存在性断言；**en-US 存在性由 G3 独占**，测试不得重复 |
 
 ### 4.2 注册表契约
 
 | 编号 | 契约 |
 |---|---|
-| C1 | `src/tools/<id>/meta.ts` 默认导出一个 `defineTool(...)` 结果；`id` 与目录名一致 |
+| C1 | `src/tools/<id>/meta.ts` 默认导出一个 `defineTool(...)` 结果；`id` 与目录名一致。未接入的草稿目录可不提供 `meta.ts`（glob 收集不到即不显示，G5 判 warn） |
 | C2 | `src/tools/framework/registry.ts` 只做 glob + 排序 + 导出，不含任何 `defineTool` 字面量调用（G5） |
 | C3 | `src/settings/core/registry/pages/<id>.ts` 默认导出一个 `definePage(...)` 结果；`id` 与文件名一致；`order` 唯一（G6） |
 | C4 | `builtinRegistry.ts` 只做 glob + 排序 + 聚合导出 + 章节 / 配置槽定义，不含 `definePage` 字面量调用（G6） |
@@ -187,7 +203,7 @@ assistant-app             → 以上全部 + 既有 13 crate
 
 | 编号 | 契约 |
 |---|---|
-| D1 | `cmd/storage/*.rs` 不出现 `rusqlite` 符号（`prepare(` / `execute(` / `transaction(`）与 SQL 关键字字面量（G8） |
+| D1 | `cmd/storage/*.rs` 不出现 `rusqlite` 符号（`prepare(` / `execute(` / `transaction(` / `query_map(` / `query_row`）与 SQL 关键字字面量（G8）；DTO 侧装配与遍历计算不在约束范围内（§3.5） |
 | D2 | `assistant_storage::ops` 不依赖 `tauri`、不依赖 `assistant-protocol` 的 DTO、不发事件 |
 | D3 | 命令签名、命令名、事件名、DTO 形状全部不变（前端零改动） |
 
@@ -199,10 +215,11 @@ assistant-app             → 以上全部 + 既有 13 crate
 
 | 现状 | 目标 |
 |---|---|
-| `src/i18n/locales/zh-CN.json`（2,708 行） | `src/i18n/locales/zh-CN/<domain>.json`（13 个文件，单文件最大约 650 叶子键） |
-| `src/i18n/locales/en-US.json`（2,735 行） | `src/i18n/locales/en-US/<domain>.json` |
+| `src/i18n/locales/zh-CN.json`（2,735 行 / 2,082 键） | `src/i18n/locales/zh-CN/<domain>.json`（13 个文件，单文件最大 `settings` 673 键） |
+| `src/i18n/locales/en-US.json`（2,762 行 / 2,082 键） | `src/i18n/locales/en-US/<domain>.json` |
 | 静态 `import` 两份 JSON | `src/i18n/locales/index.generated.ts`（生成，显式 import + 合并） |
-| `src-tauri/crates/assistant-i18n/locales/*.json` | 同构目录化；`build.rs` 遍历生成 `include_str!` 清单与指纹 |
+| 12 个文件硬编码 `zh-CN.json` / `en-US.json` 路径（N16） | 改为从生成索引导入（`src/i18n/i18next.d.ts` + 10 个测试文件 + `src/i18n/index.ts`） |
+| `src-tauri/crates/assistant-i18n/locales/*.json`（81 行 / 49 键） | **不动**（X10）：独立小目录，与前端键集无交集，目录化收益为零 |
 
 ### 5.2 工具注册表
 
@@ -233,8 +250,9 @@ assistant-app             → 以上全部 + 既有 13 crate
 
 | 现状 | 目标 |
 |---|---|
-| `cmd/storage/*.rs` 直接持有 SQL 与事务 | 读写与事务迁到 `assistant-storage/src/ops/{entries,inventory,reclaim,sample}.rs`；命令体只剩校验 + 调用 + DTO 映射 + 发事件 |
-| `cmd/storage/mod.rs` 211 行汇总 | 保持为子模块声明与命令入口清单，行数目标不设（J1） |
+| `cmd/storage/ledger.rs` 直接持有 1 处 SQL（LEFT JOIN `attachment_refs` × `conversations`） | 该查询迁到 `assistant-storage/src/ops/ledger.rs`（收 `&Connection`）；命令体只剩取锁 + 调用 + DTO 装配 |
+| 其余 28 个文件已是纯计算，无 SQL（N11） | **不动**：`entries/assemble`、`sample/cache`、`inventory/walk` 等是 DTO 侧装配与遍历计算，下沉只会搬家不减少职责；D1 只约束 SQL 与 `rusqlite` 符号 |
+| `cmd/storage/mod.rs` 213 行汇总 | 保持为子模块声明与命令入口清单，行数目标不设（J1） |
 
 ---
 
@@ -259,16 +277,17 @@ assistant-app             → 以上全部 + 既有 13 crate
 
 | 编号 | 门禁 | 断言 | 现状基线 |
 |---|---|---|---|
-| G1 | 文案域文件自洽 | 两语言域文件集合相等；文件名 = 允许顶级键集合；每个文件根为对象；键名不含 `.`；同语言跨域扁平键唯一 | 新门禁，P1 落地时启用 |
-| G2 | 生成索引新鲜 | `npm run i18n:index:check`（`git diff --exit-code`） | 随 P1 启用 |
-| G3 | 双语对齐（沿用） | `check-i18n-parity.mjs` 改为按**域文件名**配对遍历，逐域比对键集 / 占位符 / 空文案 | 现覆盖两文件，P1 扩为两目录 |
-| G4 | Rust 目录化 | `assistant-i18n/src/lib.rs` 不出现硬编码 locale 路径；`build.rs` 生成清单覆盖全部域文件，指纹变化必触发重编译 | 新门禁 |
-| G5 | 工具注册表收集 | `registry.ts` 无 `defineTool(` 字面量；`src/tools/*/meta.ts` 与 `src/tools/*` 目录一一对应；`id` 唯一且等于目录名；`src/tools` 目录名与 `config/features.json` id 集合无交集 | 现为 24 处硬编码 |
+| G1 | 文案域文件自洽 | 两语言域文件集合相等且属于 13 个允许域名；每个文件根为对象；键名不含 `.`；同语言跨域扁平键唯一；`i18next.d.ts` 从 `index.generated` 导入且不含单文件字面路径；生成索引不含 `Record<` / `as `（R1 / S8） | 已落地（P1b，`check-i18n-structure.mjs`） |
+| G2 | 生成索引新鲜 | `npm run i18n:index:check`（`git diff --exit-code`） | 已落地（P1a，`gen-i18n-index.mjs --check`） |
+| G3 | 双语对齐（沿用） | `check-i18n-parity.mjs` 按**域文件名**配对遍历两语言目录，逐域比对键集 / 占位符 / 空文案；它是**跨语言存在性的唯一门禁**，逐特性的 en-US 存在性循环不得重复（S9） | 已按域遍历（P1a 落地）；测试侧重复断言已清理（P1c） |
+| G4 | ~~Rust 目录化~~ **已撤销**（P0 修订）：Rust 目录是 81 行 / 49 键的独立小目录（N15），目录化收益为零，改为 X10；`build.rs` 指纹机制不改 |
+| G5 | 工具注册表收集 | `registry.ts` 无 `defineTool(` 字面量且使用 `import.meta.glob`；**已登记**条目（存在 `meta.ts` 的目录，排除 `framework` / `ui` / `__tests__`）须默认导出 `defineTool(...)`、`id` 唯一且等于目录名、`order` 唯一；`src/tools` 目录名与 `config/features.json` id 集合无交集（未接入草稿同样拦）。**两档分级**：`error` = 无默认导出 / 缺 `name` `description` `icon` `component` / `id` 缺失或不等于目录名 / `id` 重复 / 目录名撞特性 id / `registry.ts` 残留 `defineTool(` 或无 glob；`warn` = 目录无 `meta.ts`（未接入草稿，不显示即合法）/ `order` 未声明或重复 / 缺 `keywords`（分类退化） | 已落地（P2a，`check-tool-registry.mjs`；P2a 修订见 §13） |
 | G6 | 设置页收集 | `builtinRegistry.ts` 无 `definePage(` 字面量；`pages/*.ts` 与 `definePage` 一一对应；`id` 等于文件名；`order` 唯一 | 现为 9 处硬编码 |
 | G7 | crate 边界 | `cargo metadata` 断言 `assistant-tool-contract` 无 workspace 内部依赖；源码扫描 `runtime/**` 无 `use crate::os::`、`os/**` 无 `use crate::runtime::` | 现为双向引用（N10） |
-| G8 | 命令层薄 | `cmd/storage/**` 的 `rusqlite` 符号与 SQL 关键字字面量计数为 0 | P0-3 实测基线（P4 开工前置）。**未测 ≠ 可接受现状**：若基线非 0，先立「命令层穿透 SQL」缺陷条目并收口，不得以「先落不新增」代替修复——「不新增」只防恶化，不闭合缺陷 |
-| G9 | 双副本一致 | 前端 `src/i18n/locales/<locale>/` 与 Rust `assistant-i18n/locales/<locale>/` 的扁平键集合一致 | P0-4 实测基线（P1 开工前置）。**未测 ≠ 可接受现状**：若基线已不一致，说明前后端各持一份漂移的 locale 事实，先立缺陷条目并收口，再启用门禁 |
+| G8 | 命令层薄 | `cmd/storage/**` 的 `rusqlite` 符号与 SQL 关键字字面量计数为 0 | **P0-3 实测基线非 0**：仅 `ledger.rs` 1 处（1 `.prepare(` + 1 `.query_map(` + 内联 JOIN SQL），其余 28 文件已无 SQL。P4 只需收口这一处，非「未测」状态 |
+| G9 | Rust 目录内双语一致 | `assistant-i18n/locales/zh-CN.json` 与 `en-US.json` 的扁平键集合、占位符一致（与前端键集**不**比对，S7 / N15） | **P0-4 实测基线已一致**（各 49 键 / 10 域），但现无门禁 → P1 直接启用 |
 | G10 | 关闭态不回退 | 既有 `feature-bundle-guard` + `assert-feature-absent` 在 slim 态全绿；且新增断言：`src/tools` 与 `pages` 的 glob 结果不包含任何特性 id | 现全绿，改造后必须仍全绿 |
+| G11 | 文案引用完整性 | `scripts/check-i18n-usage.mjs` 扫描 `src/**` 中 `translateKey("…")` / `t("…")` 的**字面量**键，必须存在于 zh-CN 键表；动态键（模板串 / 变量 / 注册表派生）不在扫描范围，靠 `I18nPath` 与 G3 兜底；豁免清单 `EXEMPT_LITERALS` 显式登记在脚本内并写理由 | 已落地（P1c）。实测 1,451 处字面量键全命中，零豁免 |
 
 门禁接入方式：与既有脚本一致，挂到 `npm run lint` 或 CI 对应步骤；新增脚本必须能在无网络、无构建产物的情况下跑完（纯文件扫描）。
 
@@ -293,14 +312,14 @@ assistant-app             → 以上全部 + 既有 13 crate
 
 | 编号 | 验收项 | 判定 |
 |---|---|---|
-| A1 | 文案域文件化完成 | 13 域 × 2 语言文件齐备；`zh-CN.json` / `en-US.json` 单文件删除；G1–G4 全绿 |
+| A1 | 文案域文件化完成 | 13 域 × 2 语言文件齐备；`zh-CN.json` / `en-US.json` 单文件删除；12 处硬编码路径改为从生成索引导入（N16）；G1–G3 / G9 全绿（G4 已撤销） |
 | A2 | 文案行为等价 | 同一组抽样键（每域 ≥3 个，含插值与复数）在两语言下渲染结果与改造前逐字符一致 |
 | A3 | 文案冲突面下降 | 单个文案改动触及的文件数 ≤ 2（一个域 × 两语言）；改造前为 2（整文件 × 两语言）但冲突粒度为整文件 |
 | A4 | 工具注册表收集完成 | `registry.ts` 行数下降且不含 `defineTool`；工具总数仍为 24（含特性工具关闭态下为 22）；工具页顺序与改造前快照一致 |
 | A5 | 设置页收集完成 | 9 页全部由 `pages/*.ts` 提供；设置页顺序与改造前一致；`order` 唯一 |
 | A6 | 特性归口正确 | 关闭 `timekeeper` / `serial_debug` 时，产物无其工具元数据、无其文案；开启时功能与改造前一致 |
 | A7 | crate 边界达成 | `assistant-tool-contract` 独立且零内部依赖；`runtime ↔ os` 环消失；`cargo build` 与全部既有测试通过 |
-| A8 | 命令层薄化达成 | `cmd/storage` 无 SQL 与 rusqlite 符号；前端零改动；存储相关测试全绿 |
+| A8 | 命令层薄化达成 | `cmd/storage` 无 SQL 与 rusqlite 符号（P0 基线仅 `ledger.rs` 1 处，收口后为 0）；前端零改动；存储相关测试全绿 |
 | A9 | 门禁全绿 | G1–G10 在默认态与 slim 态下均通过；`npm run contract:verify` 无差异 |
 | A10 | 文档同步 | `crate-architecture.md` 的 crate 数与统计已更新（若 P3 完成）；本规格的「现状取证」标注为快照，不追改 |
 
@@ -321,18 +340,21 @@ assistant-app             → 以上全部 + 既有 13 crate
 | X7 | 不改 `assistant-agent` / `assistant-providers` 的 crate 结构 | 规模大但与「难分头改」无直接因果；若 P5 体检认定其职责数 ≥3 且边界可切，另立规格处理，不在本规格内顺手做 |
 | X8 | 不在本规格内调整 `settings` / `vault` 域内部的二级切分 | 域内二次切分破坏「文件内容即域对象」规则，收益不确定（§3.2） |
 | X9 | 不改命令注册方式（`generate_handler!` / `CONF_APPLIERS`） | 后端已是单一来源 + 生成式宏（N13 / N14），无手写中心表问题 |
+| X10 | 暂不把 Rust 侧 locale 目录化（`assistant-i18n/locales/` 保持两份单文件） | P0 实测：10 域 / 49 键 / 81 行 / 2.3 KB，且键集与前端无交集（N15）；切 10 个文件只增文件数，变化原因本已单一（托盘 / 悬浮球 / agent 文案），J1 判据已满足 |
+| X11 | 不引入 i18n 类型生成器（`i18next-resources-for-ts` / `i18next-cli` / `typesafe-i18n`） | 生成器解决的是「TS 拿不到资源确切类型」；本项目资源在 `src/` 内、`resolveJsonModule` 已开，`typeof zhCN` 直接是字面量键树（S5 / S8）。生成版还要保留手写 `i18next.d.ts`，净增依赖 + 生成物 + 新鲜度门禁，`I18nPath` 精度零提升 |
 
 ### 10.1 不做项的重开条件
 
-X 表多数是原则性拒绝（X1–X3、X5、X6、X9）——判据不成立或无第二消费者，不需要触发条件。三项带时间性的「暂不」必须给触发条件，否则等同永久不做：
+X 表多数是原则性拒绝（X1–X3、X5、X6、X9、X11）——判据不成立或无第二消费者，不需要触发条件。四项带时间性的「暂不」必须给触发条件，否则等同永久不做：
 
 | 编号 | 重开触发条件 | 承接 |
 |---|---|---|
 | X4 | `os` / `sandbox` 的专属依赖出现「可关闭」选项（如 `windows` 可特性化到 slim 态），或关闭态产物实测因它们多带 ≥1 个 crate | 另立规格（本规格 J6 复审） |
 | X7 | P0 / P5 体检认定 `assistant-agent` 或 `assistant-providers` 职责数 ≥3 **且**存在可断言的边界（模块环或依赖面），并把结论写入体检记录 | 另立规格；体检节奏见 J8 |
 | X8 | P1 完成后按 `git log` 统计一次 `settings` / `vault` 域的冲突频率（同一文件被并行改动次数），若 ≥ 每 20 次提交 1 次则重新评估域内二级切分 | 本规格后续批次或另立规格 |
+| X10 | Rust 侧 locale 出现 ≥2 个独立变化方向（如托盘与 agent 文案由不同批次改动），或单文件超过 200 行 / 100 键 | 本规格后续批次（P1 同构范式可直接复用） |
 
-> 「暂不」与「不做」的差别只在有没有触发条件。X4 / X7 / X8 若无条件留在「不做」表里，等于把「等实测数据」写成「不做」，而实测数据（P0 / P5）本身没有节奏。
+> 「暂不」与「不做」的差别只在有没有触发条件。X4 / X7 / X8 / X10 若无条件留在「不做」表里，等于把「等实测数据」写成「不做」，而实测数据（P0 / P5）本身没有节奏。X11 无触发条件：其前提（资源在 `src` 内 + `resolveJsonModule`）是本仓的既定结构，若资源移出 `src` 或改用 YAML / JSON5，应先另立规格改资源形态，再谈类型生成器。
 
 ---
 
@@ -359,11 +381,22 @@ X 表多数是原则性拒绝（X1–X3、X5、X6、X9）——判据不成立�
 
 | 阶段 | 内容 | 主要门禁 | 风险等级 |
 |---|---|---|---|
-| P0 | 体检取数全部复用既有工具：`npm run docs:index`（逐文件行数 / 角色 / 导出，现生成不入库）+ `npm run probe:structure`（crate 规模与依赖边）；只对初筛候选补算非空行与职责数；补测 9 个未统计文案域的叶子键数；实测 G8 / G9 基线 | 无（产出记录进任务清单） | 低 |
-| P1 | 文案分域：前端 + Rust 两侧目录化、生成索引、build.rs 遍历、G1–G4 / G9 落地 | G1 G2 G3 G4 G9 | 低 |
-| P2 | 注册表收集：P2a 工具 meta 化 + 特性工具归口；P2b 设置页文件化 + 章节 / 配置槽分离 | G5 G6 G10 | 中 |
+| P0 | 体检取数全部复用既有工具：`npm run docs:index`（逐文件行数 / 角色 / 导出，现生成不入库）+ `npm run probe:structure`（crate 规模与依赖边）；只对初筛候选补算非空行与职责数；补测 9 个未统计文案域的叶子键数；实测 G8 / G9 基线。**已完成**（结论见任务清单「P0 结论」，据此修订本文 §2 / §3.2 / §3.5 / §4.1 / §4.4 / §5.1 / §5.5 / §7 / §9 / §10） | 无（产出记录进任务清单） | 低 |
+| P1 | 文案分域（仅前端）：13 域 × 2 语言目录化、生成索引、12 处硬编码路径改指向、G1–G3 / G9 / G11 落地、测试侧存在性断言按 S9 两分法收敛；Rust 侧不动（X10） | G1 G2 G3 G9 G11 | 低 |
+| P2 | 注册表收集：P2a 工具 meta 化 + 特性工具归口（含 G5 现状红项 `serial_debug` / `timekeeper`）；P2b 设置页文件化 + 章节 / 配置槽分离 | G5 G6 G10 | 中 |
 | P3 | crate 边界：P3a 消环（模块内）；P3b 拆 `assistant-tool-contract`；P3c 拆 `assistant-mcp` | G7 | 中高 |
-| P4 | 命令层薄化：`cmd/storage` 读写下沉到 `assistant-storage::ops`；G8 落地 | G8 | 中高 |
+| P4 | 命令层薄化：`cmd/storage` 的 SQL 下沉到 `assistant-storage::ops`（P0 实测仅 `ledger.rs` 1 处）；G8 落地 | G8 | 低 |
 | P5 | 持续体检：按 J8 触发条件滚动执行；本规格不设终止点 | 无 | 低 |
 
 阶段内的具体任务、勾选状态与实测记录见 [I82-slicability-optimization-tasklist](./I82-slicability-optimization-tasklist.md)。该清单是执行台账，本规格是口径；两者冲突以本规格为准。
+
+---
+
+## 13 修订记录
+
+| 日期 | 修订 | 依据 |
+|---|---|---|
+| 2026-11-27 | 初版 | — |
+| 2026-11-27 | P0 实测修订：§2 更正 N1 / N2 行数字节数，重写 N11，新增 N15（Rust locale 是独立小目录）、N16（12 处硬编码 locale 路径）、N17（`src/tools` 与特性 id 相交现状红）；§3.2 补全 13 域叶子键数（合计 2,082）；§3.5 / §4.4 / §5.5 收窄「命令层薄」到「SQL 与事务」（实测仅 1 处 SQL）；§4.1 S1 / S6 / S7 与 §7 G4 / G9 改写（撤销 Rust 目录化，G9 改为 Rust 目录内双语一致）；§5.1 增补硬编码路径改动面；§9 A1 / A8 对齐；§10 新增 X10 及重开条件；§12 阶段表更新（P1 仅前端、P4 降为低风险） | P0-1 / P0-2 / P0-3 / P0-4 实测；P0-6 规则（结论与取证冲突先改规格） |
+| 2026-11-27 | P1c 落地修订：§4.1 S9 改口径（`translateKey` 入参**保持 `string`**，收窄实测连带 38 文件 / 83 处动态键调用报错，与 I1 冲突；字面量键改由 G11 脚本兜底）；§7 G1 / G2 / G3 / G11 标记已落地并改写 G11 断言范围；§12 P1 阶段补 G11 与测试收敛 | P1c-6 / P1c-7 实测；I1 公开 API 不变 |
+| 2026-11-27 | P2a 落地修订：§7 G5 改口径——「`src/tools/*/meta.ts` 与目录一一对应」收窄为「**已登记**条目必须合规」，无 `meta.ts` 的目录视为未接入草稿（glob 收集不到即不显示，属合法状态），并引入 `error` / `warn` 两档分级（草稿、`order` 缺失/重复、缺 `keywords` 降为 warn）；§7 G5 标记已落地 | P2a-7 实测；用户口径：功能未完成不想接入属正常行为，门禁不得拦 |

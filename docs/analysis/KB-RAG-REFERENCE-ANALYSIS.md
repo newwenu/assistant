@@ -47,14 +47,14 @@
 | N3 | 全仓无 FTS5 / 向量检索 / embedding 调用实现。`assistant-providers/src` 内搜 `embed` 无匹配；仅在 `assets/models-dev.json` 有 `text-embedding` 系列的模型元数据，无对应端点代码 | `assistant-providers/src`、`assistant-providers/assets/models-dev.json` |
 | N4 | provider 层只有 chat / responses / messages 三类适配（openai、anthropic、gemini），**没有 embeddings 端点** | `assistant-providers/src` 模块划分见 [crate-architecture.md](../store/crate-architecture.md) §2.5 |
 | N5 | SQLite 走 `rusqlite` + `bundled-sqlcipher`；主 app 自身也直接依赖 `rusqlite`，该成本不可通过关闭特性省掉 | `src-tauri/Cargo.toml` 工作区依赖声明；[crate-architecture.md](../store/crate-architecture.md) §2.4 重要事实 |
-| N6 | 工具数据存储的关键词检索用的是 `LIKE`，不是 FTS；混淆只能整库（`PRAGMA key` 作用于连接） | [I27-tool-data-store-spec.md](../store/I27-tool-data-store-spec.md) §6.2 与 §「为什么整库而不是字段级」 |
+| N6 | 工具数据的旧草案曾规划关键词检索用 `LIKE`、混淆只能整库（`PRAGMA key` 作用于连接）；该草案已于 2026-11-27 撤销（I27 v2 改为明文文件 + 不建库） | [I27-tool-data-store-spec.md](../store/I27-tool-data-store-spec.md) §3.4（旧方案的否决理由） |
 | N7 | 前端已有 `fuse.js`，工具箱搜索为其先例（规格 I3（已归档））；它只做内存模糊匹配，不落盘、不跨进程 | `package.json` 依赖项 |
 | N8 | 全仓 docs 无 `sqlite-vec` / `tantivy` / `fastembed` 提及，检索基建路线目前是空白 | docs 全文检索 |
 | N9 | 会话/附件/工具历史/agent 模式的 SQLite 持久化已在 `assistant-storage`；会话历史本身**没有全文检索面** | [crate-architecture.md](../store/crate-architecture.md) §2.4 模块表 |
 | N10 | 主库 `assistant.db` **未加密**：`init_db` 只 `Connection::open` 后建表，无 `PRAGMA key`；`bundled-sqlcipher` 仅是编译选项 | `src-tauri/crates/assistant-storage/src/db.rs` |
-| N11 | 混淆档已有规格先例：固定常量密钥 + 无交互（I27，**Draft 未实现**）。vault 另走主密码派生 `DbKey` + 解锁（**已实现**），与知识库不同量级（§7.1） | [I27](../store/I27-tool-data-store-spec.md) §3、`assistant-vault/src/security_db/schema.rs` |
+| N11 | 混淆档**没有**可用的规格先例：I27 旧草案曾规划固定常量密钥混淆，但已于 2026-11-27 撤销（v2 不建库、不加密），仓内无实现。vault 另走主密码派生 `DbKey` + 解锁（**已实现**），与知识库不同量级（§7.1） | [I27](../store/I27-tool-data-store-spec.md) §3.4、`assistant-vault/src/security_db/schema.rs` |
 
-推论：知识库要落地，最小闭环需补齐 **embeddings 端点（N4）** 与 **检索层（N3/N8）** 两块，其余（存储、IPC、可选特性、配置组机制、混淆档位）都已有现成范式。档位约束见 §7.1。
+推论：知识库要落地，最小闭环需补齐 **embeddings 端点（N4）** 与 **检索层（N3/N8）** 两块；存储、IPC、可选特性、配置组机制均已有现成范式，**混淆档位没有可用先例**（N11），需在知识库规格内自行定义。档位约束见 §7.1。
 
 ---
 
@@ -192,7 +192,7 @@ C 栏写入文档时须标注「仅行为观察，无源码可溯源」，避免
 | 档位 | 密钥来源 | 用户交互 | 实际保护强度 | 现有实例与证据 |
 |---|---|---|---|---|
 | **明文** | 无 | 无 | 无 | `assistant.db`：`init_db` 只 `Connection::open` 后建表，**没有 `PRAGMA key`**（[db.rs](../../src-tauri/crates/assistant-storage/src/db.rs)） |
-| **混淆** | 二进制内固定常量 | 无 | 挡住「随手 sqlite3 打开 / 字符串扫描」，不抵抗逆向与内存读取 | **规格先例**：`tool-data.db`（[I27](../store/I27-tool-data-store-spec.md) §3）；该规格为 Draft 且**尚未实现**，仓内无 `tool_data` 相关代码 |
+| **混淆** | 二进制内固定常量 | 无 | 挡住「随手 sqlite3 打开 / 字符串扫描」，不抵抗逆向与内存读取 | **无可用先例**：I27 旧草案曾规划 `tool-data.db` 混淆，该草案已于 2026-11-27 撤销（v2 不建库、不加密），仓内无 `tool_data` 代码 |
 
 需要明确的一条事实：`rusqlite` 虽以 `bundled-sqlcipher` 编译（[Cargo.toml](../../src-tauri/Cargo.toml) 工作区声明），但**不设 key 的库就是普通 SQLite 文件**。因此会话、消息、附件引用目前均为明文落盘——这是既有且有意的事实（vault 之外的域不进加密信任边界），不是遗漏。
 
@@ -228,7 +228,7 @@ C 栏写入文档时须标注「仅行为观察，无源码可溯源」，避免
 | 形态 | 新特性 crate（如 `assistant-kb`），配置组 struct 放 crate 的 `conf.rs`、DTO 放该特性契约域，改完跑 `npm run contract:gen` | 与 vault 的配置归属规则一致（`.trae/rules/project_rules.md` 类型安全规范） |
 | 可选性 | `config/features.json` + Cargo feature + `feature_mounts.rs` 挂载表 | vault 已有完整先例，见 [feature-optional-binary-spec.md](../store/feature-optional-binary-spec.md) |
 | 存储 | `rusqlite`（bundled-sqlcipher）+ 派生索引库独立路径 | 参考 DeepSeek Harness 的「派生库 + 单 owner」；混淆只能整库，无法字段级（N6） |
-| 混淆 | 整库 `PRAGMA key`，固定常量密钥、无交互 | 与 [I27-tool-data-store-spec.md](../store/I27-tool-data-store-spec.md) 一致；档位对照见 §7.1，索引库必须同档（E4） |
+| 混淆 | 整库 `PRAGMA key`，固定常量密钥、无交互 | 无现成先例（I27 旧草案已撤销，N11）；若采用需在本规格内定义密钥来源与格式冻结约束，档位对照见 §7.1，索引库必须同档（E4） |
 | 注入 | 回合前受门控 auto-recall + agent 工具两条腿 | 与 chat 主链路分离；检索失败降质不阻断 |
 | 工具面 | `assistant-tools` 注册，按能力裁剪 | 对应 OpenHuman `tools` 的「未声明能力不注册」 |
 | 契约 | 检索请求/响应字段对齐 Dify | 输出 `Option` 恒在、输入 `Option` 可空 + `deny_unknown_fields` |

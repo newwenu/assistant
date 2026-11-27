@@ -1,590 +1,461 @@
-# I27 — 工具数据存储与可重定位目录规格
+# I27 — 工具数据集中目录与工具自治存储规格
 
 | 项 | 值 |
 |---|---|
-| 状态 | Draft（搁置：便签延期，仓内无 `tool_data` 代码；接入时按 §14 清单实施） |
-| 日期 | 2026-11-01（2026-11-25 修订：目录改为 core 条目登记、去掉平台盘符判定、按当前代码校正路径与文件清单） |
-| 关联 | I26-mini-mode-clock-spec（已归档，便签延期）；I61 存储管理器（条目登记与观测口径） |
-| 影响范围 | 存储层、配置、设置页、IPC、i18n |
+| 状态 | 设计规格（v2，取代 2026-11-01 草案） |
+| 日期 | 2026-11-27 |
+| 类型 | 目录登记 + 所有者契约 + IPC + 前端接入 + 验收 |
+| 依据 | CODE-REVIEW-PRINCIPLE（D1 单一职责、D2 无镜像、D4 边界、D5 观测、D6 契约、D11 原子性、D13 失败可见）；CODE-SPLIT-PRINCIPLE（唯一遍历口径） |
+| 关联 | I77（`E19` 工具临时区所有者，本文沿用其范式）、I79（`stats_mode` 分档）、I81（目录覆盖规则与「打开目录」）、I85（存储条目管理弹窗）、I61（已归档）、I73（已归档） |
+| 一句话 | 新增 `tool-data` 一个受管目录（`E20`），每个前端工具在 `<tool-data>/<tool_id>/` 内**自治**决定文件格式；应用只提供目录、原子读写、限额与观测，**不做可重定位、不做统一数据库、不做加密** |
 
-本文定义「工具数据」这一存储单元的边界、落盘格式、**混淆（非加密保护）**、目录可重定位流程与读写接口。**为什么这样定** 在每节的「理由」中给出，不重复上游分析。
-
----
-
-## 1. 概述
-
-现有存储只有一个业务单元：`assistant.db`，里面同时装着会话、消息、供应商、附件引用、工具收藏与使用历史。工具没有自己的存储。
-
-本规格新增第二个存储单元 **工具数据（tool data）**，满足两条：
-
-1. **独立成文件**，可与 `assistant.db` 分别管理、分别搬迁。
-2. **目录可由用户指定**，主应用提供切换入口与数据迁移。
-
-交付分三块：`ToolDataStore`（独立 SQLite 文件 + 通用 KV + 工具专用表，固定密钥混淆）、目录重定位（校验 → 迁移 → 切换 → 落盘 → 广播，失败可回滚）、设置页入口（当前位置 / 更改位置 / 恢复默认）。
+草案版本（独立 SQLite 库 + SQLCipher 混淆 + 可重定位目录）已整体否决，否决理由逐条见 §11 X1–X3。
 
 ---
 
-## 2. 目标
+## 1. 判定
 
-- 工具数据与聊天数据物理隔离：删 / 搬 / 坏一个不影响另一个。
-- 用户可把工具数据放到任意可写目录（含网络盘、映射盘），不做技术限制。
-- 切换目录不丢数据；失败时停留在原目录且原数据完好。
-- 工具以 `tool_id` 为命名空间读写，无法越界访问其它工具的数据。
-- 目录不可达时主应用照常启动，聊天功能不受影响。
-- 文件被通用 SQLite 工具直接打开时读不到内容（**混淆**，不承诺抵抗针对性攻击）。
-- 用户**不需要输入任何密码**，也不需要额外操作。
-
-## 3. 非目标
-
-- 附件（`attachments/`）、头像素材（`mascot-assets/`）、vault（`security/`）一起搬：属聊天与安全域，不在本单元内。
-- 多目录并存或按工具分目录：一个存储单元只有一个活动根目录。
-- **网络盘上的可靠性**：UNC `\\` 路径、映射的远程盘允许选择，只给提示不拦截（§9.2）。不承诺这类介质上不出现 `database is locked` 或断连损坏。
-- 云同步、版本历史、多设备并发写。
-- **加密保护**：本单元只混淆，不加密。密钥固定在二进制内，任何人拿到文件即可解出内容；不抵抗同机同用户进程、不抵抗内存读取、不抵抗逆向。真实保护由 vault 承担，工具数据不在其信任域内。
-- **密码 / 系统凭据库档位**：不引入 `keyring`，不提供「设密码才可打开」的路径。
-- **按工具独立密钥**：一个存储单元一把钥；工具级隔离靠命名空间，不靠独立密钥。
-- 二进制大文件存储（见 §12）、用户自定义单工具的存储位置。
-- 把 `assistant.db` 也变成可重定位（改动面远超本次范围）。
+| 编号 | 判定 |
+|---|---|
+| D1 | 只新增**一个**受管目录 `tool-data`，位置固定为 `<data>/tool-data`，不提供用户重定位、不提供第二个活动根 |
+| D2 | 目录下按 `tool_id` 一工具一子目录；**文件格式由工具自决**（JSON / NDJSON / 纯文本均可），应用不定义、不解析 schema |
+| D3 | 应用只提供「目录 + 五个窄命令 + 限额」，不镜像任何工具的数据结构，不为任何工具新增表或字段 |
+| D4 | 明文 UTF-8 存储，不加密、不混淆、不压缩 |
+| D5 | 不建统一数据库：无 SQLite、无 KV 表、无迁移编排 |
+| D6 | 登记为 `E20`：`coverage: RecursiveTree`、`stats_mode: Inline`、`risk: Forbidden`、`inventory: true`（§4） |
+| D7 | 存储管理器不提供清空：`action: None` / `eligibility: NotEligible` / `reason: UserData`；清空入口在工具自身（§7.4、§8） |
+| D8 | v1 只允许**单层文件**，不允许子目录；文件名白名单 + 长度上限（§5.2） |
+| D9 | 写入一律**原子替换**（临时文件 + `persist`），读不加锁（§5.3） |
+| D10 | `tool_id` 取 `src/tools/framework/registry.ts` 的 `id`，白名单 `[a-z0-9-]`；MCP 工具与 LLM 工具不属本单元 |
+| D11 | `tool-data` 是 core 能力，不随 `serial_debug` / `timekeeper` 特性门控（§9） |
+| D12 | `serial_debug` 从 `localStorage` 迁入（R3），迁移成功后删除旧键，不留双写（§7.3） |
 
 ---
 
-## 4. 既有事实
+## 2. 现状（事实基线）
 
 | 事实 | 位置 |
 |---|---|
-| 主库路径由 `AppDirs::database()` 给出，启动时 `init_db_localized` 打开后 `manage(DbState(Arc<Mutex<Connection>>, db_path))` | `src-tauri/src/setup.rs`、`src-tauri/crates/assistant-storage/src/db.rs` |
-| 主库未设 `journal_mode`，走 SQLite 默认 `DELETE`（非 WAL） | 同上 |
-| 库迁移只允许 ADD COLUMN，禁止 DROP / RENAME / 数据重写 | `src-tauri/crates/assistant-storage/src/migrations.rs` |
-| 受管目录的唯一拼串点是 `AppDirs`，条目来自 `registry::MANAGED_ROOTS`；**新增受管目录 = 加 `dir_name` 常量且加一条登记**，只做前者由 V19 单测判红 | `src-tauri/src/app_dirs/{dir_name,registry,roots}.rs` |
-| 配置变更走 `patch_conf(group, patch)`：先落盘、再跑 `conf_side_effects`，侧效失败只记日志不回滚 | `src-tauri/src/cmd/config.rs`、`cmd/mod.rs` |
-| 配置组 struct 与 `*ConfDto` 分处 `assistant-config` 与 `assistant-protocol`，手工映射在 `dto_bridge.rs`；前端类型由 `npm run contract:gen` 生成 | `src-tauri/crates/assistant-config/src/{app_conf,dto_bridge}.rs`、`crates/assistant-protocol/src/config.rs` |
-| workspace `rusqlite` 以 `bundled-sqlcipher` 启用，`PRAGMA key` 可用；`hkdf` 已在 workspace 声明 | `src-tauri/Cargo.toml` |
-| `assistant-storage` 已依赖 `sha2`、`hex`、`serde_json`、`tokio`，**未依赖 `hkdf`** | `src-tauri/crates/assistant-storage/Cargo.toml` |
-| `keyring` 仅是 `assistant-vault` 的依赖，`--no-default-features` 构建下不在依赖图中 | `cargo tree --no-default-features -i keyring` 实测无匹配 |
-| 目录选择器已可用：`tauri_plugin_dialog` 已注册，`open({ directory: true })` 已有先例 | `src-tauri/src/plugins.rs`、`src/settings/shared/renderers/AssetPickerField.tsx` |
-| 存储页快照是 `entries + inventory` 结构，条目一律来自登记表 / 分区自述；新增一个存储项 = 新增一条条目，不加平铺字段 | `src-tauri/src/cmd/storage/`、`src/settings/pages/storage/` |
+| 工具全部是前端组件（`index.tsx` + 可选 `.service.ts`），注册表在 `src/tools/framework/registry.ts`；后端没有「前端工具数据」这个概念 | `src/tools/`、`src/tools/framework/registry.ts` |
+| 唯一持久化先例：串口工具的偏好存 `window.localStorage["serial_debug.prefs"]`，内含 `history`（上限 20 条） | `src/tools/serial_debug/localPrefs.ts` |
+| `localStorage` 落在 `EBWebView` 条目（`E14`）；其资格判定把 `available` / `missing` 都映射为 `Eligible + DerivedCache` | `src-tauri/src/cmd/storage/entries/eligibility.rs` 的 `webview_eligibility` |
+| `tool-results`（`E3`）是 **LLM 工具输出**的落盘缓存，按保留天数过期；`tool-scratch`（`E19`）是 shell 会话临时区 | `runtime/storage/`、`runtime/scratch.rs` |
+| `MANAGED_ROOTS` 13 条，`EXPECTED_ENTRY_COUNT = 13`；目录名常量集中在 `dir_name` 并由 `ALL` 枚举（V19 自检） | `src-tauri/src/app_dirs/registry.rs`、`dir_name.rs` |
+| `sandbox_host_paths` 把除 `ToolScratch` 外的**全部**受管目录加入沙箱读拒绝列表 | `src-tauri/src/boot/build/tools.rs` |
+| 全仓无 `tool_data` 代码（草案未实施） | — |
 
-由上可直接推出的六条实现约束：
+两条关键推论：
 
-- 目录切换**不能**走 `patch_conf`：侧效失败时配置已落盘，会留下「配置指向新目录、实际仍用旧目录」的不一致。必须由专用命令自行编排顺序。
-- 新库必须是**独立文件**，否则无法只搬工具数据。
-- 新库沿用 ADD COLUMN 迁移纪律，与主库同规则。
-- 混淆**只能整库**：`PRAGMA key` 作用于连接，无法只作用于部分表；字段级加密会让搜索与索引失效，且对「仅混淆」毫无必要。
-- 混淆密钥**不能**来自 `keyring`：那会让它成为无条件依赖，破坏 `--no-default-features` 构建的干净性。
-- 默认位置必须**登记进 `MANAGED_ROOTS`**，否则存储页不会观测它，V19 单测也会判红。
+1. 用户数据放进 `localStorage` 会被存储管理器判为「派生缓存、可回收」，用户点一次清理即丢。这是**数据分类错误**，必须在 `E14` 之外另立条目（§3.5）。
+2. 工具数据既不是 LLM 工具输出、也不是会话临时物，现有的四类目录都不适合承载（§3.1）。
 
 ---
 
-## 5. 不变式
+## 3. 边界
 
-违反任一条即为实现错误：
+### 3.1 与既有受管目录的分工
 
-| # | 不变式 |
+| 目录 | 内容 | 生命周期 | 写入者 | 存储管理器动作 |
+|---|---|---|---|---|
+| `tool-results`（`E3`） | LLM 工具输出（供模型重读） | 按保留天数过期 | 工具运行时 | `SweepExpired` |
+| `tool-index`（`E4`） | 行索引缓存 | 可重建 | `super_read` | `RebuildCache` |
+| `tool-scratch`（`E19`） | shell 会话临时区 | 会话结束 / 用户清空 | shell 工具 | `ClearAll` |
+| `tool-data`（`E20`，本文） | 前端工具的**持久状态**（用户产出） | 用户删除为止 | 工具经 IPC | `None`（用户数据） |
+| `workspace`（按会话绑定） | 用户工程文件 | 用户决定 | agent 工具 | 不在存储管理器内 |
+
+### 3.2 目录布局
+
+```text
+<data>/tool-data/                  # E20 根：AppDirs::tool_data() / managed_path_of(CoreEntry::ToolData)
+  serial-debug/
+    prefs.json                     # 工具自决格式
+  hash-text/
+    favorites.json
+  <tool_id>/
+    <name>
+```
+
+- 目录由首次 `write` 创建（`create_dir_all`），**不在启动期预建**：二十个空目录会让存储页出现一批 0 B 假条目，且违背「探测期只读、不创建」的既有纪律。
+- 每个工具只能看到自己的子目录：路径由 `tool_id + name` 拼出，调用方无法指定其它工具的目录（§5.2、INV2）。
+
+### 3.3 为什么取消「可重定位」
+
+草案要求「根目录可切到任意路径（含网络盘）」。取消的三条理由：
+
+1. **成本与收益倒挂**。草案为此要交付：位置读 / 写 / 校验三个命令、迁移状态机（校验 → 拷贝 → 切换 → 落盘 → 广播 → 回滚）、`switching` 原子标志、`busy` 错误码、设置页位置分组、三处配置同步 + `contract:gen`。而工具数据的量级是「每工具一个 JSON、几十 KiB」。
+2. **观测与对账失效**。活动根可指向任意目录后，「登记路径」≠「实际扫描路径」，「登记值 − 扫描值」的减法必然产生假余量；草案只能把 `inventory` 关成 `false` 来掩盖。取消重定位后路径唯一同源，`inventory: true` 得以保留——工具数据仍能被存储页观测与对账（D6）。
+3. **失败面全部落在低价值数据上**。跨盘拷贝中断、目标不可写、UNC 路径规范化、网络盘锁语义，这些风险换来的是「把几十 KiB 的偏好放到另一块盘」，且草案自己列了 5 个未验证前提。
+
+### 3.4 为什么取消「统一数据库 + 混淆」
+
+- **形态差异**：串口偏好是「单份 JSON、整体读改写」，而列表型工具是「按时间排序、增量追加 + 搜索」。统一 KV 表会让追加型工具整份重写（写放大）；专用表又要求应用镜像工具的 schema——工具是前端组件，类型定义在前端（`SerialPrefs`），后端镜像意味着每改一个工具字段都要动 Rust 与 `contract:gen`，直接违反 D2 / D3。
+- **固定密钥是安全剧场**：`bundled-sqlcipher` + 编译期常量密钥不承诺抵抗逆向，却把 cipher 参数集变成 **on-disk format**：改一次 pragma，已有用户库就打不开，且报错形似「文件损坏」。为「低敏感度的工具偏好」承担格式冻结成本不划算。
+- **明文的代价正是优点**：用户与开发者能直接读、能手工修、能 diff。这在本场景是特性而非缺陷（D4）。
+
+### 3.5 为什么不用 `localStorage`
+
+`E14` 的资格判定把 localStorage 归为「派生缓存、可回收」（`webview_eligibility`），用户清理 WebView 缓存即丢；且它与真正的浏览器缓存同条目，无法只保护工具数据。数据分类错误只能靠「换目录」解决，不能靠「加保护标记」解决。
+
+---
+
+## 4. 目录登记 `E20`
+
+### 4.1 常量与枚举
+
+```rust
+// src-tauri/src/app_dirs/dir_name.rs
+pub const TOOL_DATA: &str = "tool-data";
+// 同时并入 ALL（V19 的枚举清单自检）
+
+// src-tauri/src/app_dirs/registry.rs
+pub enum CoreEntry {
+    // ...
+    /// `E20`：前端工具自治存储（本文 §4）
+    ToolData,
+}
+// ALL 末尾追加 Self::ToolData
+// id(): Self::ToolData => "E20"
+const EXPECTED_ENTRY_COUNT: usize = 14;
+```
+
+`roots.rs` 加 getter（与 `tool_scratch()` 同形）：
+
+```rust
+pub fn tool_data(&self) -> PathBuf {
+    self.path_for(dir_name::TOOL_DATA)
+}
+```
+
+### 4.2 登记行
+
+```rust
+ManagedRoot {
+    entry: CoreEntry::ToolData,
+    key: "tool-data",
+    scope: RootScope::Data,
+    segments: &[dir_name::TOOL_DATA],
+    coverage: RootCoverage::RecursiveTree,
+    owner: "ToolDataStore",
+    stats_mode: StatsMode::Inline,
+    risk: RiskTier::Forbidden,
+    inventory: true,
+}
+```
+
+### 4.3 字段取值理由
+
+| 字段 | 取值 | 理由 |
+|---|---|---|
+| `scope` | `Data` | 工具状态是用户产出，应随应用数据一起备份 / 迁移；`Local` 根是「机器本地、可丢」语义（`E12`/`E13`/`E14`） |
+| `coverage` | `RecursiveTree` | 目录内是 `<tool_id>/<file>`，只扫首层会漏掉全部内容；同时登记表的 `openable` 由覆盖规则派生为真（I81），存储页自动获得「打开目录」而无需第二份声明 |
+| `stats_mode` | `Inline` | 限额给出**结构性上界**（≤ 64 文件 × 工具数，百级条目），遍历在毫秒级；与 `E5`（有 `MAX_ASSET_BYTES` 上界 → `Inline`）同构。若实测超出 500 ms 预算，按 I79 的分档规则改 `Deferred`，**不得**调大预算 |
+| `risk` | `Forbidden` | 工具数据是用户产出，存储管理器不得提供任何自动或手动回收 |
+| `inventory` | `true` | 路径唯一、登记与扫描同源（D1 的直接收益）；不计入对账则全部落入「未认领余量」 |
+| `owner` | `"ToolDataStore"` | 与 `E3`/`E19` 同款展示标签，且本条目**有**同名真实所有者（§5） |
+
+### 4.4 穷尽 match 补齐清单（由编译器点名）
+
+| 文件 | 改法 |
 |---|---|
-| 1 | 存储单元只有 `tool-data.db` 一个文件（§12 的 `files/` 为预留扩展）；迁移、删除、备份只处理它 |
-| 2 | 一个进程内只有一个活动工具数据库连接，且其路径与 `AppConf.tool_data_dir` 解析结果一致 |
-| 3 | 切换目录期间新到达的工具数据命令立即失败（`error.tool_data_busy`），不得排队等待 |
-| 4 | 切换失败时活动连接仍指向原目录，且原数据完整可读 |
-| 5 | 目录不可达时不回落默认目录；存储进入 `unavailable`，写入命令失败 |
-| 6 | 工具只能读写自己 `tool_id` 命名空间的数据 |
-| 7 | KV 值是合法 JSON，单值 ≤ 256 KiB，单工具 ≤ 200 键 |
-| 8 | 不删除用户指定的外部目录；只允许删除应用自管目录（默认位置） |
-| 9 | 密钥只来自二进制内常量，只以整库 `PRAGMA key` 打开，无任何交互、无字段级加密 |
-| 10 | 网络盘等风险路径只提示不拦截，不得因路径形态拒绝用户选择 |
+| `src-tauri/src/cmd/storage/entries/decl.rs` | `static_for` 加 `CoreEntry::ToolData`：`action: None`、`eligibility: NotEligible`、`reason: UserData`、`policy: 默认`、`auto_active: false`、`counts_self_logs: false`、`note: Some("工具数据由各工具自行管理；清理入口在各工具页面")` |
+| `src-tauri/src/cmd/storage/entries/eligibility.rs` | `ToolData` 并入「其余 core 条目」分支（无动态资格） |
+| `src-tauri/src/cmd/storage/reclaim/execute.rs` | `executor_action` 返回 `None`；`execute` 的 match 把 `ToolData` 并入「无执行器」组 |
+| `src-tauri/src/cmd/storage/sample/mod.rs` | `SampleInputs` 加 `tool_data: Option<Arc<dyn ToolDataStore>>` |
+| `src-tauri/src/cmd/storage/sample/collect.rs` | 注入 `boot::tool_data(app).ok()`；`owner_missing` 的 match 加 `Some(CoreEntry::ToolData) => tool_data.is_none()` |
+| `src-tauri/src/cmd/storage/sample/rows.rs` | 新增 `sample_tool_data`：`store.stats()` → `from_dir_stats`；`reclaimable = None` |
+| `src-tauri/src/cmd/storage/open_dir.rs` | 测试的 key 列表加 `"tool-data"`（生产逻辑零改动） |
+| `src/settings/pages/storage/lexicon.ts` | `ENTRY_NAME_KEYS` 加 `"tool-data": "settings.storage.entries.names.tool_data"` |
+| `src/i18n/locales/zh-CN.json`、`en-US.json` | `names.tool_data`（「工具数据」/「Tool data」） |
+
+### 4.5 自动获得、无需改代码的两个既有行为
+
+- **打开目录**：登记表的 `openable` 只判 `coverage` 是否单文件（I81），`E20` 自动可开；目录不存在时按钮不渲染（I81 的「空目录不给入口」判据）。
+- **沙箱读拒绝**：`sandbox_host_paths` 把除 `ToolScratch` 外的全部受管目录加入读拒绝列表，`E20` 自动进入。即 **LLM 工具读不到工具数据**——这是预期（工具数据可能含用户隐私），不需要为它开洞，也不要在该函数里特判。
 
 ---
 
-## 6. 存储单元定义
+## 5. 所有者契约
 
-### 6.1 目录布局与登记
+### 5.1 位置与形状
 
-```
-<root>/                  # 默认 AppDirs::tool_data()（data 基根下 tool-data）；可为用户指定
-  tool-data.db           # 唯一文件：固定密钥混淆的 SQLite 库
-```
+新增 `src-tauri/crates/assistant-tools/src/runtime/tool_data.rs`，与 `scratch.rs` 并列，`runtime/mod.rs` 加 `pub mod tool_data;`。
 
-存储单元只有 `tool-data.db` 一个文件。密钥编译进二进制，**没有密钥文件、没有旁路元数据**，因此不存在「拷了库忘了拷钥」这类失败模式。`<root>/files/<tool_id>/` 是 §12 预留的二进制扩展位，v1 不创建、不写入。
+放在 `assistant-tools` 而非 `assistant-storage` 的三条理由：
 
-**登记**（默认位置必须走统一登记通道，不能只在代码里拼串）：
-
-- `app_dirs/dir_name.rs` 加 `TOOL_DATA = "tool-data"`，并并入 `ALL`。
-- `app_dirs/registry.rs` 加 `CoreEntry::ToolData`（id `E20`，续接现有 `E1–E6 / E12–E15 / E17–E19`），`MANAGED_ROOTS` 加一行：`scope: Data`、`segments: &[dir_name::TOOL_DATA]`、`coverage: SelfFilesOnly`、`owner: "ToolDataStore"`、`risk: Forbidden`、`inventory: false`；`EXPECTED_ENTRY_COUNT` 13 → 14。
-- `app_dirs/roots.rs` 加 `pub fn tool_data(&self) -> PathBuf`，与 `indexes()` / `tool_scratch()` 同形。
-- 新增枚举分支会让 `entries/decl.rs` 的 `static_for` 与 `entries/eligibility.rs` 的穷尽匹配编译报错，按报错补齐即可。
-
-**理由（三个字段的取值）**：
-
-- `coverage: SelfFilesOnly`：v1 只有一个文件；`files/` 子树在 §12 才出现，出现时再改 `RecursiveTree`。
-- `inventory: false`：活动根可被用户指到 data 基根之外，登记路径（默认位置）与扫描路径不同源，减法必然产出假余量 / 假负数（与 `E12` / `E19` 同构）。登记仍参与首层分类，`tool-data` 目录标 `declared`。
-- `risk: Forbidden` + `action: None`：工具数据是用户产出，不提供任何回收入口。
-
-### 6.2 数据库内容
-
-建库时一次性创建（`execute_batch` + `IF NOT EXISTS`）：
-
-```sql
-CREATE TABLE IF NOT EXISTS tool_kv (
-    tool_id    TEXT NOT NULL,
-    key        TEXT NOT NULL,
-    value_json TEXT NOT NULL,
-    updated_at INTEGER NOT NULL,
-    PRIMARY KEY (tool_id, key)
-);
-
-CREATE TABLE IF NOT EXISTS note_entries (
-    id         TEXT PRIMARY KEY,
-    title      TEXT NOT NULL DEFAULT '',
-    content    TEXT NOT NULL DEFAULT '',
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
-);
-
-CREATE INDEX IF NOT EXISTS idx_note_entries_active
-    ON note_entries(deleted_at, updated_at);
-
-CREATE TABLE IF NOT EXISTS tool_data_meta (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-```
-
-`tool_kv` 不额外建 `tool_id` 索引：主键 `(tool_id, key)` 的前缀已覆盖「按工具列键」。`tool_data_meta` 存 `schema_version`，与主库同名机制对齐。
-
-### 6.3 两层结构：通用 KV + 工具专用表
-
-| 层 | 表 | 适用 |
-|---|---|---|
-| 通用 | `tool_kv` | 工具的少量配置 / 状态（`tool_id` + `key` 二元组） |
-| 专用 | 如 `note_entries` | 需要列表、排序、搜索、逐行更新的工具 |
-
-**为什么不让便签也走 KV**：便签要按 `updated_at` 排序、按关键字搜索、逐条软删。塞进 KV 就得把整份便签集序列化成一个值，每次保存重写全部内容，条数增长后写放大不可接受，也用不上索引。专用表因此必要，KV 只承担「工具自己的小状态」。
-
-**为什么两者仍在同一个库文件**：搬迁单位是文件而不是表；同库才能保证一次迁移覆盖全部工具数据，且只需一条连接。
-
-### 6.4 与主库的边界
-
-| 数据 | 位置 | 理由 |
-|---|---|---|
-| 会话、消息、供应商、附件引用、压缩状态、`app_settings` | `assistant.db` | 聊天核心，随应用数据走 |
-| `tool_favorites` / `tool_history` | `assistant.db` | 已存在且被侧栏 / 工具箱读取；它们是**工具目录的元数据**而非工具产出，与主库同生命周期更稳 |
-| 工具业务数据（便签等）、工具 KV | `tool-data.db` | 本规格范围 |
-
-### 6.5 混淆（非加密保护）
-
-`tool-data.db` 以 SQLCipher 打开（`PRAGMA key`），密钥是**编译进二进制的固定常量**：
+1. 复用 crate 内**唯一**的遍历口径：`runtime/storage/mod.rs` 已 `pub(crate) use tree::{dir_tree_stats, ...}`，`DirStats` 也是 `pub`；换 crate 就要复制一套 `read_dir` 遍历，违反 CODE-SPLIT 与 I61 G4「统计与回收不得各说一套」。
+2. `tempfile` 已是该 crate 的正常依赖（`assistant-storage` 只有 dev 依赖）。
+3. `sample/rows.rs` 的 `from_dir_stats` 直接接受 `DirStats`，零适配层。
 
 ```rust
-// src-tauri/crates/assistant-storage/src/tool_data/key.rs
-const TOOL_DATA_KEY_SEED: &[u8] = b"<编译期固定盐值>";
-// 实际 key = HKDF-SHA256(TOOL_DATA_KEY_SEED, info = "tool-data.db/v1") → 32 字节
+pub trait ToolDataStore: Send + Sync {
+    fn root(&self) -> &Path;
+    fn list(&self, tool_id: &str) -> Result<Vec<ToolDataFile>, ToolDataError>;
+    fn read(&self, tool_id: &str, name: &str) -> Result<Option<String>, ToolDataError>;
+    fn write(&self, tool_id: &str, name: &str, content: &str) -> Result<ToolDataFile, ToolDataError>;
+    fn delete(&self, tool_id: &str, name: &str) -> Result<bool, ToolDataError>;
+    fn clear_tool(&self, tool_id: &str) -> Result<ToolDataClearReport, ToolDataError>;
+    fn stats(&self) -> Result<DirStats, ToolDataError>;
+}
 ```
 
-打开时 `PRAGMA key = "x'<hex(hkdf 输出)>'"`，之后建表、索引、查询全部照常。
+实现 `FileToolDataStore`，装配期创建**唯一**实例（与 I77 C5 同理：两侧各 `new` 一份会让建目录与观测落到不同基根）。
 
-**这是混淆，不是保护**。必须与以下事实一致，不得对外表述为「已加密」：
+契约五条：
 
-| 性质 | 是否成立 |
+1. `stats` 必须走 `dir_tree_stats`，不得自写 `read_dir` 循环。
+2. `read` 返回 `Option`：`None` = 文件不存在（正常空态），`Err` = 读失败。调用方据此区分「首次使用」与「故障」。
+3. `clear_tool` 只删 `root/<tool_id>/` 下的子项，保留该工具目录本身，且不碰其它 `tool_id` 目录。
+4. 不提供 `set_root` / `migrate` / `relocate`：不可重定位（D1）。
+5. 不提供 `path()` / `open()`：前端不直接接触文件系统（§6.2）。
+
+### 5.2 路径校验（安全边界）
+
+| 项 | 规则 |
 |---|---|
-| 通用 SQLite 工具（DB Browser、`sqlite3` CLI）直接打开读不到内容 | 成立 |
-| 换个账号、换台机器打开同一文件仍读不到 | 成立（密钥在二进制里，与机器无关） |
-| 拿到二进制即可解出内容 | **不成立**——密钥就是常量，反编译即可得 |
-| 抵抗同机同用户进程读内存 | **不成立** |
-| 抵抗整目录被拷走 | **不成立**（配合上面的逆向即可） |
+| `tool_id` | 长度 `1..=32`；字符 `[a-z0-9-]`；不以 `-` 开头或结尾。来源是 `src/tools/framework/registry.ts` 的 `id`（现有最长 `base64-string-converter` 为 23 字符，全部满足） |
+| `name` | 长度 `1..=64`；字符 `[A-Za-z0-9._-]`；不以 `.` 开头；不等于 `.` / `..`；不含路径分隔符 |
+| 保留名 | 拒绝 Windows 保留设备名（`CON`/`PRN`/`AUX`/`NUL`/`COM1..9`/`LPT1..9`），大小写不敏感，含带扩展名形态（`con.json`） |
+| 拼串 | 只允许 `root.join(tool_id).join(name)`，校验在拼串**之前**完成 |
+| 不做 | 不做 `canonicalize`（目标可能不存在，且 Windows 上会引入 `\\?\` 前缀差异，破坏与登记路径的相等断言） |
+| 单层 | `name` 不含分隔符即天然单层；v1 显式拒绝子目录（§11 X4） |
 
-**为什么用 HKDF 而不是直接写死 32 字节**：常量字面量会以明文出现在二进制中，被 `strings` 一扫即得。经 HKDF 派生后二进制里只有 seed——**成本几乎为零，但让「随手 grep」失效**。这只是提高一点门槛，不改变上面任何一条「不成立」。
+理由：命令入参来自 webview，必须视为不可信输入；`tool_id` 决定目录归属，允许 `..` 就能越界读写其它工具的数据。
 
-**为什么不做 keyring / 密码档位**：`keyring` 目前只是 `assistant-vault` 的依赖，`--no-default-features` 下不在依赖图（§4）；一旦工具数据用它就变成无条件依赖，破坏 `vault-optional-build.md`（已归档）的门禁性质。密码档位还会让「打开便签」变成「先输密码」，与「工具是零成本功能」直接冲突。需要真保护的内容应进 vault。
+### 5.3 原子写
 
-**为什么整库而不是字段级**：`PRAGMA key` 作用于连接，无法只作用于部分表；字段级会让 §6.2 的 `LIKE` 搜索、`updated_at` 排序与索引全部失效，且对「仅混淆」目标毫无收益。
+固定顺序：
 
-**设置页文案**：只显示「工具数据位于 X」，**不显示任何加密 / 保护档位**。可写「该文件无法被通用 SQLite 工具直接打开」，不写「安全存储」「已加密」。
-
----
-
-## 7. 配置与目录解析
-
-### 7.1 配置字段
-
-三处同步加字段（顺序固定，缺一即编译或契约失败）：
-
-1. `src-tauri/crates/assistant-config/src/app_conf.rs`：`#[serde(default)] pub tool_data_dir: Option<String>`，`AppConf::new()` 置 `None`。
-2. `src-tauri/crates/assistant-protocol/src/config.rs`：`AppConfDto` 加 `pub tool_data_dir: Option<String>`（输出 DTO 的 `Option` 不加 `skip_serializing_if`，键恒在、值 `null`）。
-3. `src-tauri/crates/assistant-config/src/dto_bridge.rs`：`From<AppConf> for AppConfDto` 补映射。
-
-然后跑 `npm run contract:gen` 重新生成 `src/types/protocol.contract.ts`。`src/settings/core/types/confTypes.ts` 只是 `AppConfDto` 的类型别名，**不手改**。
-
-`validate()` 只做格式校验，**不检查存在性**：
-
-```rust
-if let Some(dir) = &self.tool_data_dir {
-    let p = std::path::Path::new(dir);
-    if !p.is_absolute() { return Err("tool_data_dir must be an absolute path".to_string()); }
-    if p.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
-        return Err("tool_data_dir must not contain '..'".to_string());
-    }
-}
+```text
+create_dir_all(parent)
+  -> NamedTempFile::new_in(parent)
+  -> write_all
+  -> sync_all
+  -> persist(path)
 ```
 
-**理由**：目录可能暂时不可达（盘符不存在、权限变化）。若在 `validate()` 里检查可达性，`AppConf::load()` 会直接失败并拖垮启动（`setup.rs` 已有该调用）。
+- 与 `os/tools/agent_write/atomic.rs` 的 `write_atomically` 是**同一机制**，但**不复用其函数**：那个函数绑定「编码转码 + 读取回执 + 大小闸 + 五道闸」，属「写用户文件」的策略；工具数据是「写自己的状态」，不需要转码与回执。机制相同、策略不同，各持一份实现；共享收敛列为 OQ1。
+- 覆盖已存在文件是常规操作（工具整体重写 `prefs.json`），不要求先读。
+- 读不加锁：`persist` 保证替换原子性，并发读要么见旧内容、要么见新内容，不会读到半写文件。
 
-### 7.2 解析规则
+### 5.4 限额
 
-```rust
-root = conf.tool_data_dir.map(PathBuf::from)      // 用户指定
-       .unwrap_or_else(|| dirs.tool_data())       // 默认（§6.1 登记位置）
-```
-
-存的是用户选择时的绝对路径字符串，**不存 canonical 形式**：目录暂不可达时 `canonicalize` 会失败，存 canonical 等于把「暂时不可达」变成「永久丢失配置」。canonical 只在打开成功时用于「是否同一目录」的比较。
-
-### 7.3 常量
-
-| 常量 | 位置 | 值 |
+| 限额 | 值 | 依据 |
 |---|---|---|
-| `dir_name::TOOL_DATA` | `src-tauri/src/app_dirs/dir_name.rs` | `"tool-data"`（目录名，进 `ALL`） |
-| `DB_FILE_NAME` | `assistant-storage/src/tool_data/mod.rs` | `"tool-data.db"` |
-| `MAX_KV_VALUE_BYTES` / `MAX_KV_KEYS_PER_TOOL` / `MAX_KEY_CHARS` | 同上 | `256 * 1024` / `200` / `128` |
+| 单文件 | 256 KiB | 工具状态是偏好 / 历史片段；串口 `history` 上限 20 条、单条为一段发送文本 |
+| 单工具文件数 | 64 | 防止把目录当数据库用；新建文件前先计数 |
+| `read` 返回 | ≤ 256 KiB | 与单文件上限一致，避免超大内容经 IPC 进 webview |
+| `tool_id` | 32 字符 | 现有 id 最长 23 |
+| `name` | 64 字符 | 文件名可读性上限 |
 
-前端不需要这些常量：位置与占用由 `get_tool_data_location` 返回。
+超限返回 `TooLarge` / `TooManyFiles`，**不截断**：静默截断会让工具读到半份 JSON（INV7）。
+
+### 5.5 并发
+
+- 同一进程内 `write` / `delete` / `clear_tool` 共用一把 `Mutex<()>` 写锁；`read` / `list` / `stats` 不加锁。
+- 命令层一律 `tauri::async_runtime::spawn_blocking`（与 `open_storage_entry_dir` 同形），不阻塞异步运行时。
+- 不做跨进程锁：应用已启用 `single-instance` 插件，第二个实例不会同时运行。
+- 不做 per-tool 锁：写操作稀疏（用户点保存），一把锁的争用可忽略；per-tool 锁表的复杂度不划算（OQ2）。
+
+### 5.6 错误
+
+```rust
+pub enum ToolDataError {
+    InvalidToolId,
+    InvalidName,
+    TooLarge { limit: u64 },
+    TooManyFiles { limit: u32 },
+    Io(String),
+}
+```
+
+wire 映射：命令返回 `Result<T, String>`，字符串为 `"<code>: <detail>"`（如 `"invalid_name: contains separator"`）。前端只按前缀分流（`invalid` / `too_large` / `too_many` / `io`），详情进日志，不解析。
 
 ---
 
-## 8. 运行时状态与并发
+## 6. IPC
 
-### 8.1 状态结构
+### 6.1 命令表
 
-```rust
-// src-tauri/src/tool_data/mod.rs
-pub struct ToolDataState {
-    inner: RwLock<StoreInner>,
-    switching: AtomicBool,
-}
-struct StoreInner {
-    root: PathBuf,
-    db: Option<assistant_storage::tool_data::ToolDataDb>,   // None = 打开失败或切换中
-    unavailable_reason: Option<String>,
-}
-#[derive(Clone)]
-pub struct ToolDataStore(pub Arc<ToolDataState>);
-```
+| 命令 | 入参 | 出参 | 语义 |
+|---|---|---|---|
+| `tool_data_list` | `toolId` | `ToolDataEntryDto[]` | 该工具目录下的文件；目录不存在 → 空数组，不建目录 |
+| `tool_data_read` | `toolId`, `name` | `string \| null` | 不存在 → `null`（不报错） |
+| `tool_data_write` | `toolId`, `name`, `content` | `ToolDataEntryDto` | 原子替换，返回写后元数据 |
+| `tool_data_delete` | `toolId`, `name` | `bool` | 不存在 → `false` |
+| `tool_data_clear` | `toolId` | `ToolDataClearDto` | 清空该工具目录的子项，返回 `removed` / `failed` |
 
-`Connection` 由 `assistant_storage::tool_data::ToolDataDb` 持有，SQL 全部留在库 crate（与 `attachment_store` / `db` 同分工）；应用层只持路径与状态。
-
-### 8.2 访问协议
+DTO 定义在 `src-tauri/crates/assistant-protocol/src/tool_data.rs`：
 
 ```rust
-impl ToolDataStore {
-    pub fn with_db<T>(&self, f: impl FnOnce(&ToolDataDb) -> Result<T, String>) -> Result<T, String> {
-        if self.0.switching.load(Ordering::Acquire) {
-            return Err(assistant_i18n::t("error.tool_data_busy"));
-        }
-        let guard = self.0.inner.read().map_err(|_| assistant_i18n::t("error.tool_data_busy"))?;
-        let db = guard.db.as_ref().ok_or_else(|| assistant_i18n::t("error.tool_data_unavailable"))?;
-        f(db)
-    }
+pub struct ToolDataEntryDto {
+    pub name: String,
+    pub bytes: u64,
+    pub modified_at: i64,   // 秒，与 EntrySample 的 oldest_at / newest_at 同口径
+}
+
+pub struct ToolDataClearDto {
+    pub removed: u32,
+    pub failed: u32,
 }
 ```
 
-`switching` 置位先于获取写锁，确保切换期间的读命令**立刻失败**而不是在 `RwLock` 上排队（不变式 3）。切换耗时与数据量成正比，排队会让前端卡住数秒。
+- 输出 DTO 的 `Option` 不加 `skip_serializing_if`（键恒在、值 `null`）。
+- 新模块要在 `assistant-protocol/src/lib.rs` 加 `pub mod tool_data;` 与 `pub use tool_data::*;`，并在 `tests/protocol_bindings.rs` 注册两条 `decl`，然后跑 `npm run contract:gen`。
+- 入参名沿用仓库约定：Rust 侧 snake_case（`tool_id`），前端 `invoke` 传 camelCase（`toolId`），与 `delete_attachments` / `attachmentIds` 同款。
 
-### 8.3 打开与初始化
+### 6.2 不提供「返回目录路径」命令
 
-`assistant_storage::tool_data::open_at(root: &Path) -> Result<ToolDataDb, String>`：
+前端在 webview 内没有文件系统权限（未装 fs 插件）；返回路径只会诱导前端用 `fetch` / `asset://` 绕过校验。接触磁盘的入口**只有**上面五个命令。用户要直接看文件时走存储页的「打开目录」（`E20` 自动可开，§4.5）。
 
-1. `create_dir_all(root)`。
-2. `Connection::open(root.join(DB_FILE_NAME))`。
-3. `PRAGMA key = "x'<hex(HKDF(TOOL_DATA_KEY_SEED))>'"`（§6.5）。
-4. `PRAGMA journal_mode = DELETE`（显式设置，不依赖默认值）。
-5. `PRAGMA synchronous = FULL`。
-6. 试探解密：`SELECT count(*) FROM sqlite_master`，失败即 `error.tool_data_open_failed`。
-7. 建表（§6.2），读写 `tool_data_meta.schema_version`。
+### 6.3 注册
 
-`synchronous = FULL` 的理由：便签是用户手写内容，断电丢最后一条不可接受；工具数据量小，额外开销可忽略。`journal_mode` 保持 `DELETE` 而非 `WAL`：`DELETE` 下关闭连接即保证文件静止，迁移只需处理单文件；`WAL` 需先 checkpoint 才能拷贝，多一个失败点。
-
-`PRAGMA key` 之后 SQLCipher 不立即校验，首次读写才真正解密，因此步骤 6 就是那次试探。密钥恒定，此步失败只可能是**库损坏或非本应用生成的文件**，与「密码错误」无关——错误键因此是 `open_failed` 而非 `key_unavailable`。
-
-### 8.4 启动
-
-`setup.rs` 在 `AppConf::load()`、`manage(DbState)` 之后：
-
-```rust
-handle.manage(crate::tool_data::init(&handle));
-```
-
-`init` 内部：解析根目录 → `open_at` → 成功则 `db = Some`，失败则 `db = None` 且记录 `unavailable_reason`，**不阻断启动**（不变式 5）。失败原因写 `log::warn`，并在设置页展示。
+- `src-tauri/src/cmd/tool_data/mod.rs`：5 个 `#[command]`。
+- `src-tauri/src/cmd/mod.rs`：`mod tool_data; pub use tool_data::*;`。
+- `src-tauri/src/ipc.rs`：`generate_handler!` 追加 5 行。
 
 ---
 
-## 9. 目录重定位
+## 7. 前端接入
 
-### 9.1 命令与 DTO
+### 7.1 `src/services/desktop/toolDataService.ts`
 
-```rust
-#[command] pub fn get_tool_data_location(app: AppHandle) -> Result<ToolDataLocationDto, String>
-#[command] pub fn set_tool_data_dir(
-    app: AppHandle,
-    dir: Option<String>,         // None = 恢复默认
-    keep_old_copy: Option<bool>, // 默认 false
-) -> Result<ToolDataLocationDto, String>
-```
+五个函数 + 类型 `ToolDataEntry`，内部用 `tauriInvoke`。错误按 §5.6 的前缀转成 `ToolDataError`（`invalid` / `tooLarge` / `tooMany` / `io`），供工具展示。
 
-`ToolDataLocationDto` 放在 `src-tauri/crates/assistant-protocol/src/storage.rs`（与 `StorageBreakdownDto` 同文件、同 serde 约定）：
-
-```rust
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ToolDataLocationDto {
-    pub dir: String,                // 解析后的绝对路径
-    pub custom: bool,               // conf.tool_data_dir.is_some()
-    pub state: ToolDataStateDto,    // ready | unavailable
-    pub db_bytes: u64,              // tool-data.db 文件大小
-    pub warning: Option<String>,    // 风险提示键，None = 无提示
-    pub error: Option<String>,      // state = unavailable 时的原因
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, TS)]
-#[serde(rename_all = "camelCase")]
-pub enum ToolDataStateDto { Ready, Unavailable }
-```
-
-`state` 用封闭枚举而非字符串（前端可穷尽分支）；**不含任何加密 / 保护字段**（§6.5）。
-
-**为什么不用 `patch_conf`**：`patch_conf` 是「先落盘配置、再跑侧效」，侧效失败不回滚（§4）。目录切换可能因目标不可写、拷贝失败而失败，走该路径就会留下配置与运行状态不一致。本命令自己编排顺序，配置只在切换成功后写入。
-
-### 9.2 校验（`validate_target`）
-
-按顺序执行，任一失败即返回对应错误键：
-
-| # | 规则 | 错误键 |
-|---|---|---|
-| 1 | 非空、绝对路径、不含 `..` | `error.tool_data_invalid_path` |
-| 2 | 若已存在，必须是目录而非文件 | `error.tool_data_not_a_directory` |
-| 3 | 若不存在，父目录必须存在且可写 | `error.tool_data_parent_not_writable` |
-| 4 | 目标可写：写 `.write-test` 后删除 | `error.tool_data_not_writable` |
-| 5 | 与当前根相同（canonical 比较，失败则字符串比较）→ 视为重试，直接重开连接并返回 | — |
-| 6 | 目标已含 `tool-data.db` 且不是当前根 → 拒绝，避免覆盖未知数据 | `error.tool_data_target_occupied` |
-| 7 | 目标与当前根存在包含关系（一个在另一个内部）→ 拒绝，避免拷贝递归 | `error.tool_data_nested_path` |
-
-**网络盘不拦截**（不变式 10）：`\\` 开头的 UNC 路径一律允许选择，只在前端给一次提示。
-
-**风险提示只做纯字符串判定**：`dir.starts_with(r"\\")` → `warning = "settings.storage.tool_data.warn_network"`，其余 `None`。**不引入 `DRIVE_REMOTE` 等平台 API 判定**：映射盘、`subst` 盘、WebDAV 挂载的返回值不一致，硬判会误报本机共享，而提示本身不阻断，误报的收益为零。判定是纯函数，无 IO、无平台依赖，因此不会因判定失败而拒绝路径。
-
-规则 7 的理由：把新目录设在旧目录内部（或反之）会让拷贝过程自我包含，必然损坏数据。
-
-### 9.3 迁移流程
-
-1. `switching = true`（先置位，后取写锁）。
-2. 取写锁；`validate_target`（§9.2）。
-3. 记录 `old_root` 与 `old_counts`（`note_entries` / `tool_kv` 行数）。
-4. 关闭旧连接（drop `db`）——`DELETE` 模式下关闭即保证文件静止。
-5. 原为 `unavailable`（`db == None`）→ 跳过 6~8，直接到 9。
-6. 拷贝 `old_root/tool-data.db` → `target/tool-data.db`（规则 6 已排除目标已有库）。
-7. `open_at(target)`，校验 `PRAGMA integrity_check == "ok"` 且两张表行数与 `old_counts` 相等。
-8. 校验失败 → 删本次新建的目标副本 → 重开 `old_root` → 返回错误。
-9. 更新 `inner{ root, db }` → 写 `AppConf.tool_data_dir` 并保存。
-10. 若 `!keep_old_copy` 且 `old_root` 是默认位置 → 删除该目录；外部旧目录一律不删（不变式 8）。
-11. 释放写锁后清除 `switching`。
-12. emit `tool-data:location-changed`，载荷 `ToolDataLocationDto`。
-
-要点：
-
-- **先关后拷**：`DELETE` 模式下没有待落盘的 `-wal`，关闭连接即代表文件静止。
-- **单文件即可搬完**：密钥在二进制内，不随目录走，不存在「成对拷贝」的失败模式（不变式 1）。
-- **校验行数不校验字节**：字节受 SQLite 页布局影响，行数等价性才是「数据都在」的可判定条件。
-- **回滚顺序**：先恢复旧连接再清理目标副本；反过来会先删掉唯一成功副本，顺序错误即为实现错误。
-- **外部旧目录不删**：用户选的目录可能还有别的东西。DTO 只返回新 `dir`，旧路径由前端在成功提示里告知「原位置数据保留在 X，可自行删除」。
-
-### 9.4 恢复默认
-
-`set_tool_data_dir(None, ...)`：
-
-- 默认根 = `dirs.tool_data()`。
-- 默认根不存在 → 直接创建并切换，无拷贝。
-- 默认根存在且含 `tool-data.db` → 按 §9.2 规则 6 本应拒绝，此处是**例外**：默认根是应用自管位置，改为「以当前活动数据为准拷贝过去，覆盖前先把已存在的库重命名为 `tool-data.db.prev`」。该例外只对默认根生效，用户目录仍遵守规则 6。
-
-### 9.5 前端
-
-`src/services/desktop/toolDataService.ts`（与 `storageService` 同目录、同 `tauriInvoke` 封装）：
+### 7.2 `src/tools/framework/toolStorage.ts`
 
 ```ts
-export const toolDataService = {
-  getLocation: (): Promise<ToolDataLocationDto> => invoke("get_tool_data_location"),
-  setDir: (dir: string | null, keepOldCopy = false): Promise<ToolDataLocationDto> =>
-    invoke("set_tool_data_dir", { dir, keepOldCopy }),
-  get: <T>(toolId: string, key: string): Promise<T | null> => invoke("tool_kv_get", { toolId, key }),
-  set: (toolId: string, key: string, value: unknown): Promise<void> =>
-    invoke("tool_kv_set", { toolId, key, value }),
-  remove: (toolId: string, key: string): Promise<void> => invoke("tool_kv_delete", { toolId, key }),
-  keys: (toolId: string): Promise<string[]> => invoke("tool_kv_list", { toolId }),
-};
+export interface ToolStorage<T> {
+  load(): Promise<T>;
+  save(value: T): Promise<void>;
+  clear(): Promise<void>;
+}
+
+export function defineToolStorage<T>(
+  toolId: string,
+  file: string,
+  defaults: T,
+  parse: (raw: unknown) => T,
+): ToolStorage<T>;
 ```
 
-设置页在 `src/settings/pages/storage/` 新增 `ToolDataLocationBlock.tsx` 与 `useToolDataLocation.ts`（事件名常量按现有写法定义在本 hook 内，与 `useStorageSnapshot` 的 `STORAGE_INVENTORY_UPDATED` 同形，不往 `UiEvent` 枚举里加），并在 `StorageContent.tsx` 里渲染在 `AttachmentBlock` 之上：
+- `load`：`read` 为 `null` → 返回 `defaults`（不写盘）；解析失败 → 返回 `defaults` 并 `log.warn`，**不删除**损坏文件（留给用户与开发者排查，OQ3）。
+- `save`：`JSON.stringify` 后 `write`；序列化失败（循环引用）直接抛给工具。
+- 不做自动防抖 / 自动保存：写时机由工具决定。
+- `parse` 必须做兜底（缺字段补默认、类型不符回落），因为文件可能被用户手工编辑。
 
-| 元素 | 行为 |
-|---|---|
-| 当前位置 | 只读文本 + 复制按钮；`state === "unavailable"` 时显示红色原因 |
-| 来源标记 | `custom` 为真显示「自定义」，否则「默认」 |
-| 占用 | `dbBytes` 经 `src/utils/formatBytes.ts` 格式化 |
-| 更改位置 | `open({ directory: true, multiple: false })` → 二次确认弹窗（迁移说明 + 「保留原位置副本」勾选 + `warning` 普通提示色）→ `setDir` |
-| 恢复默认位置 | 确认弹窗 → `setDir(null)` |
-| 切换中 | 按钮 loading，禁用重复点击；收到 `tool-data:location-changed` 后重拉 |
+### 7.3 `serial_debug` 迁移（R3）
 
-**不展示任何加密 / 保护状态**（§6.5）。设置页与工具页是互斥路由，不做跨页 flush。
+- `localPrefs.ts` 的 `loadPrefs`：先 `tool_data_read("serial-debug", "prefs.json")`。
+  - 文件存在 → 直接使用，不再看 localStorage。
+  - 文件不存在 → 读旧键 `localStorage["serial_debug.prefs"]`；解析成功则**先写文件**，写成功后 `removeItem`；写失败则保留旧键并照常使用（下次再试）。
+- `savePrefs` 改为 `tool_data_write`；localStorage 读路径整段删除，不留双写。
+- 不需要迁移标记文件：判据是「目标文件不存在 + 旧键存在」，天然幂等。
+- `__tests__/localPrefs.test.ts` 改为 mock `toolDataService`，补三条用例（首次迁移、写失败保留旧键、文件存在不读旧键）。
+
+### 7.4 清除入口
+
+- v1 只在串口工具的工具栏加「清除保存的偏好」一项（调 `clear()` + 重置为 `defaults`）。
+- 不给存储管理器加按钮（D7）；不给「全局清空工具数据」入口——一个工具的入口不该有删掉全部工具数据的破坏力（X5）。
 
 ---
 
-## 10. 通用 KV 接口
+## 8. 存储管理器表现
 
-### 10.1 命令
-
-```rust
-#[command] pub fn tool_kv_get(app, tool_id: String, key: String) -> Result<Option<serde_json::Value>, String>
-#[command] pub fn tool_kv_set(app, tool_id: String, key: String, value: serde_json::Value) -> Result<(), String>
-#[command] pub fn tool_kv_delete(app, tool_id: String, key: String) -> Result<(), String>
-#[command] pub fn tool_kv_list(app, tool_id: String) -> Result<Vec<String>, String>
-```
-
-### 10.2 约束
-
-| 约束 | 处理 |
+| 面 | 表现 |
 |---|---|
-| `tool_id` 为空或含非 `[a-z0-9-]` 字符 | 拒绝，`error.tool_data_invalid_tool_id` |
-| `key` 长度 > `MAX_KEY_CHARS` | 拒绝，`error.tool_data_key_too_long` |
-| 序列化后字节 > `MAX_KV_VALUE_BYTES` | 拒绝，`error.tool_data_value_too_large` |
-| 该 `tool_id` 键数已达 `MAX_KV_KEYS_PER_TOOL` 且本次为新增 | 拒绝，`error.tool_data_too_many_keys` |
-| 写入 | `INSERT ... ON CONFLICT(tool_id, key) DO UPDATE`，同时更新 `updated_at` |
-
-`tool_id` 白名单字符的理由：它是命名空间主键，也是未来 `files/<tool_id>/` 的目录名，必须能安全地当路径分量。
-
-### 10.3 工具侧用法
-
-工具代码直接调 `toolDataService`，不额外加 hook；KV 只用于「工具自己的小状态」这类可丢失数据，需要列表 / 排序 / 搜索的内容走专用表（§6.3）。
+| 观测 | `E20` 行显示整目录字节 / 文件数 / 最早最晚时间，`Inline` 现场采样 |
+| 回收 | `action: None` / `eligibility: NotEligible` / `reason: UserData`；管理弹窗只显示原因与「打开目录」，无清理按钮 |
+| 打开目录 | `canOpenDir: true`（由 `coverage` 派生）；目录不存在时按钮不渲染 |
+| i18n | 名称键 `settings.storage.entries.names.tool_data`；原因文案复用既有 `reason.userData`；`note` 为后端中文字面量（与 `E5`/`E14` 的 note 同形态） |
 
 ---
 
-## 11. 与便签（I26）的边界
+## 9. 与可选特性构建
 
-I26 的 `note_entries` 建在 `tool-data.db`，不在 `assistant.db`：
+- `tool-data` 的目录常量、`E20` 登记、所有者、五个命令**全部无条件编译**。
+- `serial_debug` 由 `#[cfg(feature = "serial_debug")]`（后端）与 `__SERIAL_DEBUG_ENABLED__`（前端注册表）门控。特性关闭时：目录为空、`E20` 显示 `missing`、五个命令仍存在但无消费者。
+- 禁止把 `tool_data` 命令放进 `serial_debug` 的 `#[cfg]`：否则前端在关闭该特性的构建里调用会得到「命令不存在」，而注册表已在编译期剔除该工具——两侧本不需要耦合（D11）。
 
-| 层 | 内容 | 位置 |
+---
+
+## 10. 不变量
+
+| 编号 | 不变量 |
+|---|---|
+| INV1 | 目录位置唯一：`<data>/tool-data`，无配置项、无重定位、无第二个活动根 |
+| INV2 | 工具隔离：任何命令只能访问 `root/<tool_id>/` 下的单层文件；`tool_id` 与 `name` 校验先于拼串 |
+| INV3 | 工具自治：应用不解析、不校验、不迁移任何工具文件的内容 |
+| INV4 | 明文：不加密、不混淆、不压缩 |
+| INV5 | 不可回收：`E20` 的 `action` 恒为 `None`；存储管理器不得删除工具数据；`clear_tool` 只由工具自身触发 |
+| INV6 | 原子写：任何写入要么完整生效、要么完全不变 |
+| INV7 | 限额硬拒绝：超限返回错误，不截断、不静默丢弃 |
+| INV8 | 登记一致：`dir_name::ALL` 含 `TOOL_DATA`、`MANAGED_ROOTS` 含 `E20`、`EXPECTED_ENTRY_COUNT == 14`，V19 自检通过 |
+
+---
+
+## 11. 拒绝方案
+
+| 编号 | 方案 | 拒绝理由 |
 |---|---|---|
-| 本规格 | 存储单元、目录解析、连接与切换、KV | `tool-data.db` 与 `ToolDataStore` |
-| 便签（延期） | `note_entries` 表结构、便签命令、前端界面 | 建表语句并入 §6.2 |
-
-理由：便签是用户产出内容，最可能需要单独搬；便签表损坏不应牵连会话数据；便签**不做加密**，需要保密的内容进 vault（§3）。
-
-`note_entries` 在本规格里只作为**专用表示例**：I26 已归档且便签延期，本规格不承诺便签命令的字段级契约；两份规格均未实现，因此不写数据迁移脚本。
-
----
-
-## 12. 扩展点（v1 不实现）
-
-| 扩展 | 预留 |
-|---|---|
-| 二进制文件 | `<root>/files/<tool_id>/` 目录约定已在 §6.1 声明；新增 `tool_file_*` 命令即可，不动既有命令 |
-| 工具专用表 | 在 `tool_data::schema` 追加 `CREATE TABLE IF NOT EXISTS`，沿用 ADD COLUMN 迁移纪律 |
-| 按工具统计占用 | `tool_data_meta` 已可承载；页面在 `E20` 行内展开，不改 DTO |
+| X1 | 可重定位根目录（旧草案的核心设计） | §3.3 |
+| X2 | SQLCipher + 固定密钥混淆（旧草案的加密设计） | §3.4 |
+| X3 | 统一 SQLite + `tool_kv` 表（旧草案的存储设计） | §3.4 |
+| X4 | 允许子目录 / 任意相对路径 | 需逐段校验与「目录 vs 文件」判定，v1 无需求；放开后再收紧会破坏既有布局 |
+| X5 | 存储页一键清空全部工具数据 | 一个工具的入口不该有全库破坏力（D7） |
+| X6 | 继续用 `localStorage` | 被 `E14` 判为派生缓存，清理即丢（§3.5） |
 
 ---
 
-## 13. 存储管理器接入与其它改动
+## 12. 实施批次
 
-### 13.1 条目 `E20`（工具数据）
+| 批次 | 内容 | 门禁 |
+|---|---|---|
+| R0 目录与登记 | `dir_name.rs` 常量 + `ALL`；`registry.rs` 的 `CoreEntry::ToolData` / `ALL` / `id()` / `EXPECTED_ENTRY_COUNT` / 登记行；`roots.rs` 的 `tool_data()`；§4.4 的登记与采样补齐（含 `open_dir.rs` 测试 key）；`lexicon.ts` + 两份 locale | `cargo test`（V19 自检）、`npm run typecheck` |
+| R1 所有者与命令 | `assistant-tools/src/runtime/tool_data.rs` + `runtime/mod.rs`；`assistant-protocol/src/tool_data.rs` + `lib.rs` + `tests/protocol_bindings.rs`；`cmd/tool_data/mod.rs`、`cmd/mod.rs`、`ipc.rs`；`boot/build/storage.rs` 装配唯一实例、`boot/access.rs` 加 `tool_data(app)`；`sample/{mod,collect,rows}.rs` 接入观测 | `cargo fmt`、`cargo test`（cwd = `src-tauri`）；`npm run contract:gen` 后 `typecheck` |
+| R2 前端服务 | `src/services/desktop/toolDataService.ts`；`src/tools/framework/toolStorage.ts` + 单测（mock 服务） | `npm run lint`、`npm run test` |
+| R3 串口迁移 | `localPrefs.ts` 改道 + 迁移逻辑 + 清除入口；`__tests__/localPrefs.test.ts` 改造 | `npm run test`（含三条迁移用例） |
 
-| 项 | 值 |
-|---|---|
-| 观测 | 走 `ToolDataStore` 的活动根 `file_stats`（**不读 `dirs.tool_data()`**，否则自定义后显示的是默认位置） |
-| `availability` | 文件不存在 → `missing`；打开失败 / 切换中 → `unavailable`（区分「没有」与「取不到」） |
-| 回收 | `action: none`、`eligibility: notEligible`、`reason: userData`、`risk: forbidden`，不提供清理入口 |
-| 对账 | `inventory: false`（§6.1） |
-
-`get_storage_breakdown` 的 DTO **不加平铺字段**：工具数据就是一条普通条目，`entries` 里天然出现。
-
-### 13.2 其它改动
-
-| 项 | 改动 |
-|---|---|
-| 事件 | `protocol/events.rs` 的 `event_name` 加 `TOOL_DATA_LOCATION_CHANGED = "tool-data:location-changed"`（广播，只通知「可重拉」） |
-| IPC | `ipc.rs` 注册 6 个命令 |
-| i18n | `settings.storage.tool_data.*`（标题、位置、默认、自定义、更改、恢复默认、迁移确认、成功、原位置保留、`warn_network`）写入 `src/i18n/locales/{zh-CN,en-US}.json`；`error.tool_data_*`（`busy` / `unavailable` / `open_failed` / `invalid_path` / `not_a_directory` / `parent_not_writable` / `not_writable` / `target_occupied` / `nested_path` / `invalid_tool_id` / `key_too_long` / `value_too_large` / `too_many_keys`）写入 `src-tauri/crates/assistant-i18n/locales/{zh-CN,en-US}.json`，两套 locale 键集一致 |
+R0 必须先于 R1：登记表是编译期常量，`EXPECTED_ENTRY_COUNT` 与穷尽 match 会在 `cargo check` 阶段点名全部漏改点；先把登记补齐，R1 的所有者才有落点可观测。R3 可独立回退（只涉及一个工具的偏好读写）。
 
 ---
 
-## 14. 文件清单
+## 13. 验收
 
-新增：
+静态：
 
-| 文件 | 内容 |
-|---|---|
-| `src-tauri/crates/assistant-storage/src/tool_data/mod.rs` | `open_at`、建库、meta、常量、`ToolDataDb` |
-| `src-tauri/crates/assistant-storage/src/tool_data/kv.rs` | `tool_kv` 的 CRUD 与限额校验 |
-| `src-tauri/crates/assistant-storage/src/tool_data/key.rs` | HKDF 派生（常量 seed） |
-| `src-tauri/src/tool_data/mod.rs` | 根目录解析、`ToolDataStore` 状态、切换与迁移编排、`init` |
-| `src-tauri/src/cmd/tool_data/mod.rs` | 6 个命令 |
-| `src/services/desktop/toolDataService.ts` | 前端命令代理 |
-| `src/settings/pages/storage/ToolDataLocationBlock.tsx` | 位置分组 |
-| `src/settings/pages/storage/useToolDataLocation.ts` | 取数 + 事件订阅 |
+- [ ] V1 `npm run contract:gen` → `npm run typecheck` → `npm run lint` → `npm run test`；`cargo fmt` → `cargo test`（cwd = `src-tauri`）
+- [ ] V2 V19 三条自检通过；`EXPECTED_ENTRY_COUNT == 14`；`dir_name::ALL` 含 `TOOL_DATA`
 
-修改：
+单元（Rust，`tempfile`）：
 
-| 文件 | 改动 |
-|---|---|
-| `src-tauri/src/app_dirs/dir_name.rs` | `TOOL_DATA` 常量 + 并入 `ALL` |
-| `src-tauri/src/app_dirs/registry.rs` | `CoreEntry::ToolData`（`E20`）+ `MANAGED_ROOTS` 一行 + `EXPECTED_ENTRY_COUNT` 14 |
-| `src-tauri/src/app_dirs/roots.rs` | `tool_data()` |
-| `src-tauri/src/cmd/storage/entries/{decl,eligibility}.rs` | `E20` 静态档（编译器点名补齐） |
-| `src-tauri/src/cmd/storage/sample/{collect,rows}.rs` | `E20` 采样（走活动根） |
-| `src-tauri/crates/assistant-config/src/app_conf.rs` | `tool_data_dir` 字段 + `validate` |
-| `src-tauri/crates/assistant-config/src/dto_bridge.rs` | `AppConf → AppConfDto` 补映射 |
-| `src-tauri/crates/assistant-protocol/src/config.rs` | `AppConfDto.tool_data_dir` |
-| `src-tauri/crates/assistant-protocol/src/storage.rs` | `ToolDataLocationDto` + `ToolDataStateDto` |
-| `src-tauri/crates/assistant-storage/Cargo.toml` | 加 `hkdf = { workspace = true }`（workspace 已声明） |
-| `src-tauri/src/setup.rs` | `tool_data::init` + `manage(ToolDataStore)` |
-| `src-tauri/src/cmd/mod.rs` | 导出 `tool_data` |
-| `src-tauri/src/ipc.rs` | 注册 6 个命令 |
-| `src-tauri/src/protocol/events.rs` | `TOOL_DATA_LOCATION_CHANGED` |
-| `src/settings/pages/storage/StorageContent.tsx` | 渲染位置分组 |
-| `src/i18n/locales/{zh-CN,en-US}.json`、`src-tauri/crates/assistant-i18n/locales/{zh-CN,en-US}.json` | 键集 |
-| `src/types/protocol.contract.ts` | 由 `npm run contract:gen` 生成，不手改 |
+- [ ] V3 路径校验：`tool_id` 非法（大写 / 空格 / `..` / 超长 / 空）、`name` 非法（`..`、`/`、`\`、绝对路径、`con.json`、超长）全部返回 `Invalid*`，且**不创建任何文件**
+- [ ] V4 越界：`tool_id = "serial-debug"` 无法读写 `tool-data/hash-text/x`（拼串结果固定在该工具目录下）
+- [ ] V5 原子写：写入后 `list` 元数据正确；覆盖已有文件成功；`persist` 失败注入不留下半写目标文件
+- [ ] V6 限额：256 KiB + 1 字节 → `TooLarge`；第 65 个文件 → `TooManyFiles`
+- [ ] V7 清空：`clear_tool("a")` 删掉 `a/` 下全部文件、保留 `a/` 本身、**不碰** `b/`；`removed` / `failed` 正确
+- [ ] V8 统计：`stats()` 与 `dir_tree_stats` 同口径（文件数 / 字节 / 最早最晚时间）
+- [ ] V9 空态：目录不存在时 `list` → 空数组、`read` → `None`、`stats` → `count == 0`，且**不创建目录**
+- [ ] V10 观测：`sample_tool_data` 的 `reclaimable == None`；`E20` 的 `action == None` / `eligibility == NotEligible` / `reason == UserData`
+- [ ] V11 打开目录：`open_target("tool-data")` 等于 `<data>/tool-data`；对不存在目录 `probe_openable` 返回 `false` 且不创建
+- [ ] V12 沙箱：`sandbox_host_paths` 含 `<data>/tool-data`
+- [ ] V13 前端迁移：三条用例通过（首次迁移、写失败保留旧键、文件存在不读旧键）
 
-`Cargo.toml` 唯一新增依赖是 `hkdf`（`rusqlite` / `sha2` / `hex` / `serde_json` / `tokio` 均已在用）。**不引入 `keyring`**（§6.5）。
+手工：
+
+- [ ] V14 存储页出现「工具数据」行，大小与数量正确；管理弹窗无清理按钮、有「打开目录」
+- [ ] V14 串口工具改波特率 → 关闭重开 → 偏好保留
+- [ ] V14 删除 `tool-data/serial-debug/prefs.json` → 重开工具 → 回到默认值，不报错
+- [ ] V14 清理 WebView 缓存（`E14`）→ 工具偏好**仍在**（证明已脱离 localStorage）
+- [ ] V14 目录设为只读 → 保存失败有提示，不崩溃、不产生半写文件
 
 ---
 
-## 15. 验收
+## 14. 未决
 
-静态检查：
-
-- [ ] `npm run contract:gen` 后 `npm run typecheck` / `npm run lint` / `npm run test` 通过
-- [ ] `cargo fmt` 后 `cargo test`（cwd = `src-tauri`）通过，含 V19 登记表自检
-
-单元测试（Rust，用 `tempfile`）：
-
-- [ ] `validate_target`：相对路径、含 `..`、指向文件、父目录不可写、目标已有库、目标在当前根内部 —— 六类各返回对应错误
-- [ ] `validate_target` 对 UNC 路径不报错，`warning` 有值
-- [ ] 迁移：源含 N 条便签与 M 个 KV → 新目录行数一致；默认位置的源目录被删除；外部源目录不被删除
-- [ ] 迁移失败注入（目标不可写）：活动连接仍指向原目录、原数据可读、目标无残留 `tool-data.db`
-- [ ] `unavailable`：配置指向不存在的盘 → `init` 成功但 `db = None`；KV 命令返回 `error.tool_data_unavailable`
-- [ ] `set_tool_data_dir(Some(同一路径))` 在 `unavailable` 下能重开连接（重试语义）
-- [ ] 混淆：同一文件用通用 SQLite 打开失败；用派生 key 打开成功
-- [ ] KV 限额：超 256 KiB、超 200 键、非法 `tool_id` 均拒绝
-- [ ] 切换期间并发：切换进行中 `tool_kv_set` 立即返回 `error.tool_data_busy`，不阻塞
-
-手工回归：
-
-- [ ] 默认位置创建便签 → 改到另一本地盘 → 重启 → 数据仍在，路径显示新位置；存储页 `E20` 占用与 `get_tool_data_location` 的 `dbBytes` 一致
-- [ ] DB Browser 打开 `tool-data.db`：提示「file is not a database」，读不到内容
-- [ ] 目录被删除后启动：应用正常进入，聊天可用，位置分组显示不可用原因，`E20` 显示 `unavailable`
-- [ ] 选择 UNC 路径：出现网络盘提示，确认后仍能切换成功（不被拦截）
-- [ ] 恢复默认后原外部目录数据保留，提示文案指出旧路径
-
----
-
-## 16. 未验证前提
-
-1. **SQLite 在网络盘（SMB/NFS）上的可靠性**：`DELETE` + `synchronous = FULL` 能降低风险但不能消除锁语义差异。需实测在网络盘上编辑便签是否出现 `database is locked`，以决定提示文案强度。
-2. **同步盘（OneDrive/Dropbox）的并发写冲突**：两设备同时写同一文件会产生冲突副本。v1 只记录该风险，不做检测。
-3. **`open({ directory: true })` 在 Windows 上返回的路径形式**：可能是 `\\?\` 前缀或正斜杠。需实测后统一规范化，否则「同一路径」判断与 UNC 提示都会失效。
-4. **HKDF 派生值在 `PRAGMA key` 中的编码**：`x'<hex>'` 传 32 字节原始 key 是标准写法，需确认 `bundled-sqlcipher` 构建下行为一致（vault 已有同类用法可对照）。
-5. **非 UTF-8 路径**：`tool_data_dir` 存 `String`，极端路径无法表示。需确认是否有必要改为平台原生路径类型。
+| 编号 | 问题 |
+|---|---|
+| OQ1 | `temp + persist` 与 `agent_write/atomic.rs` 是否收敛到一处（当前两份实现：机制相同、策略不同） |
+| OQ2 | 是否改 per-tool 写锁（当前一把全局写锁） |
+| OQ3 | 工具文件解析失败时是否自动备份损坏文件（当前保留原文件 + 回落默认值） |
+| OQ4 | `name` 是否允许单层子目录（当前拒绝） |
+| OQ5 | 是否需要「工具数据总量」上限（当前只有单文件与单工具文件数） |
