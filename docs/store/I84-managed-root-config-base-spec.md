@@ -5,8 +5,8 @@
 | 状态 | 已定稿（OQ1–OQ3 已决，待实施） |
 | 日期 | 2026-11-27 |
 | 类型 | 设计规格（基根模型、登记表归位、外部校验、验收） |
-| 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D1（边界与确定行为）、D2（契约单一来源）、D4（职责边界）、D11（安全与隐私）、D15（平台兼容与国际化）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责）；[doc-naming-spec](./doc-naming-spec.md)（本文文件名） |
-| 关联 | [I81 存储条目打开目录规格](./I81-storage-entry-open-dir-spec.md)：承接其 OQ7 / OQ9（§3.6.3 五项），并修订其第 1 项与第 4 项的细节（§10）；I67 存储余量对账规格（已归档）：§3.5 减法与 `inventory` 语义沿用，本文不改减法口径；[I79 存储条目异步统计规格](./I79-storage-entry-stats-mode-spec.md)：三条配置条目恒 `Inline`，本文不改采样档；[I83 一致性门禁可消除性设计](./I83-consistency-gate-elimination-design.md)：本文的验收判据按 M14 边界只锁「本规格引入的事实」 |
+| 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D2（契约单一来源，§3.5 / §3.7 / INV2）、D4（职责边界，§2 D1）、D11（安全与隐私，§1.2 / V5）、D15（平台兼容与国际化，§1.1 / §3.6 / V8）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责，§3.4 第 2–3 项 / §3.5）；[doc-naming-spec](./doc-naming-spec.md)（本文文件名） |
+| 关联 | [I81 存储条目打开目录规格](./I81-storage-entry-open-dir-spec.md) OQ7 / OQ9：本文承接其 §3.6.3 五项，并修订第 1 项（`inventory` 取值）与第 4 项（`layer_of` 收敛），修订清单见 §10；I67 存储余量对账规格（已归档）§3.5：`inventory = false` 的减法语义，本文 §3.6 据此推翻该取值；[I79 存储条目异步统计规格](./I79-storage-entry-stats-mode-spec.md) §7.2：`complete` 判据口径，本文 V12 断言不受影响；[I83 一致性门禁可消除性设计](./I83-consistency-gate-elimination-design.md) M14：登记表 ↔ getter 对账矩阵，本文 §3.7 是其扩表，并标注其 P3 落地后的退化条件 |
 | 影响范围 | 后端：`src-tauri/src/app_dirs/{registry.rs, roots.rs}`、`src-tauri/src/cmd/storage/{mod.rs, entries/assemble.rs, inventory/{classify.rs, subtract.rs, walk.rs, cache.rs}, sample/{collect.rs, rows.rs}}`、`src-tauri/src/boot/build/tools.rs`（只加断言）、`src-tauri/crates/assistant-protocol/src/storage.rs`、`src-tauri/tests/storage_inventory.rs`；前端：`src/settings/pages/storage/lexicon.ts`、两份 locale、`src/types/protocol.contract.ts`（生成）。**无新增 crate、无新增第三方依赖** |
 | 一句话 | 把「配置放哪」从 `Data` 基根的隐含假设里拆出来，成为第三个受管基根 `Config`：三条登记 `scope` 归位、`AppDirs` 增第三基根、`layer` 不再谎称数据层，并以 `assistant-config` 的独立实现作为外部校验来源。 |
 
@@ -226,7 +226,7 @@ I81 §3.6.3 第 1 项写的 `false` 依据是「`Config` 基根不参与首层�
 
 现有 `segments_first_matches_roots_getters` 只对照 7 条，且对照方式是「再走一遍 `AppDirs`」——对 10 条目录 / 单文件条目而言，`AppDirs` 本身就是执行者（所有消费方都从它取根），所以这类对照是**结构性**断言：它锁的是「登记表的 `key` / `segments` 与消费方使用的常量不漂移」，不是独立实现交叉验证。对 3 条配置条目则不同：执行者在另一个 crate 里独立算 `config_dir()`，这是本规格唯一真正独立的外部来源。
 
-因此 13 / 13 分两组，两组都不得省略：
+因此 13 / 13 分两组，两组在本规格内都不得省略（A 组的有效期见本节末尾的退化条件）：
 
 **A 组（结构性，注入基根，10 条）** — 扩展现有测试：
 
@@ -254,6 +254,15 @@ I81 §3.6.3 第 1 项写的 `false` 依据是「`Config` 基根不参与首层�
 | `E18` `mascot-config.json` | `<MascotConf as ConfGroup>::get_conf_path()` |
 
 断言 `dirs.managed_path_of(entry) == get_conf_path()`。两条路径由两份互不调用的代码各自算出（`AppDirs` 拼 `dirs::config_dir() + APP_IDENTIFIER + FILE_NAME`，`assistant-config` 同义但独立），任一侧改基根都会红。**禁止**在该测试里写文件（会污染开发者真实配置目录），只比对路径。
+
+**A 组与 I83 P3 的冲突（必须登记的退化条件）**：I83 P3 计划用 `managed_dir!` 宏**一次生成常量、表项与 `AppDirs` getter**，届时 A 组的 10 条对照变成「宏产物 vs 宏产物」——恒真，退化为同义反复，与本规格 D2 反对的方案 B 同类。A 组因此是**过渡性**断言：
+
+| 阶段 | A 组性质 | 处置 |
+|---|---|---|
+| 本规格合入后、I83 P3 之前 | 有效：表项与 getter 是两份手写代码 | 保留 10 条 |
+| I83 P3 落地时 | 恒真 | 删 A 组，或改为对照**真实落点**（写临时目录后按路径读回）；不得以「测试仍绿」为由保留 |
+
+B 组不受此影响：`assistant-config` 的 `get_conf_path()` 永远不参与宏生成，它必须保持为独立实现（D2 / INV2）。这条退化条件同时是 I83 M14 的边界输入——M14 判定「可消除」的前提正是 getter 与表项同源，而本规格依赖它们**不同源**。
 
 跨 crate 消费点：本规格只补「沙箱拒读清单」这一条真实消费断言（V5）；日志 target、崩溃 install、`data_directory`、索引 / 临时区 / 工具产物根的写读路径对照属 I81 §3.6.3 第 5 项的其余部分，在本规格 R3 一并补上断言（对 `Local` / `Data` 条目只加断言、不改实现）。
 
@@ -321,7 +330,7 @@ R0 是编译期红灯批次：`RootScope` 加值后 4 处穷尽匹配同时报�
 | V7 | `StorageLayerDto` 序列化为 `"config"`；三条 `StorageEntryDto.layer == "config"`；`npm run contract:gen` 后工作区无差异 |
 | V8 | `LAYER_KEYS` 含 `config`；zh-CN / en-US 均含 `settings.storage.entries.layer.config`；`check-i18n-parity` 通过；`layerText("config")` 不等于原始值 |
 | V9 | `totals_dto` 不变式：即使 `config` 基根下有已登记文件，`StorageInventoryTotalsDto.scan_bytes` / `residual_bytes` 仍只由 `data` + `local` 节点求和；`totals_dto` 无 `Config` 求和分支（新增单测锁住） |
-| V10 | 外部校验 13 / 13：A 组 10 条（注入基根）与 B 组 3 条（`resolve()` + owner `get_conf_path()`）全部有断言；B 组不写任何文件 |
+| V10 | 外部校验 13 / 13：A 组 10 条（注入基根）与 B 组 3 条（`resolve()` + owner `get_conf_path()`）全部有断言；B 组不写任何文件；A 组标注为过渡性（I83 P3 落地时按 §3.7 退化条件处置） |
 | V11 | `scan` 产出的节点中不存在 `scope == Config`；Windows 上同名首层文件作为 `scope: Data` 节点存在且 `class == Declared`、`residual == 0` |
 | V12 | `complete` 判据不受影响：三条 `stats_mode == Inline` 且 `availability` 有明确结论时整页 `complete` 与改动前一致 |
 
