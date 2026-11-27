@@ -7,7 +7,7 @@
 | 类型 | 特性规格（新增可选特性 + 新增工具页） |
 | 特性 id | `serial_debug` |
 | 工具 id | `serial-debug` |
-| 关联 | 装配规范：`docs/store/feature-optional-binary-spec.md`；拆分判据：`docs/principle/CODE-SPLIT-PRINCIPLE.md`；参考实现：`references/10-serial-debug/espflash`（只取 monitor 的读循环与信号线思路，不取烧录） |
+| 关联 | 装配规范：feature-optional-binary-spec（已归档）；拆分判据：`docs/principle/CODE-SPLIT-PRINCIPLE.md`；参考实现：`references/10-serial-debug/espflash`（只取 monitor 的读循环与信号线思路，不取烧录） |
 | 平台 | Windows / Linux / macOS，同一实现，无平台分叉文件 |
 | 影响范围 | 新增 1 个可选特性、1 个后端 crate、1 个前端工具页；后端 core 3 个装配点 + 1 条测试豁免 |
 | 一句话 | 在项目内提供枚举端口、打开会话、实时收发原始字节的串口调试工具，按既有可选特性范式装配，关闭态零产物。 |

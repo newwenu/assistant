@@ -6,7 +6,7 @@
 | 日期 | 2026-11-26 |
 | 类型 | 设计规格（采样分档、缓存状态机、契约字段、一致性护栏、验收） |
 | 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D1（边界与确定行为）、D2（契约单一来源）、D3（失败可分类）、D4（职责边界）、D7（并发 / 异步 / 时序）、D8（状态与资源生命周期）、D10（性能与资源占用）、D11（安全与隐私）、D15（平台兼容与国际化）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责）；[doc-naming-spec](./doc-naming-spec.md)（本文文件名） |
-| 关联 | I61 存储管理器规格（已归档）：沿用其「所有者 / 观测者 / 回收者」三分与「管理器只发起」原则，本文只改其 §3.10 的单条 500ms 超时口径与 §3.11 的「同响应同源」边界；I67 存储余量对账规格（已归档）：§3.5 / §3.6 的减法与下界口径沿用；I77 工具临时区所有者与用户清空规格（待归档）：`E19` 已 owner 化，本文不改其行为；[I75 启动分层规格](./I75-startup-layering-spec.md)：后台补算**不进**启动关键路径（§8.3） |
+| 关联 | I61 存储管理器规格（已归档）：沿用其「所有者 / 观测者 / 回收者」三分与「管理器只发起」原则，本文只改其 §3.10 的单条 500ms 超时口径与 §3.11 的「同响应同源」边界；I67 存储余量对账规格（已归档）：§3.5 / §3.6 的减法与下界口径沿用；I77 工具临时区所有者与用户清空规格（待归档）：`E19` 已 owner 化，本文不改其行为；I75 启动分层规格（已归档）：后台补算**不进**启动关键路径（§8.3） |
 | 影响范围 | 后端：`src-tauri/src/app_dirs/registry.rs`、`src-tauri/src/cmd/storage/{sample/mod.rs, sample/collect.rs, sample/timeout.rs, sample/cache.rs（新增）, entries/{mod.rs, view.rs, assemble.rs}, section.rs, inventory/{cache.rs, subtract.rs}, reclaim/{plan.rs, execute.rs}, mod.rs}`、`src-tauri/src/boot/build/state.rs`、`src-tauri/src/protocol/events.rs`、`src-tauri/src/feature_plugins/vault_plugin.rs`、`src-tauri/crates/assistant-protocol/src/storage.rs`；前端：`src/settings/pages/storage/{useStorageSnapshot.ts, entryView.ts, SnapshotToolbar.tsx}`、i18n 两份 locale、`src/types/protocol.contract.ts`（生成）。**无新增 crate、无新增第三方依赖** |
 | 一句话 | 把「请求内算不动」的条目改成**主动声明的异步档**：声明为 `Deferred` 的条目只读缓存、零等待返回，缺失 / 过期由后台单飞 worker 补算并落缓存、推事件；`Inline` 档保留预算，超时降级为「声明说谎」的告警探针。 |
 

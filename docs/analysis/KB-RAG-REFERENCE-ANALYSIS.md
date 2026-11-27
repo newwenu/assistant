@@ -226,7 +226,7 @@ C 栏写入文档时须标注「仅行为观察，无源码可溯源」，避免
 | 接点 | 既有范式 | 说明 |
 |---|---|---|
 | 形态 | 新特性 crate（如 `assistant-kb`），配置组 struct 放 crate 的 `conf.rs`、DTO 放该特性契约域，改完跑 `npm run contract:gen` | 与 vault 的配置归属规则一致（`.trae/rules/project_rules.md` 类型安全规范） |
-| 可选性 | `config/features.json` + Cargo feature + `feature_mounts.rs` 挂载表 | vault 已有完整先例，见 [feature-optional-binary-spec.md](../store/feature-optional-binary-spec.md) |
+| 可选性 | `config/features.json` + Cargo feature + `feature_mounts.rs` 挂载表 | vault 已有完整先例，见 feature-optional-binary-spec（已归档） |
 | 存储 | `rusqlite`（bundled-sqlcipher）+ 派生索引库独立路径 | 参考 DeepSeek Harness 的「派生库 + 单 owner」；混淆只能整库，无法字段级（N6） |
 | 混淆 | 整库 `PRAGMA key`，固定常量密钥、无交互 | 无现成先例（I27 旧草案已撤销，N11）；若采用需在本规格内定义密钥来源与格式冻结约束，档位对照见 §7.1，索引库必须同档（E4） |
 | 注入 | 回合前受门控 auto-recall + agent 工具两条腿 | 与 chat 主链路分离；检索失败降质不阻断 |

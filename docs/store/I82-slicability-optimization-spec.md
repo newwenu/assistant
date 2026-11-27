@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-11-27 |
 | 类型 | 设计规格（机制与契约） |
-| 关联 | [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（拆分唯一判据）、[crate-architecture](./crate-architecture.md)（规模与依赖现状）、[compile-time-attribution](./compile-time-attribution.md)（编译耗时归属实测）、[feature-optional-binary-spec](./feature-optional-binary-spec.md)（特性门控与关闭态验证）、[I75-startup-layering-spec](./I75-startup-layering-spec.md)（同系列格式范式）、[doc-naming-spec](./doc-naming-spec.md) |
+| 关联 | [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（拆分唯一判据）、[crate-architecture](./crate-architecture.md)（规模与依赖现状）、[compile-time-attribution](./compile-time-attribution.md)（编译耗时归属实测）、feature-optional-binary-spec（已归档）（特性门控与关闭态验证）、I75-startup-layering-spec（已归档）（同系列格式范式）、[doc-naming-spec](./doc-naming-spec.md) |
 | 一句话 | 把「代码多了就不好分头改」收敛成四个可断言的边界：文案按域切文件、注册表按目录收集、crate 按依赖面切、命令层只做转发 |
 
 编号前缀约定：`N` 现状、`J` 判定、`S` 文案结构契约、`C` 注册表契约、`K` crate 契约、`D` 命令层契约、`F` 前端改动、`G` 门禁、`I` 不变式、`A` 验收、`X` 不做、`R` 风险、`P` 阶段。前缀互不重叠，正文内引用不再歧义。`P` 序号仅用于本文档内部排序，不等同于全库实施阶段编号。

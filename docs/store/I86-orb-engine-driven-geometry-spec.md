@@ -5,7 +5,7 @@
 | 状态 | 待评审 |
 | 日期 | 2026-11-27 |
 | 类型 | 窗口几何规格（尺寸权威下放给渲染引擎） |
-| 关联 | 架构：`docs/ARCHITECTURE.md` §3.1；启动分层：`docs/store/I75-startup-layering-spec.md` §5；拆分判据：`docs/principle/CODE-SPLIT-PRINCIPLE.md`；契约：`docs/CODE-INDEX.md` |
+| 关联 | 架构：`docs/ARCHITECTURE.md` §3.1；启动分层：I75-startup-layering-spec（已归档）§5；拆分判据：`docs/principle/CODE-SPLIT-PRINCIPLE.md`；契约：`docs/CODE-INDEX.md` |
 | 影响范围 | `assistant-config`（新增纯函数模块 + 常量 + conf 组）、`assistant-orb`（两个签名双轴化）、`assistant-protocol`（2 个 DTO 扩展 + 1 个新 DTO）、`src-tauri/src`（1 条新命令 + 6 处尺寸消费点）、前端 `src/orb`、`src/mascot`、`src/config` |
 | 一句话 | 收起态 Orb 的窗口尺寸不再由前后端各自硬编码正方形，而是由渲染引擎的固有画板宽高比驱动：前端探测、后端派生并认可、两端只认后端回传的结果。 |
 

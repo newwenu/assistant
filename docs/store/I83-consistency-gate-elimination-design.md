@@ -5,7 +5,7 @@
 | 日期 | 2026-11-27 |
 | 复核 | 2026-11-27 对照代码逐条核对，新增 J13、§2.5、§3.7（M30–M33）、S9、R9–R10、P1b、X8–X9、A8–A9；修正 M1 / M3 / M7 / M20 / M26 的处置与前置 |
 | 类型 | 设计（判定矩阵与方案） |
-| 关联 | [test-lifecycle-spec](./test-lifecycle-spec.md)（C2 自我印证、C10 回收触发、C14 golden）、[CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md)（D2 契约单一来源、D5 重复块收敛、D13 测试策略、D14 构建与质量门禁）、[I82-slicability-optimization-spec](./I82-slicability-optimization-spec.md)（同批生成链与门禁范式）、[feature-optional-binary-spec](./feature-optional-binary-spec.md)（关闭态门禁不得放宽）、[I75-startup-layering-spec](./I75-startup-layering-spec.md)（启动门禁口径）、[doc-naming-spec](./doc-naming-spec.md) |
+| 关联 | [test-lifecycle-spec](./test-lifecycle-spec.md)（C2 自我印证、C10 回收触发、C14 golden）、[CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md)（D2 契约单一来源、D5 重复块收敛、D13 测试策略、D14 构建与质量门禁）、[I82-slicability-optimization-spec](./I82-slicability-optimization-spec.md)（同批生成链与门禁范式）、feature-optional-binary-spec（已归档）（关闭态门禁不得放宽）、I75-startup-layering-spec（已归档）（启动门禁口径）、[doc-naming-spec](./doc-naming-spec.md) |
 | 一句话 | 用「独立真源数减一」作为唯一判据，把每条非生成类一致性门禁判成**消除 / 改造 / 保留**，并要求删除必须带替代门禁与反向验证；宏展开**不是**收敛手段，找不到合适手段的条目一律不做 |
 
 编号前缀约定：`J` 判定、`M` 现状与判定矩阵、`S` 方案、`R` 风险与反模式、`X` 不做、`P` 实施切片、`A` 验收。前缀互不重叠，正文引用不再歧义。`P` 序号仅用于本文内部排序，不等同于全库实施阶段编号。
