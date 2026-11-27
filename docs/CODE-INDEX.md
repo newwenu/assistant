@@ -1,21 +1,21 @@
 # 代码结构索引（脚本生成）
 
 > 全文由 `node scripts/structure-index.mjs` 生成，**请勿手改**；代码变动后重跑即刷新。
-> 生成时间：2026-11-26T14:27:03.800Z｜范围：all｜单文件导出名上限：6
+> 生成时间：2026-11-27T05:45:20.803Z｜范围：all｜单文件导出名上限：6
 > 口径：只做机械提取（路径 → 领域 / 角色 / 关键导出 / 行数）；跳过测试、生成物与 `*.module.css`；测试替身单列，不计入生产合计。
 > 语义（分层、边界、依赖方向、改动路由）见 `docs/CODE-STRUCTURE.md`。
 
 ## 1. 前端 `src/`
 
-共 554 个文件（跳过测试 / 生成物 / 组件样式 170 个）。
+共 554 个文件（跳过测试 / 生成物 / 组件样式 172 个）。
 
 ### 领域概览
 
 **领域规模**（文件数 / 行数，括号内为子域）：
 
-**`assets`** 3/1094 · **`chat`** 91/11592 · **`components`** 12/1466 · **`config`** 1/57 · **`features`** 40/5538（`canvas` 18/2889 · `observation` 6/1254 · `orchestration` 5/572 · `serial_debug` 1/6 · `timekeeper` 1/6 · `vault` 5/512） · **`history`** 20/3090 · **`hooks`** 5/182 · **`i18n`** 3/79 · **`layouts`** 6/259 · **`mascot`** 31/3198 · **`orb`** 11/2175 · **`screenshot`** 4/673 · **`services`** 33/2687 · **`settings`** 97/13581 · **`src 根`** 4/182 · **`stores`** 31/4336 · **`test-utils`** 3/167 · **`tools`** 76/10639（`base64-string-converter` 2/130 · `calculator` 2/109 · `color-converter` 2/211 · `cron-parser` 2/258 · `date-time-converter` 2/217 · `framework` 6/795 · `fs-link` 2/286 · `hash-text` 2/135 · `image-compressor` 2/317 · `integer-base-converter` 2/170 · `ip-info` 2/528 · `json-viewer` 2/132 · `jwt-parser` 2/160 · `password-generator` 3/2319 · `qrcode-generator` 2/152 · `regex-tester` 2/464 · `serial_debug` 8/1361 · `sql-formatter` 2/221 · `svg-preview` 2/220 · `text-diff` 2/284 · `text-statistics` 2/82 · `timekeeper` 8/704 · `ui` 9/736 · `unit-converter` 2/375 · `url-encoder` 2/117 · `uuid-generator` 2/156） · **`types`** 1/44 · **`utils`** 5/351 · **`vault`** 77/10812（`core` 22/3013 · `entry` 11/1883 · `settings` 26/3547 · `unlock` 7/699）
+**`assets`** 3/1094 · **`chat`** 91/11592 · **`components`** 12/1466 · **`config`** 1/57 · **`features`** 40/5538（`canvas` 18/2889 · `observation` 6/1254 · `orchestration` 5/572 · `serial_debug` 1/6 · `timekeeper` 1/6 · `vault` 5/512） · **`history`** 20/3090 · **`hooks`** 5/182 · **`i18n`** 3/79 · **`layouts`** 6/259 · **`mascot`** 31/3198 · **`orb`** 11/2175 · **`screenshot`** 4/673 · **`services`** 33/2687 · **`settings`** 97/13687 · **`src 根`** 4/182 · **`stores`** 31/4336 · **`test-utils`** 3/167 · **`tools`** 76/10669（`base64-string-converter` 2/130 · `calculator` 2/109 · `color-converter` 2/211 · `cron-parser` 2/258 · `date-time-converter` 2/217 · `framework` 6/795 · `fs-link` 2/286 · `hash-text` 2/135 · `image-compressor` 2/317 · `integer-base-converter` 2/170 · `ip-info` 2/528 · `json-viewer` 2/132 · `jwt-parser` 2/160 · `password-generator` 3/2319 · `qrcode-generator` 2/152 · `regex-tester` 2/464 · `serial_debug` 8/1391 · `sql-formatter` 2/221 · `svg-preview` 2/220 · `text-diff` 2/284 · `text-statistics` 2/82 · `timekeeper` 8/704 · `ui` 9/736 · `unit-converter` 2/375 · `url-encoder` 2/117 · `uuid-generator` 2/156） · **`types`** 1/44 · **`utils`** 5/351 · **`vault`** 77/10797（`core` 22/3016 · `entry` 11/1883 · `settings` 26/3529 · `unlock` 7/699）
 
-**合计** 554 个文件 / 72202 行。
+**合计** 554 个文件 / 72323 行。
 
 ### 逐文件
 
@@ -331,16 +331,16 @@
 | `src/settings/pages/storage/entryColumns.ts` | settings | 逻辑 | EntryColumnKey、ENTRY_COLUMN_ORDER、ENTRY_COLUMN_WIDTHS、ENTRY_GRID_TEMPLATE、ENTRY_ROW_GAP_PX、ENTRY_ROW_PADDING_X_PX | 83 |
 | `src/settings/pages/storage/EntryDetail.tsx` | settings | 组件 | EntryDetail | 54 |
 | `src/settings/pages/storage/EntryTable.tsx` | settings | 组件 | EntryTable | 266 |
-| `src/settings/pages/storage/entryView.ts` | settings | 逻辑 | CleanupActionView、EntryAvailabilityBadge、EntryRowView、EntryDetailItem、EntryDetailView、entryRowView | 236 |
+| `src/settings/pages/storage/entryView.ts` | settings | 逻辑 | CleanupActionView、EntryAvailabilityBadge、EntryRowView、EntryDetailItem、EntryDetailView、entryRowView | 255 |
 | `src/settings/pages/storage/format.ts` | settings | 逻辑 | TagTone、tagColor、formatTimestamp、timeText、bytesOrDash、countText | 47 |
-| `src/settings/pages/storage/lexicon.ts` | settings | 逻辑 | registerEntryNames、entryNameText、groupNameText、availabilityText、eligibilityText、reasonText | 226 |
+| `src/settings/pages/storage/lexicon.ts` | settings | 逻辑 | registerEntryNames、entryNameText、groupNameText、availabilityText、eligibilityText、reasonText | 225 |
 | `src/settings/pages/storage/ResidualSection.tsx` | settings | 组件 | ResidualSection | 115 |
 | `src/settings/pages/storage/ResidualTable.tsx` | settings | 组件 | ResidualTable | 253 |
 | `src/settings/pages/storage/residualView.ts` | settings | 逻辑 | ResidualNoticeLevel、ResidualNotice、ResidualChildView、ResidualRowView、ResidualTotalLine、ResidualViewModel | 334 |
 | `src/settings/pages/storage/SnapshotToolbar.tsx` | settings | 组件 | SnapshotToolbar | 53 |
 | `src/settings/pages/storage/StorageContent.tsx` | settings | 组件 | StorageContent | 66 |
 | `src/settings/pages/storage/useCleanup.ts` | settings | Hook | CleanupHandle、useCleanup | 179 |
-| `src/settings/pages/storage/useStorageSnapshot.ts` | settings | Hook | STORAGE_INVENTORY_UPDATED、SnapshotPhase、StorageSnapshotHandle、useStorageSnapshot | 128 |
+| `src/settings/pages/storage/useStorageSnapshot.ts` | settings | Hook | STORAGE_INVENTORY_UPDATED、STORAGE_ENTRY_STATS_UPDATED、STORAGE_SNAPSHOT_EVENTS、SnapshotEventSource、subscribeSnapshotEvents、SnapshotPhase | 216 |
 | `src/settings/pages/StorageSettings.tsx` | settings | 组件 | StorageSettings | 77 |
 | `src/settings/provider/AddProviderDialog.tsx` | settings | 组件 | AddProviderDialog | 103 |
 | `src/settings/provider/ConnectDialog/fieldSchemas.ts` | settings | 逻辑 | buildFieldSchemas | 141 |
@@ -454,11 +454,11 @@
 | `src/tools/regex-tester/index.tsx` | tools/regex-tester | 视图入口 | - | 290 |
 | `src/tools/regex-tester/regex-tester.service.ts` | tools/regex-tester | 纯逻辑服务 | GroupCapture、MatchResult、PATTERN_LIBRARY、matchRegex、buildHighlightHtml、buildFlags | 174 |
 | `src/tools/serial_debug/byteCodec.ts` | tools/serial_debug | 逻辑 | LineEnding、SerialEncoding、HexParseResult、bytesToBase64、base64ToBytes、textToBase64 | 97 |
-| `src/tools/serial_debug/index.tsx` | tools/serial_debug | 视图入口 | - | 259 |
-| `src/tools/serial_debug/localPrefs.ts` | tools/serial_debug | 逻辑 | SendMode、SendHistoryEntry、SerialPrefs、loadPrefs、savePrefs、pushSendHistory | 95 |
+| `src/tools/serial_debug/index.tsx` | tools/serial_debug | 视图入口 | - | 272 |
+| `src/tools/serial_debug/localPrefs.ts` | tools/serial_debug | 逻辑 | SerialViewMode、SendMode、SendHistoryEntry、SerialPrefs、loadPrefs、savePrefs | 108 |
 | `src/tools/serial_debug/PortToolbar.tsx` | tools/serial_debug | 组件 | SerialConfigDraft、PortToolbar | 245 |
-| `src/tools/serial_debug/ReceivePane.tsx` | tools/serial_debug | 组件 | ViewMode、ReceivePane | 178 |
-| `src/tools/serial_debug/SendPane.tsx` | tools/serial_debug | 组件 | SendPayload、SendPane | 188 |
+| `src/tools/serial_debug/ReceivePane.tsx` | tools/serial_debug | 组件 | ViewMode、ReceivePane | 179 |
+| `src/tools/serial_debug/SendPane.tsx` | tools/serial_debug | 组件 | SendPayload、SendPane | 191 |
 | `src/tools/serial_debug/serialDebug.service.ts` | tools/serial_debug | 纯逻辑服务 | SERIAL_DEBUG_RX_EVENT、SERIAL_DEBUG_STATUS_EVENT、isSerialDebugErrorDto、serialDebugErrorCode、serialDebugService、onSerialRx | 84 |
 | `src/tools/serial_debug/useSerialSession.ts` | tools/serial_debug | Hook | serialDebugErrorText、SerialLine、UseSerialSessionResult、useSerialSession | 215 |
 | `src/tools/sql-formatter/index.tsx` | tools/sql-formatter | 视图入口 | - | 148 |
@@ -509,7 +509,7 @@
 | `src/vault/VaultStatusBar.tsx` | vault | 组件 | - | 216 |
 | `src/vault/VaultToolbar.tsx` | vault | 组件 | - | 104 |
 | `src/vault/VaultUnlock.tsx` | vault | 组件 | - | 188 |
-| `src/vault/core/audit/parseDetail.ts` | vault/core | 逻辑 | DETAIL_CLOSED_TAGS、DETAIL_EXPORT_FORMATS、ParsedAuditDetail、parseAuditDetail、isUnknownSegment | 174 |
+| `src/vault/core/audit/parseDetail.ts` | vault/core | 逻辑 | DETAIL_CLOSED_TAGS、DETAIL_EXPORT_FORMATS、ParsedAuditDetail、parseAuditDetail、isUnknownSegment | 177 |
 | `src/vault/core/audit/vaultEvents.ts` | vault/core | 逻辑 | VAULT_AUDIT_EVENT_TYPES、VaultAuditEventType、vaultAuditEventText | 85 |
 | `src/vault/core/display/paperKey.ts` | vault/core | 逻辑 | PAPER_CHARS、PAPER_GROUP_LEN、PAPER_GROUPS、normalizePaperInput、isPaperChar、groupPaperKey | 52 |
 | `src/vault/core/display/syncDisplay.ts` | vault/core | 逻辑 | redactUrlUserInfo、remoteErrorText、SyncDisplay、deriveSyncDisplay | 101 |
@@ -552,7 +552,7 @@
 | `src/vault/settings/security/DangerZone.tsx` | vault/settings | 组件 | DangerZoneAction | 91 |
 | `src/vault/settings/security/DangerZoneConfirm.tsx` | vault/settings | 组件 | - | 84 |
 | `src/vault/settings/security/DangerZoneTab.tsx` | vault/settings | 组件 | - | 100 |
-| `src/vault/settings/security/SecurityLogTab.tsx` | vault/settings | 组件 | - | 327 |
+| `src/vault/settings/security/SecurityLogTab.tsx` | vault/settings | 组件 | - | 309 |
 | `src/vault/settings/sync/SshAgentTab.tsx` | vault/settings | 组件 | - | 117 |
 | `src/vault/settings/sync/VaultConflictResolve/compareRows.tsx` | vault/settings | 组件 | buildRows | 182 |
 | `src/vault/settings/sync/VaultConflictResolve/ConflictCompare.tsx` | vault/settings | 组件 | ConflictCompare | 119 |
@@ -580,15 +580,15 @@
 
 ## 2. 后端 `src-tauri/`
 
-共 592 个文件（跳过测试 134 个）。
+共 590 个文件（跳过测试 134 个）。
 
 ### 领域概览
 
 **领域规模**（文件数 / 行数，括号内为子域）：
 
-**`src 根`** 11/1095 · **`src-tauri 根`** 2/231 · **`app`** 154/24312（`adapters` 17/3157 · `app_dirs` 7/1442 · `boot` 18/1502 · `cmd` 78/14169 · `feature_plugins` 4/635 · `mcp` 3/385 · `protocol` 2/50 · `screenshot` 18/2146 · `window` 7/826） · **`assistant-agent`** 46/9255（`agent` 14/4365 · `kernel` 14/2505 · `multimodal` 9/1045） · **`assistant-clock`** 1/287 · **`assistant-config`** 11/1000 · **`assistant-crash`** 2/371 · **`assistant-crypto`** 6/1224（`vault_crypto` 3/1084） · **`assistant-i18n`** 2/159 · **`assistant-orb`** 4/422 · **`assistant-protocol`** 27/2762（`chat` 6/571） · **`assistant-providers`** 48/10347（`anthropic` 8/1584 · `client` 3/622 · `gemini` 10/2156 · `openai` 8/2746 · `stream` 4/785 · `types` 6/1084） · **`assistant-resource-probe`** 9/1712 · **`assistant-security`** 26/3118（`hibp` 1/110 · `screen_lock` 4/478 · `ssh_agent` 4/584 · `unlock_dialog` 14/1664） · **`assistant-serial`** 7/902 · **`assistant-storage`** 23/4994（`conversations` 7/1922 · `tools` 4/294） · **`assistant-sync`** 17/1738（`git_sync` 14/1362 · `types` 1/310） · **`assistant-tools`** 128/31408（`contract` 7/794 · `mcp` 13/2815 · `os` 70/17335 · `runtime` 31/7329 · `sandbox` 5/2843） · **`assistant-vault`** 67/12243（`audit` 2/828 · `biometric` 4/950 · `dto` 16/1218 · `examples` 2/233 · `password_strength` 1/146 · `recovery_key` 3/452 · `security_db` 18/3938 · `shared` 2/201 · `sync_engine` 7/1322 · `types` 1/245 · `vault_file` 4/1034）
+**`src 根`** 11/1095 · **`src-tauri 根`** 2/231 · **`app`** 155/25417（`adapters` 17/3157 · `app_dirs` 7/1442 · `boot` 18/1494 · `cmd` 79/15269 · `feature_plugins` 4/646 · `mcp` 3/385 · `protocol` 2/52 · `screenshot` 18/2146 · `window` 7/826） · **`assistant-agent`** 46/9255（`agent` 14/4365 · `kernel` 14/2505 · `multimodal` 9/1045） · **`assistant-clock`** 1/287 · **`assistant-config`** 11/1000 · **`assistant-crash`** 2/371 · **`assistant-crypto`** 6/1224（`vault_crypto` 3/1084） · **`assistant-i18n`** 2/159 · **`assistant-orb`** 4/422 · **`assistant-protocol`** 27/2762（`chat` 6/571） · **`assistant-providers`** 48/10347（`anthropic` 8/1584 · `client` 3/622 · `gemini` 10/2156 · `openai` 8/2746 · `stream` 4/785 · `types` 6/1084） · **`assistant-resource-probe`** 9/1712 · **`assistant-security`** 26/3118（`hibp` 1/110 · `screen_lock` 4/478 · `ssh_agent` 4/584 · `unlock_dialog` 14/1664） · **`assistant-serial`** 7/902 · **`assistant-storage`** 23/4994（`conversations` 7/1922 · `tools` 4/294） · **`assistant-sync`** 17/1738（`git_sync` 14/1362 · `types` 1/310） · **`assistant-tools`** 128/31424（`contract` 7/794 · `mcp` 13/2815 · `os` 70/17347 · `runtime` 31/7333 · `sandbox` 5/2843） · **`assistant-vault`** 64/11629（`audit` 1/465 · `biometric` 4/938 · `dto` 16/1218 · `password_strength` 1/146 · `recovery_key` 3/452 · `security_db` 18/3955 · `shared` 2/201 · `sync_engine` 7/1322 · `types` 1/245 · `vault_file` 4/1034）
 
-**合计** 591 个文件 / 107580 行。
+**合计** 589 个文件 / 108087 行。
 
 **测试替身** 1 个文件 / 892 行（不计入生产合计）。
 
@@ -641,11 +641,11 @@
 | `src-tauri/src/boot/build/mcp.rs` | app/boot | 实现 | build | 14 |
 | `src-tauri/src/boot/build/mod.rs` | app/boot | 实现（含聚合） | attachments、conf、dirs、maintenance、mcp、shell | 12 |
 | `src-tauri/src/boot/build/shell.rs` | app/boot | 实现 | build_tray、build_screen_inspection、build_shortcuts | 24 |
-| `src-tauri/src/boot/build/state.rs` | app/boot | 实现 | build_i18n、build_feature_on_setup、build_runtime_state | 49 |
+| `src-tauri/src/boot/build/state.rs` | app/boot | 实现 | build_i18n、build_feature_on_setup、build_runtime_state | 50 |
 | `src-tauri/src/boot/build/storage.rs` | app/boot | 实现 | build | 23 |
 | `src-tauri/src/boot/build/tools.rs` | app/boot | 实现 | sandbox_host_paths、shell_registration_allowed、build | 331 |
 | `src-tauri/src/boot/build/windows.rs` | app/boot | 实现 | build_orb_shell、build_window_main | 38 |
-| `src-tauri/src/boot/conf.rs` | app/boot | 配置组 | BootConf、load_all、app_path、orb_path | 70 |
+| `src-tauri/src/boot/conf.rs` | app/boot | 配置组 | BootConf、load_all、app_path、orb_path | 61 |
 | `src-tauri/src/boot/ctx.rs` | app/boot | 实现 | Outcome、BootClock、start、startup_id、t0_epoch_ms、process_ms | 288 |
 | `src-tauri/src/boot/mod.rs` | app/boot | 实现（含聚合） | - | 23 |
 | `src-tauri/src/boot/registry.rs` | app/boot | 实现 | Registry、new、inject、get、snapshot、build | 151 |
@@ -690,26 +690,27 @@
 | `src-tauri/src/cmd/storage/entries/mod.rs` | app/cmd | 实现（含聚合） | EntrySample、observed、missing、degraded、with_policy、with_eligibility | 113 |
 | `src-tauri/src/cmd/storage/entries/slot.rs` | app/cmd | 实现 | index_of_key、index_of_core、sample_for、set_sample | 42 |
 | `src-tauri/src/cmd/storage/entries/view.rs` | app/cmd | 实现 | EntryView、views、find_by_key、find_by_entry、declared_segments | 126 |
-| `src-tauri/src/cmd/storage/inventory/cache.rs` | app/cmd | 实现 | InventoryCache、new、read、status、begin、finish | 379 |
+| `src-tauri/src/cmd/storage/inventory/cache.rs` | app/cmd | 实现 | InventoryCache、new、read、status、begin、finish | 390 |
 | `src-tauri/src/cmd/storage/inventory/classify.rs` | app/cmd | 实现 | COMPANION_SUFFIXES、classify、is_safe_segment、layer_of | 191 |
 | `src-tauri/src/cmd/storage/inventory/mod.rs` | app/cmd | 实现（含聚合） | SCAN_TTL_SECONDS、now_seconds、RawNode、ScopeScanTotals、ScanTotals、ScanResult | 80 |
-| `src-tauri/src/cmd/storage/inventory/subtract.rs` | app/cmd | 实现 | subtract_declared、node_dto、sum_unregistered | 206 |
+| `src-tauri/src/cmd/storage/inventory/subtract.rs` | app/cmd | 实现 | subtract_declared、node_dto、sum_unregistered | 282 |
 | `src-tauri/src/cmd/storage/inventory/walk.rs` | app/cmd | 实现 | scan | 448 |
 | `src-tauri/src/cmd/storage/ledger.rs` | app/cmd | 实现 | AttachmentRefs、ConvAttachmentRow、load_attachment_refs、build_base | 261 |
-| `src-tauri/src/cmd/storage/mod.rs` | app/cmd | 实现（含聚合） | entries、inventory、reclaim、section、get_storage_breakdown、refresh_storage_inventory | 220 |
-| `src-tauri/src/cmd/storage/reclaim/execute.rs` | app/cmd | 实现 | execute_storage_reclaim | 196 |
+| `src-tauri/src/cmd/storage/mod.rs` | app/cmd | 实现（含聚合） | entries、inventory、reclaim、section、get_storage_breakdown、refresh_storage_inventory | 240 |
+| `src-tauri/src/cmd/storage/reclaim/execute.rs` | app/cmd | 实现 | execute_storage_reclaim | 202 |
 | `src-tauri/src/cmd/storage/reclaim/executors.rs` | app/cmd | 实现 | execute_orphans、execute_derived、execute_index、execute_tool_results、execute_section、execute_webview | 432 |
-| `src-tauri/src/cmd/storage/reclaim/mod.rs` | app/cmd | 实现（含聚合） | PLAN_TTL_SECONDS、ReclaimPorts | 48 |
-| `src-tauri/src/cmd/storage/reclaim/plan.rs` | app/cmd | 实现 | plan_storage_reclaim | 134 |
+| `src-tauri/src/cmd/storage/reclaim/mod.rs` | app/cmd | 实现（含聚合） | PLAN_TTL_SECONDS、ReclaimPorts | 51 |
+| `src-tauri/src/cmd/storage/reclaim/plan.rs` | app/cmd | 实现 | plan_storage_reclaim | 156 |
 | `src-tauri/src/cmd/storage/reclaim/report.rs` | app/cmd | 实现 | Totals、status_of、failure_errors、error_dto、entry_result | 77 |
 | `src-tauri/src/cmd/storage/reclaim/store.rs` | app/cmd | 实现 | CachedPlanEntry、CachedPlan、allows、policy_of、PlanLookupError、as_str | 128 |
-| `src-tauri/src/cmd/storage/sample/collect.rs` | app/cmd | 实现 | collect、collect_with | 218 |
-| `src-tauri/src/cmd/storage/sample/mod.rs` | app/cmd | 实现（含聚合） | SAMPLE_TIMEOUT、SampleInputs、Sampled | 63 |
+| `src-tauri/src/cmd/storage/sample/cache.rs` | app/cmd | 实现 | EntryStatsCache、new、read、invalidate、trigger_stats | 727 |
+| `src-tauri/src/cmd/storage/sample/collect.rs` | app/cmd | 实现 | collect、collect_with | 287 |
+| `src-tauri/src/cmd/storage/sample/mod.rs` | app/cmd | 实现（含聚合） | SAMPLE_TIMEOUT、PLAN_SAMPLE_TIMEOUT、ENTRY_STATS_TTL_SECONDS、ENTRY_STATS_RETRY_SECONDS、ENTRY_STATS_JOB_TIMEOUT_MS、ENTRY_STATS_MAX_INFLIGHT | 119 |
 | `src-tauri/src/cmd/storage/sample/policy.rs` | app/cmd | 实现 | config_policy | 13 |
-| `src-tauri/src/cmd/storage/sample/rows.rs` | app/cmd | 实现 | attachment_sample、sample_tool_results、sample_index、derived_sample、sample_mascot、sample_crashes | 220 |
-| `src-tauri/src/cmd/storage/sample/sections.rs` | app/cmd | 实现 | section_sample | 38 |
+| `src-tauri/src/cmd/storage/sample/rows.rs` | app/cmd | 实现 | attachment_sample、sample_tool_results、refresh_tool_results_policy、sample_index、derived_sample、sample_mascot | 234 |
+| `src-tauri/src/cmd/storage/sample/sections.rs` | app/cmd | 实现 | section_sample、refresh_judgement | 69 |
 | `src-tauri/src/cmd/storage/sample/stats.rs` | app/cmd | 实现 | from_dir_stats、from_io、StatsView、attachment_reason | 74 |
-| `src-tauri/src/cmd/storage/sample/timeout.rs` | app/cmd | 实现 | SampleFuture、timed、timed_blocking | 57 |
+| `src-tauri/src/cmd/storage/sample/timeout.rs` | app/cmd | 实现 | SampleFuture、Budget、inline、plan、deferred_page、timed | 121 |
 | `src-tauri/src/cmd/storage/section.rs` | app/cmd | 实现 | SectionStats、SectionError、fn、SectionReclaimReport、RiskTier、EntryDecl | 536 |
 | `src-tauri/src/cmd/timekeeper/mod.rs` | app/cmd | 实现（含聚合） | timekeeper_set_mode、timekeeper_start、timekeeper_pause、timekeeper_resume、timekeeper_reset、timekeeper_snapshot | 58 |
 | `src-tauri/src/cmd/timekeeper/ticker.rs` | app/cmd | 实现 | TIMEKEEPER_FINISHED、spawn_ticker | 66 |
@@ -720,7 +721,7 @@
 | `src-tauri/src/cmd/vault/conf.rs` | app/cmd | 配置组 | vault_get_conf | 16 |
 | `src-tauri/src/cmd/vault/entries.rs` | app/cmd | 实现 | vault_list_entries、vault_count_entries、vault_get_entry、vault_create_entry、vault_update_entry、vault_set_favorite | 481 |
 | `src-tauri/src/cmd/vault/hibp.rs` | app/cmd | 实现 | vault_hibp_check、vault_hibp_audit_cancel、vault_hibp_audit | 158 |
-| `src-tauri/src/cmd/vault/lifecycle.rs` | app/cmd | 实现 | vault_init、vault_unlock、vault_is_locked、vault_is_initialized、vault_lock、vault_show_unlock_window | 291 |
+| `src-tauri/src/cmd/vault/lifecycle.rs` | app/cmd | 实现 | vault_init、vault_unlock、vault_is_locked、vault_is_initialized、vault_lock、vault_show_unlock_window | 292 |
 | `src-tauri/src/cmd/vault/mod.rs` | app/cmd | 实现（含聚合） | security_dir、security_db_path、repo_dir、meta_backup_path、recovery_dir、cleanup_recovery_dir | 471 |
 | `src-tauri/src/cmd/vault/recovery.rs` | app/cmd | 实现 | vault_export_recovery_key、vault_recover_from_paper、vault_locate_paper_error、vault_has_recovery_backup | 177 |
 | `src-tauri/src/cmd/vault/reveal.rs` | app/cmd | 实现 | vault_copy_password、vault_copy_field、vault_reveal_password、vault_reveal_notes | 125 |
@@ -732,11 +733,11 @@
 | `src-tauri/src/feature_plugins/mod.rs` | app/feature_plugins | 模块聚合 | serial_debug_plugin、timekeeper_plugin、vault_plugin | 6 |
 | `src-tauri/src/feature_plugins/serial_debug_plugin.rs` | app/feature_plugins | 实现 | init、on_setup、on_exit | 59 |
 | `src-tauri/src/feature_plugins/timekeeper_plugin.rs` | app/feature_plugins | 实现 | init、on_setup、on_exit | 50 |
-| `src-tauri/src/feature_plugins/vault_plugin.rs` | app/feature_plugins | 实现 | init、on_setup、on_exit | 520 |
+| `src-tauri/src/feature_plugins/vault_plugin.rs` | app/feature_plugins | 实现 | init、on_setup、on_exit | 531 |
 | `src-tauri/src/mcp/config.rs` | app/mcp | 实现 | SERVER_ID_MAX_LEN、is_valid_server_id、derive_server_id、short_suffix、validate_launch_config、seal_launch_config | 253 |
 | `src-tauri/src/mcp/mod.rs` | app/mcp | 模块聚合 | config、transport | 7 |
 | `src-tauri/src/mcp/transport.rs` | app/mcp | 实现 | StdioTransport、new、StdioConnection | 125 |
-| `src-tauri/src/protocol/events.rs` | app/protocol | 实现 | event_name、CHAT_MESSAGES_CHANGED、CHAT_DELTA、CHAT_STREAM_START、SESSION_STATE_CHANGED、CHAT_USER_MESSAGE_CONFIRMED | 46 |
+| `src-tauri/src/protocol/events.rs` | app/protocol | 实现 | event_name、CHAT_MESSAGES_CHANGED、CHAT_DELTA、CHAT_STREAM_START、SESSION_STATE_CHANGED、CHAT_USER_MESSAGE_CONFIRMED | 48 |
 | `src-tauri/src/protocol/mod.rs` | app/protocol | 模块聚合 | events | 4 |
 | `src-tauri/src/screenshot/capture/mod.rs` | app/screenshot | 实现（含聚合） | MonitorInfo、CaptureBackend、XcapBackend、select_monitor、capture_monitor、PreviewImage | 326 |
 | `src-tauri/src/screenshot/capture/permission/fallback.rs` | app/screenshot | 实现 | permission_granted | 7 |
@@ -1022,7 +1023,7 @@
 | `src-tauri/crates/assistant-tools/src/os/shared/output.rs` | assistant-tools/os | 实现 | TruncationStrategy、OutputLimits、fn、TruncatedOutput | 544 |
 | `src-tauri/crates/assistant-tools/src/os/shared/path/args.rs` | assistant-tools/os | 实现 | parse_path_arg、parse_optional_path_arg | 46 |
 | `src-tauri/crates/assistant-tools/src/os/shared/path/membership.rs` | assistant-tools/os | 实现 | ensure_within_root、WorkspaceMembership、workspace_membership | 49 |
-| `src-tauri/crates/assistant-tools/src/os/shared/path/mod.rs` | assistant-tools/os | 实现（含聚合） | is_component_prefix、same_path | 775 |
+| `src-tauri/crates/assistant-tools/src/os/shared/path/mod.rs` | assistant-tools/os | 实现（含聚合） | is_component_prefix、same_path | 780 |
 | `src-tauri/crates/assistant-tools/src/os/shared/path/protected.rs` | assistant-tools/os | 实现 | reject_system_dirs、reject_system_dirs_as | 150 |
 | `src-tauri/crates/assistant-tools/src/os/shared/path/ref.rs` | assistant-tools/os | 实现 | TOOL_OUTPUT_SCHEME、SCRATCH_SCHEME、CWD_REJECTED、BROWSE_REJECTED、write_rejected、Scheme | 416 |
 | `src-tauri/crates/assistant-tools/src/os/shared/path/resolve.rs` | assistant-tools/os | 实现 | resolve、ReadableScope、ReadablePath、resolve_readable、resolve_leaf_preserving、ExternalInputMode | 366 |
@@ -1062,7 +1063,7 @@
 | `src-tauri/crates/assistant-tools/src/os/tools/agent_shell/parse.rs` | assistant-tools/os | 实现 | CommandFacts、chains、preview、scan | 407 |
 | `src-tauri/crates/assistant-tools/src/os/tools/agent_shell/run.rs` | assistant-tools/os | 实现 | execute | 525 |
 | `src-tauri/crates/assistant-tools/src/os/tools/agent_shell/schema.rs` | assistant-tools/os | 实现 | MAX_COMMAND_CHARS、DEFAULT_TIMEOUT_MS、MIN_TIMEOUT_MS、MAX_TIMEOUT_MS、SANDBOX_ROOT_MISSING、ShellInput | 210 |
-| `src-tauri/crates/assistant-tools/src/os/tools/agent_shell/spawn.rs` | assistant-tools/os | 实现 | ShellFlavor、fn、ShellSpawnPlan、SpawnPlanError | 420 |
+| `src-tauri/crates/assistant-tools/src/os/tools/agent_shell/spawn.rs` | assistant-tools/os | 实现 | ShellFlavor、fn、ShellSpawnPlan、SpawnPlanError | 427 |
 | `src-tauri/crates/assistant-tools/src/os/tools/agent_write/atomic.rs` | assistant-tools/os | 实现 | WriteOutcome、write_atomically | 144 |
 | `src-tauri/crates/assistant-tools/src/os/tools/agent_write/encoding.rs` | assistant-tools/os | 实现 | TargetEncoding、name、is_plain_utf8、written_bom、resolve_target_encoding、build_payload | 83 |
 | `src-tauri/crates/assistant-tools/src/os/tools/agent_write/lines.rs` | assistant-tools/os | 实现 | count_lines、count_lines_in_file | 32 |
@@ -1098,7 +1099,7 @@
 | `src-tauri/crates/assistant-tools/src/runtime/compact/types.rs` | assistant-tools/runtime | 实现 | HEAD_MAX_CHARS、SUBJECT_MAX_CHARS、ARGS_PREVIEW_MAX_CHARS、PREVIEW_VALUE_MAX_CHARS、HEAD_SEPARATOR、TruncatedUnit | 54 |
 | `src-tauri/crates/assistant-tools/src/runtime/exec.rs` | assistant-tools/runtime | 实现 | DEFAULT_TOOL_TIMEOUT、invoke | 244 |
 | `src-tauri/crates/assistant-tools/src/runtime/gateway/approval_key.rs` | assistant-tools/runtime | 实现 | ApprovalScope、ApprovalKey、new、from_intent | 295 |
-| `src-tauri/crates/assistant-tools/src/runtime/gateway/context.rs` | assistant-tools/runtime | 实现 | APPROVAL_PREVIEW_BUDGET、ApprovalReason、ApprovalExtension、ApprovalExtensionSeverity、ApprovalContext、minimal | 541 |
+| `src-tauri/crates/assistant-tools/src/runtime/gateway/context.rs` | assistant-tools/runtime | 实现 | APPROVAL_PREVIEW_BUDGET、ApprovalReason、ApprovalExtension、ApprovalExtensionSeverity、ApprovalContext、minimal | 545 |
 | `src-tauri/crates/assistant-tools/src/runtime/gateway/decision.rs` | assistant-tools/runtime | 实现 | GatewayDecision、ApprovalDecision、ApprovalWait、ApprovalPrompter、request_with_timeout、AuditOutcome | 99 |
 | `src-tauri/crates/assistant-tools/src/runtime/gateway/mod.rs` | assistant-tools/runtime | 实现（含聚合） | ToolGateway、new、with_timeout_source、evaluate、audit_external | 385 |
 | `src-tauri/crates/assistant-tools/src/runtime/gateway/stores.rs` | assistant-tools/runtime | 实现 | GrantScope、redact_resource、redact_secrets、AuditEntry、allowed、bypassed | 318 |
@@ -1124,14 +1125,13 @@
 | `src-tauri/crates/assistant-vault/build.rs` | assistant-vault | 构建脚本 | - | 9 |
 | `src-tauri/crates/assistant-vault/src/conf.rs` | assistant-vault | 配置组 | MAX_AUTO_LOCK_MINUTES、MAX_CLIPBOARD_CLEAR_SECONDS、VaultCipherAlgorithm、as_str、VaultConf、new | 242 |
 | `src-tauri/crates/assistant-vault/src/lib.rs` | assistant-vault | crate 入口 | audit、biometric、conf、dto、lifecycle、password_strength | 17 |
-| `src-tauri/crates/assistant-vault/src/lifecycle.rs` | assistant-vault | 实现 | DEFAULT_KDF_ALGO、DEFAULT_KDF_M、DEFAULT_KDF_T、DEFAULT_KDF_P、DEFAULT_KDF_V、DEFAULT_DEK_VERSION | 492 |
+| `src-tauri/crates/assistant-vault/src/lifecycle.rs` | assistant-vault | 实现 | DEFAULT_KDF_ALGO、DEFAULT_KDF_M、DEFAULT_KDF_T、DEFAULT_KDF_P、DEFAULT_KDF_V、DEFAULT_DEK_VERSION | 488 |
 | `src-tauri/crates/assistant-vault/src/plaintext_export.rs` | assistant-vault | 实现 | EXPORT_CONFIRM_TOKEN、verify_export_token、validate_export_target、write_private_file | 114 |
-| `src-tauri/crates/assistant-vault/src/storage_section.rs` | assistant-vault | 实现 | SEGMENT、VaultScope、VaultCoverage、VaultAction、VaultEligibility、VaultReason | 572 |
+| `src-tauri/crates/assistant-vault/src/storage_section.rs` | assistant-vault | 实现 | SEGMENT、VaultScope、VaultCoverage、VaultStatsMode、VaultAction、VaultEligibility | 553 |
 | `src-tauri/crates/assistant-vault/src/storage_stats.rs` | assistant-vault | 实现 | DirStats、file_stats、dir_stats、tree_stats | 230 |
-| `src-tauri/crates/assistant-vault/src/audit/jsonl.rs` | assistant-vault/audit | 实现 | JsonlRecord、AuditJsonlWriter、new、dir、stats、append | 398 |
-| `src-tauri/crates/assistant-vault/src/audit/mod.rs` | assistant-vault/audit | 实现（含聚合） | jsonl、AuditEvent、ALL_EVENTS、log、write_db_at、path_digest | 430 |
-| `src-tauri/crates/assistant-vault/src/biometric/linux.rs` | assistant-vault/biometric | 实现 | LibsecretKeyStore | 300 |
-| `src-tauri/crates/assistant-vault/src/biometric/macos.rs` | assistant-vault/biometric | 实现 | TouchIdKeyStore | 284 |
+| `src-tauri/crates/assistant-vault/src/audit/mod.rs` | assistant-vault/audit | 实现（含聚合） | AuditEvent、ALL_EVENTS、log、write_db_at、sweep_audit_retention、path_digest | 465 |
+| `src-tauri/crates/assistant-vault/src/biometric/linux.rs` | assistant-vault/biometric | 实现 | LibsecretKeyStore | 319 |
+| `src-tauri/crates/assistant-vault/src/biometric/macos.rs` | assistant-vault/biometric | 实现 | TouchIdKeyStore | 253 |
 | `src-tauri/crates/assistant-vault/src/biometric/mod.rs` | assistant-vault/biometric | 实现（含聚合） | BiometricKeyStore、warm_up_keyring_backend、create_key_store | 60 |
 | `src-tauri/crates/assistant-vault/src/biometric/windows.rs` | assistant-vault/biometric | 实现 | WindowsHelloKeyStore | 306 |
 | `src-tauri/crates/assistant-vault/src/dto/audit.rs` | assistant-vault/dto | 契约 DTO | StrengthResult、StrengthWarning、AuditLogEntry | 38 |
@@ -1150,14 +1150,12 @@
 | `src-tauri/crates/assistant-vault/src/dto/ssh.rs` | assistant-vault/dto | 契约 DTO | SshKeyInfoDto、SshKeyMetaDto | 24 |
 | `src-tauri/crates/assistant-vault/src/dto/sync.rs` | assistant-vault/dto | 契约 DTO | SyncActionDto、RemoteModeDto、RepositoryStateDto、ReadynessDto、PendingRemovalEntryDto、PendingRemovalsDto | 199 |
 | `src-tauri/crates/assistant-vault/src/dto/totp.rs` | assistant-vault/dto | 契约 DTO | TotpAlgorithmDto、TotpInputDto、TotpCodeDto、algorithm_from_dto、algorithm_dto_from_str、payload_from_input | 94 |
-| `src-tauri/crates/assistant-vault/examples/bench_argon2.rs` | assistant-vault/examples | 实现 | - | 33 |
-| `src-tauri/crates/assistant-vault/examples/bench_unlock.rs` | assistant-vault/examples | 实现 | - | 200 |
 | `src-tauri/crates/assistant-vault/src/password_strength/mod.rs` | assistant-vault/password_strength | 实现（含聚合） | estimate_strength | 146 |
 | `src-tauri/crates/assistant-vault/src/recovery_key/mod.rs` | assistant-vault/recovery_key | 实现（含聚合） | paper、session | 8 |
 | `src-tauri/crates/assistant-vault/src/recovery_key/paper.rs` | assistant-vault/recovery_key | 实现 | PAPER_CHARS、PAPER_GROUPS、PAPER_GROUP_LEN、PAPER_VERSION_BYTE、CROCKFORD_ALPHABET、encode_paper | 305 |
 | `src-tauri/crates/assistant-vault/src/recovery_key/session.rs` | assistant-vault/recovery_key | 实现 | RecoverySkip、RecoveryExport、RecoverySession、dek_version、list_ids、export_all | 139 |
 | `src-tauri/crates/assistant-vault/src/security_db/anchor.rs` | assistant-vault/security_db | 实现 | AnchorExpectation、new、from_anchor | 22 |
-| `src-tauri/crates/assistant-vault/src/security_db/biometric_ops.rs` | assistant-vault/security_db | 库操作 | clear_all_biometric_entries、enroll_biometric_with_hint、unlock_biometric、disenroll_biometric、revoke_biometric_for_rotation、is_biometric_enrolled | 477 |
+| `src-tauri/crates/assistant-vault/src/security_db/biometric_ops.rs` | assistant-vault/security_db | 库操作 | clear_all_biometric_entries、enroll_biometric_with_hint、unlock_biometric、disenroll_biometric、revoke_biometric_for_rotation、is_biometric_enrolled | 463 |
 | `src-tauri/crates/assistant-vault/src/security_db/crypto_ops.rs` | assistant-vault/security_db | 库操作 | decrypt_password、decrypt_notes、decrypt_totp_secret、decrypt_field、decrypt_ssh_private_key、decrypt_entry | 204 |
 | `src-tauri/crates/assistant-vault/src/security_db/entries/deleted.rs` | assistant-vault/security_db | 实现 | list_deleted_entry_ids、list_deleted_entries、restore_entry_tx、restore_from_history_tx、purge_deleted | 238 |
 | `src-tauri/crates/assistant-vault/src/security_db/entries/field_crypto.rs` | assistant-vault/security_db | 实现 | FIELD_PASSWORD、FIELD_NOTES、FIELD_TOTP、FIELD_SSH_PRIVATE_KEY、encrypt_opt、decrypt_opt | 295 |
@@ -1169,11 +1167,11 @@
 | `src-tauri/crates/assistant-vault/src/security_db/entries/write.rs` | assistant-vault/security_db | 实现 | create_entry、update_entry、set_favorite、delete_entry、delete_entries_tx、create_entry_tx | 353 |
 | `src-tauri/crates/assistant-vault/src/security_db/import_export.rs` | assistant-vault/security_db | 实现 | export_entries、import_entries | 130 |
 | `src-tauri/crates/assistant-vault/src/security_db/meta.rs` | assistant-vault/security_db | 实现 | get_meta、set_meta、ensure_schema_version、ANCHOR_META_HASH_KEY、ANCHOR_DEK_VERSION_KEY、ANCHOR_REVISION_KEY | 269 |
-| `src-tauri/crates/assistant-vault/src/security_db/mod.rs` | assistant-vault/security_db | 实现（含聚合） | biometric_ops、crypto_ops、entries、import_export、meta、rekey | 64 |
-| `src-tauri/crates/assistant-vault/src/security_db/rekey.rs` | assistant-vault/security_db | 实现 | change_master_password、rebuild_local_db、reencrypt_entry_columns、rotate_local_db_key | 348 |
+| `src-tauri/crates/assistant-vault/src/security_db/mod.rs` | assistant-vault/security_db | 实现（含聚合） | biometric_ops、crypto_ops、entries、import_export、meta、rekey | 34 |
+| `src-tauri/crates/assistant-vault/src/security_db/rekey.rs` | assistant-vault/security_db | 实现 | change_master_password、rebuild_local_db、reencrypt_entry_columns、rotate_local_db_key | 331 |
 | `src-tauri/crates/assistant-vault/src/security_db/schema.rs` | assistant-vault/security_db | 实现 | SCHEMA_VERSION、INIT_SQL、open_connection、apply_db_key、probe_read | 86 |
 | `src-tauri/crates/assistant-vault/src/security_db/session.rs` | assistant-vault/security_db | 实现 | LockReason、as_str、VaultSession、new、with_kek、kek | 113 |
-| `src-tauri/crates/assistant-vault/src/security_db/state.rs` | assistant-vault/security_db | 实现 | PruneReport、SecurityDbState、new、audit_dir、set_audit_retention_days、audit_retention_days | 638 |
+| `src-tauri/crates/assistant-vault/src/security_db/state.rs` | assistant-vault/security_db | 实现 | PruneReport、SecurityDbState、new、set_audit_retention_days、audit_retention_days、record_locked_event | 716 |
 | `src-tauri/crates/assistant-vault/src/shared/mod.rs` | assistant-vault/shared | 实现（含聚合） | totp、VaultCategory、parse、CustomFieldInput | 65 |
 | `src-tauri/crates/assistant-vault/src/shared/totp.rs` | assistant-vault/shared | 实现 | TotpConfig、new、from_parts、from_stored、to_stored、secret | 136 |
 | `src-tauri/crates/assistant-vault/src/sync_engine/export.rs` | assistant-vault/sync_engine | 实现 | export_all_entries、verify_meta_integrity | 55 |
