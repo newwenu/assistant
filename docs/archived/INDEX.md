@@ -1,22 +1,22 @@
 # 归档文档索引
 
 > **只读**：本目录存放已冻结的历史阶段文档，不再修改（维护规则见 `.trae/rules/project_rules.md`）。
-> 组织方式：按域分目录，文件名保持原样（`Ixx` 为原阶段编号）；原 `docs/achievement*/` 批次已合并，批次信息保留在下表。
+> 组织方式：按域分目录，文件名保持原样（`Ixx` 为原阶段编号）；原 `docs/achievement*/` 批次与活跃目录（`store`）归档文档已合并，批次信息保留在下表。
 > 目录内相对链接已按新位置一次性修正；指向源码/已删除文件的失效链接属归档时的历史原貌，不再回填。
 
 ## 域总览
 
 | 域 | 内容 | 文件数 |
 |---|---|---|
-| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化 | 76 |
+| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器 | 82 |
 | [vault/](./vault/) | 密码箱：密钥体系、条目加密、同步、审计、生物识别、恢复与 IPC 契约 | 38 |
-| [chat/](./chat/) | 对话与消息链路：服务拆分、流事件、历史、分支、重试、附件/多模态、截图提问、Token Usage | 35 |
+| [chat/](./chat/) | 对话与消息链路：服务拆分、流事件、历史、分支、重试、附件/多模态、截图提问、Token Usage、对话视图区域化与滚动 | 36 |
 | [ui/](./ui/) | Orb、主窗口与 mini 模式、设置系统、i18n、Mascot、时钟与布局、观测画布与存储管理器 | 46 |
 | [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没 | 43 |
 
 ## 文档清单
 
-### agent/ (76)
+### agent/ (82)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -96,6 +96,12 @@
 | [`I71-tool-execution-reliability-tasklist.md`](./agent/I71-tool-execution-reliability-tasklist.md) | achievement | I71 — 工具执行链路加固任务清单 |
 | [`I72-approval-card-decision-design.md`](./agent/I72-approval-card-decision-design.md) | achievement | I72 — 审批卡片决策化设计（决策句 / 证据块 / 按钮 / 折叠区） |
 | [`I72-approval-card-decision-tasklist.md`](./agent/I72-approval-card-decision-tasklist.md) | achievement | I72 — 审批卡片决策化任务清单 |
+| [`I52-shell-sandbox-spec.md`](./agent/I52-shell-sandbox-spec.md) | store | I52 — P14：沙箱执行层（阶段规格） |
+| [`I52-shell-sandbox-tasklist.md`](./agent/I52-shell-sandbox-tasklist.md) | store | I52 — P14 沙箱执行层任务清单（C1–C8 全部勾选） |
+| [`I54-resource-monitor-spec.md`](./agent/I54-resource-monitor-spec.md) | store | I54 — 资源监视器规格（进程树；已被 I76 取代，历史参考） |
+| [`I73-path-reference-spec.md`](./agent/I73-path-reference-spec.md) | store | I73 — 路径引用体系规格（P1–P4b） |
+| [`I73-path-reference-tasklist.md`](./agent/I73-path-reference-tasklist.md) | store | I73 — 路径引用体系任务清单（全完成） |
+| [`I74-tool-approval-resume-running-spec.md`](./agent/I74-tool-approval-resume-running-spec.md) | store | I74 — 审批结束后工具恢复执行态 |
 
 ### vault/ (38)
 
@@ -140,7 +146,7 @@
 | [`I9-vault-v15-tasklist.md`](./vault/I9-vault-v15-tasklist.md) | achievement5 | I9 — 密码箱 v1.5 任务清单 |
 | [`vault-optional-build.md`](./vault/vault-optional-build.md) | achievement13 | Vault 可选编译（编译拆分）方案（L1 已实施，L2–L5 未实施） |
 
-### chat/ (35)
+### chat/ (36)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -179,6 +185,7 @@
 | [`I2h-attachment-budget-tasklist.md`](./chat/I2h-attachment-budget-tasklist.md) | achievement3 | I2h — 附件链路收敛（长文本预算 + PDF 降级） |
 | [`I40-history-message-tree-spec.md`](./chat/I40-history-message-tree-spec.md) | achievement4 | I40 — 主窗口历史消息树渲染规格 |
 | [`I35-screenshot-qa-spec.md`](./chat/I35-screenshot-qa-spec.md) | achievement10 | I35 — 截屏提问规格（rev11 已实现；§11.3 手动验收待执行） |
+| [`I48-chat-region-layout-and-scroll-spec.md`](./chat/I48-chat-region-layout-and-scroll-spec.md) | store | I48 — 对话视图区域化与滚动意图 实施规格（S1a–S3 已实施） |
 
 ### ui/ (46)
 
@@ -278,4 +285,3 @@
 | [`command-error-contract-spec.md`](./infra/command-error-contract-spec.md) | achievement12 | 命令错误契约规格（B0–B2 首批落地，C6 仍开放） |
 | [`I65-error-swallowing-remediation-spec.md`](./infra/I65-error-swallowing-remediation-spec.md) | achievement13 | I65 — 错误吞没整改规格（S0–S5 已落地，S6 未开工） |
 | [`I65-error-swallowing-remediation-tasklist.md`](./infra/I65-error-swallowing-remediation-tasklist.md) | achievement13 | I65 — 错误吞没整改任务清单（S0–S5 完成，S6 未开工） |
-

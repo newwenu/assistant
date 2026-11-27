@@ -5,12 +5,12 @@
 | 状态 | 待实施（观测层规格：资源监视器页面容器 + **进程树** tab） |
 | 日期 | 2026-11-25 |
 | 类型 | 设计规格（取数模型、契约、UI、验收） |
-| 关联 | **无外部依赖**：正文所需的定义、词表、字段、装配点全部写在本文件内，不引用任何其它文档，也不存在「见某文档」的悬空引用。正文提及的其它文件只有两份，且均非权威：`I54-resource-monitor-spec.md`（**历史参考**，已被本文取代）、`I61 存储管理器规格`（**已归档**，仅用于说明存储 tab 的挂载位，其内容不属本文） |
+| 关联 | **无外部依赖**：正文所需的定义、词表、字段、装配点全部写在本文件内，不引用任何其它文档，也不存在「见某文档」的悬空引用。正文提及的其它文件只有两份，且均非权威：`I54-resource-monitor-spec`（已归档）（**历史参考**，已被本文取代）、`I61 存储管理器规格`（**已归档**，仅用于说明存储 tab 的挂载位，其内容不属本文） |
 | 平台 | **三平台全交付（代码与能力层）**：Windows / Linux / macOS。仓库既有三平台后端范式（沙箱、生物识别、解锁对话框、屏幕锁定、崩溃转储均各有 `cfg` 分模块实现），本文沿用同一范式；非目标 OS 构建落 `notImplemented`（§2.7）。Linux / macOS 由 CI 真机验证、Windows 由开发机验证（§10.1）。三平台安装包不属本期（打包发布为 `ARCHITECTURE.md` I8，未开始） |
-| 影响范围 | 前端：`src/settings/pages/StorageSettings.tsx`（改为容器）、`src/settings/pages/storage/StorageContent.tsx`（去壳）、`src/settings/core/registry/builtinRegistry.ts`（label 值与 keywords）、`src/settings/pages/resource/ProcessTreeTab.tsx`（新增）、`src/services/desktop/resourceService.ts`（新增）、i18n 两份 locale。后端：`src-tauri/src/cmd/resource.rs`（新增）、`src-tauri/src/cmd/mod.rs`、`src-tauri/src/ipc.rs`、`src-tauri/Cargo.toml`、`src-tauri/crates/assistant-resource-probe/`（新增，含三平台后端与 mock）、`src-tauri/crates/assistant-protocol/src/resource.rs`（新增）与其 `lib.rs` / `tests/protocol_bindings.rs`、`src/types/protocol.contract.ts`（生成）。golden fixture 只允许 `snapshot.full.json` / `snapshot.vaultless.json` 的 `pages[].id` 一行变化，由 `vitest -u` 重生成；`snapshot.diff.json` 不变（§10.2 V4） |
+| 影响范围 | 前端：`src/settings/pages/StorageSettings.tsx`（改为容器）、`src/settings/pages/storage/StorageContent.tsx`（去壳）、`src/settings/core/registry/builtinRegistry.ts`（label 值与 keywords）、`src/settings/pages/resource/ProcessTreeTab.tsx`（新增）、`src/services/desktop/resourceService.ts`（新增）、i18n 两份 locale。后端：`src-tauri/src/cmd/resource.rs`（新增）、`src-tauri/src/cmd/mod.rs`、`src-tauri/src/ipc.rs`、`src-tauri/Cargo.toml`、`src-tauri/crates/assistant-resource-probe/`（新增，含三平台后端与 mock）、`src-tauri/crates/assistant-protocol/src/resource.rs`（新增）与其 `lib.rs` / `tests/protocol_bindings.rs`、`src/types/protocol.contract.ts`（生成）。golden fixture 只允许 `snapshot.full.json` / `snapshot.vaultless.json` 的 `pages[].id` 一行变化，由 `vitest -u` 重生成；差集由显式 `toEqual` 对账，不落文件（§10.2 V4） |
 | 一句话 | 用一次全系统快照 + 父子链过滤 + DFS 子树，把「本应用自己这一棵进程树」摊成一张表，表头给「自身」与「全树」两个合计；采样是纯拉取 + CPU 差分缓存，不常驻、不预热、不登记进启动分层 |
 
-> **本文取代 `I54-resource-monitor-spec.md`。I54 只作历史参考，不再作为权威来源**：两者冲突时以本文为准，实施一律不参照 I54，也不要求 I54 与本文保持同步。
+> **本文取代 `I54-resource-monitor-spec`（已归档）。I54 只作历史参考，不再作为权威来源**：两者冲突时以本文为准，实施一律不参照 I54，也不要求 I54 与本文保持同步。
 >
 > **本文自包含**：所有被引用的定义、词表、字段、装配点都写在本文内；不存在附录、不存在「见某未立项文档」的悬空引用。凡本期不做的内容，一律在 §11 明确登记为推迟项，而不是留在正文里当待补章节。
 >
@@ -518,7 +518,7 @@
 | 4 | `src/settings/pages/storage/StorageContent.tsx` | **去掉自带的 `SettingsPageShell`**（当前「加载/失败」与「正常」两个分支各包一次），改为只渲染 body（§3.3 第 1 条） |
 | 5 | `src/settings/pages/resource/ProcessTreeTab.tsx`（新增） | 实时表 + 两个合计 + 宿主线程数 + 状态展示（§5） |
 | 6 | `src/services/desktop/resourceService.ts`（新增） | `getResourceCapabilities()` / `getProcessSnapshot()`，沿用 `tauriInvoke` 封装 |
-| 7 | `src/settings/__tests__/fixtures/snapshot.full.json`、`snapshot.vaultless.json` | 用 `vitest -u` 重生成；**只允许 `pages[].id` 由 `storage` → `resource` 一行变化**，`snapshot.diff.json` 不变（§10.2 V4） |
+| 7 | `src/settings/__tests__/fixtures/snapshot.full.json`、`snapshot.vaultless.json` | 用 `vitest -u` 重生成；**只允许 `pages[].id` 由 `storage` → `resource` 一行变化**（§10.2 V4） |
 | 8 | `src/settings/pages/resource/processTreeView.ts`（新增） | 纯视图模型（无 React 依赖）：角色 / 列名 / CPU / 内存文案、行视图、两个合计与附注，保证口径分支可在非 Windows 平台单测 |
 | 9 | `src/settings/pages/resource/__tests__/processTreeView.test.ts`（新增） | 视图模型单测：口径分支由字段驱动、CPU `null` 占位、`null` 不填 `0`、行 key 区分 PID 复用 |
 
@@ -636,7 +636,7 @@ R1b / R1c 可与 R2 并行；R2 不等 R1b / R1c，但要求能力声明在未�
 | V1 | 页面 **id 为 `resource`**、路由 `/settings/resource`，label 显示「资源监视器」，左侧导航仍是**一项** | 手工 |
 | V2 | 页内两个 tab 可切换；切换**不重建**壳；滚动位置按 tab 独立（机制见 §7.2 第 3 条） | 手工 |
 | V3 | tab 栏与表头共用 `--storage-sticky-top`，代码中**不存在**第二个偏移常量 | 代码审查 |
-| V4 | 三份 golden fixture 用 `vitest -u` 重生成后，`snapshot.full.json` / `snapshot.vaultless.json` 相对旧版**只有 `pages[].id` 由 `storage` → `resource` 一行变化**，`snapshot.diff.json` 无变化；diff 需人工核对。理由：投影含 `id`，id 改名必然反映到 fixture；只允许这一处变化，其余变化一律视为结构回归 | 单测（`settingsSnapshot.golden.test.ts`） |
+| V4 | 两份 golden fixture（`snapshot.full.json` / `snapshot.vaultless.json`）用 `vitest -u` 重生成后，相对旧版**只有 `pages[].id` 由 `storage` → `resource` 一行变化**；差集不落文件，由 `diffProjection` 与 `vaultModule` 贡献的 `toEqual` 对账（`snapshot.diff.json` 已按 test-lifecycle-spec C14 回收）。理由：投影含 `id`，id 改名必然反映到 fixture；只允许这一处变化，其余变化一律视为结构回归 | 单测（`settingsSnapshot.golden.test.ts`） |
 | V5 | `get_resource_capabilities` 响应**不含任何数字字段** | 契约审查 |
 | V6 | `tabs` 恒含两项、`tab` 不重复，`storage` 恒 `available` | 单测 |
 | V7 | 同一响应内 `selfGroup` / `subtreeGroup` / `entries` 与 `sampledAt` 同源（一次采样只产一个时间戳） | 单测 |
@@ -686,6 +686,19 @@ R1b / R1c 可与 R2 并行；R2 不等 R1b / R1c，但要求能力声明在未�
 | 已有基础 | Windows Job Object（`AssignProcessToJobObject` / `TerminateJobObject` / `ActiveProcesses`）、Unix `setsid(2)` + `kill(-pgid)`（幂等，ESRCH 忽略）、可克隆跨线程的 `KillHandle` |
 | 将来约束 | 停止**按行**决定，**禁止**按 tab：`role ∈ {host, webview*}` 的行**恒 disabled** 并注明「停止自己 = 应用自杀」。宿主**禁止**进回收组——Linux 下宿主与未 `setsid` 的子进程同 pgid，`kill(-pgid)` 会杀掉宿主自己 |
 | 归属 | 监视器**只能请求**，真实实现复用既有回收机制（shell 的 `kill_tree` / Job Object），**禁止**另建第二套回收 |
+
+#### 11.2.1 MCP 进程回收缺口（独立缺陷，不随本 tab 推迟）
+
+「行级停止」本身是范围选择，但它挂着的一个缺口是**已存在的缺陷**，与要不要做按钮无关：
+
+| 项 | 事实 |
+|---|---|
+| 现状 | `src-tauri/src/mcp/transport.rs` 只设 `kill_on_drop(true)`，注释称「避免留下孤儿 server」 |
+| 实际语义 | `kill_on_drop` 只终止**直接子进程**；`npx` / `node` / `uvx` 这类启动器会派生孙进程，父进程被杀后孙进程逃逸 |
+| 不一致 | shell 侧走 `kill_tree` / Windows Job Object（含孙进程），MCP 侧只有 `kill_on_drop`——同一份「子进程」存在两套回收语义 |
+| 归属 | 与 §11.2 解耦：修它不需要监视器、不需要句柄暴露、不需要本 tab 的任何契约 |
+| 承接 | 单独立项「进程回收组统一」：把 MCP server 纳入既有回收抽象，**禁止**另建第二套 |
+| 触发 | **不设触发条件**（已判定缺陷）；建议在 §11.2 开工前先修，否则「停止能力」要在两套语义上各写一遍 |
 
 ### 11.3 任务级归因（需求登记，非接口约定）
 

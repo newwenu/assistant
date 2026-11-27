@@ -9,7 +9,7 @@
 | 波次与交付顺序 | [I69](./I69-agent-orchestration-roadmap.md)（**唯一来源**：交付物、前置、退出条件、回退点；本规格不列交付物、不排波次） |
 | 事实来源 | `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18、G1–G11、D1–D10、O1–O16；**时点记录，不随后续代码追改**） |
 | 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
-| 关联 | I55（已归档，观测面）· I38f（`spawn_agent`，暂缓）· [I52](./I52-shell-sandbox-spec.md)（沙箱不替代审批）· I66 / I68（已归档，画布 W1 / W2） |
+| 关联 | I55（已归档，观测面）· I38f（`spawn_agent`，暂缓）· I52-shell-sandbox-spec（已归档）（沙箱不替代审批）· I66 / I68（已归档，画布 W1 / W2） |
 | 影响范围 | 后端：新建 `src-tauri/crates/assistant-orchestrator/`；`assistant-storage/src/orchestration.rs`；`src-tauri/src/cmd/agent/mod.rs`（`start_turn` 回传 turn 标识、sink 组合 tap）。前端与 wire 见 [I69b](./I69b-agent-orchestration-contract-spec.md) |
 | 契约影响 | **wire 冻结前零变更**（无 DTO、无命令、无事件）；冻结清单见 [I69b §2](./I69b-agent-orchestration-contract-spec.md) |
 | 下游承接清单 | 见 §16.1（**逐条 ID，不用区间**）；上游新增或修改冻结项时，同批次同步本行所指两表与下游附录 |
@@ -58,7 +58,7 @@
 | 5 | 图内委派节点（`spawn_agent`） | D10；P8.1 暂缓，第二套深度规则禁止 |
 | 6 | 工具调用节点 | D17；工具调用在 turn 内，无独立生命周期 |
 | 7 | 参数引用上游输出 / 变量池 | D11；参数只接受常量 |
-| 8 | typed handoff（交接类别闭集） | 分析 §12.2 #1 是最关键缺口，但闭集需单独裁定；v1 的边只有激活语义（§2.2 第 3 条） |
+| 8 | typed handoff（交接类别闭集） | 分析 §12.2 #1 是最关键缺口，但闭集需单独裁定；v1 的边只有激活语义（§2.2 第 3 条）。**登记为独立议题（未开）**：重开触发条件 = 出现第二个需要「跨节点传值」的消费者（当前边只表达激活，无值可传）；承接 = 编排规格下一版，不由实现者顺手裁定 |
 | 9 | 队列（pending / running / history） | 分析 §12.3 第 3 项；`TurnTasks` 是互斥表 |
 | 10 | 运行时注入节点（运行时生长子图） | INV7；静态模板 + 版本化，运行时增删节点会让校验无法静态化 |
 | 11 | 节点级续跑 | D15 |
@@ -66,7 +66,7 @@
 | 13 | 后台任务（应用关闭后继续跑） | P9 / I52-Ext |
 | 14 | 原始事件落库 | D5；事件是广播，不入台账 |
 | 15 | 运行时节点类型注册表（`NODE_CLASS_MAPPINGS` 类） | 节点类别是编译期闭集枚举（§6.1），不做运行时注册；分析 §12.2 #2 的缺口以闭集收口 |
-| 16 | 模板删除命令 | `CONST-CMD-10` 已冻结、无删除命令；删除会让引用它的 run 台账失去模板定位（§8.1 的 `template_version`），需单独裁定。v1 不提供删除界面，也不以 `save` 变相清空（清空只产生「空模板」，不产生删除语义）；重命名不另立命令，走 `save` 改 `name` |
+| 16 | 模板删除命令 | `CONST-CMD-10` 已冻结、无删除命令；删除会让引用它的 run 台账失去模板定位（§8.1 的 `template_version`），需单独裁定。v1 不提供删除界面，也不以 `save` 变相清空（清空只产生「空模板」，不产生删除语义）；重命名不另立命令，走 `save` 改 `name`。**重开触发条件** = 出现「模板数量增长到用户难以查找」的实际反馈，或 run 台账引用空模板的事故；候选形态 = 软删除（墓碑 + 保留 `template_version` 可解析），仍须单独裁定 |
 
 ### 1.3 与观测面的分界
 

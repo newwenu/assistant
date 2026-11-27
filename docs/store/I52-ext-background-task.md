@@ -5,7 +5,7 @@
 | 状态 | 草稿（阶段扩展登记；**未立项**，进度只在 [I38 roadmap](./I38-agent-roadmap.md) §2 维护） |
 | 日期 | 2026-11-15 |
 | 阶段 | P9（continuity 轴；**不属 P14**，见 [roadmap §2.1](./I38-agent-roadmap.md)） |
-| 关联 | [I52](./I52-shell-sandbox-spec.md)（P14 阶段规格：§1.2 非目标）、I56（已归档）（`shell` 工具规格：§7.1 / §7.5 终态矩阵、§8 输出存储、§6.1 / §6.2 审批键）、I53（已归档）（沙箱准备）、I36 design D13a / D13b（已归档，持久化边界）、[I38g](./I38g-agent-approval-advisor-spec.md)（P10 顾问）、P12 工作区（`resolve_workspace` 唯一解析点） |
+| 关联 | I52-shell-sandbox-spec（已归档）（P14 阶段规格：§1.2 非目标）、I56（已归档）（`shell` 工具规格：§7.1 / §7.5 终态矩阵、§8 输出存储、§6.1 / §6.2 审批键）、I53（已归档）（沙箱准备）、I36 design D13a / D13b（已归档，持久化边界）、[I38g](./I38g-agent-approval-advisor-spec.md)（P10 顾问）、P12 工作区（`resolve_workspace` 唯一解析点） |
 | 影响范围 | 文档登记，**不改任何代码契约**；开工前必须先改 roadmap §2 / §3（roadmap §7 第 5 条） |
 
 > 一句话：本文回答「如果将来要引入后台任务，P14 已交付的哪些资产可复用、哪些必须换持有者」。
@@ -21,7 +21,7 @@
 |---|---|
 | 能力范围 | 后台任务 = 异步执行 + 任务 id + 任务状态机 + 轮询回收 + 跨 turn 存活（可选：跨重启恢复） |
 | 归属阶段 | P9 continuity（重启恢复 / Watchdog / 事件唤醒 / 主动执行）同一轴，**需单独 ADR**（roadmap §2.1、I36 D13b） |
-| 与 P14 的关系 | [I52 §1.2](./I52-shell-sandbox-spec.md) 已明确列为 P14 非目标；P14 的改动面是 `assistant-tools` 的工具实现与审批链，**不含**「一次工具调用何时算结束」与「进程归谁回收」这两个决定 |
+| 与 P14 的关系 | I52-shell-sandbox-spec（已归档）§1.2 已明确列为 P14 非目标；P14 的改动面是 `assistant-tools` 的工具实现与审批链，**不含**「一次工具调用何时算结束」与「进程归谁回收」这两个决定 |
 | 本文不做什么 | 不新增字段、不新增分支、不预留半成品路径；不改变 I56 §7.1 的固定顺序与 §7.5 的终态矩阵 |
 
 **为什么归属不在 P14**：后台任务的发起点只能是 turn kernel 或 app supervisor。P14 的产物（`shell` 工具本体、`SandboxBackend`、审批键）都在工具层与审批层，两处都不持有进程生命周期；在那里加后台形态，等于让工具自己发明一个「turn 之外的持有者」，与 [kernel/tasks.rs](../../src-tauri/crates/assistant-agent/src/kernel/tasks.rs) 的单一归属直接冲突。

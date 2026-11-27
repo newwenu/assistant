@@ -3,7 +3,7 @@
 > 性质：规格（实施约束，不含实施记录）
 > 进度：`I73-path-reference-tasklist.md`（唯一任务级进度表；本规格只定义「改什么、为什么」，不记录「改没改」）
 > 事实来源：本规格 §2（以代码现场为准，不引用二手描述）
-> 判据来源：`docs/principle/CODE-REVIEW-PRINCIPLE.md`（路径解析失败必须可判定、禁止回退相对路径或默认值）、`docs/principle/CODE-SPLIT-PRINCIPLE.md`
+> 判据来源：`../../principle/CODE-REVIEW-PRINCIPLE.md`（路径解析失败必须可判定、禁止回退相对路径或默认值）、`../../principle/CODE-SPLIT-PRINCIPLE.md`
 > 冲突处置：`I56-shell-tool-spec.md`（已归档）§8.4 写明「`outputPath` 是绝对路径，是模型回读的唯一入口」，与本规格冲突：`data.outputPath` 仍为绝对（§3.6 R6），但模型可见的回读入口改为引用（§3.6 R2 / §4）。归档文档冻结不改；本规格为活跃唯一来源。
 
 ---

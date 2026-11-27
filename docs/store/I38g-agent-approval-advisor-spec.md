@@ -43,11 +43,11 @@
 | 批次 | 形态 | 前置 | 本批退出条件 |
 |---|---|---|---|
 | **P10-a** | `EscalateOnly` | P6（审批卡片已上线）；至少一个带 `permission_intents` 的写类工具（P5 已具备） | §9 A1–A10、A12 |
-| **P10-b** | `RelaxOnly`（只读分类） | P10-a；**存在会产生 `Ask` 的只读工具**（当前 OS 只读组 `permission_intents` 为空，P7 MCP 或 G1 修复后才成立）；`read_only` 静态标注可用；有度量 + 撤销入口 | §9 A11 |
+| **P10-b** | `RelaxOnly`（只读分类） | P10-a；**存在会产生 `Ask` 的只读工具**（当前 OS 只读组 `permission_intents` 为空，P7 MCP 或 G1 修复后才成立）；`read_only` 静态标注可用；有度量 + 撤销入口。**重开触发条件**：只读工具首次产生 `Ask` 且可断言（证据 = `permission_intents` 非空，且实机或单测中出现 `Ask`）；**承接** = P7 MCP 或 G1 修复的同批次，owner 为审批链维护者 | §9 A11 |
 | **P10-c** | `Adjudicate` | L4 内核级沙箱独立 ADR（不属本文） | 另立规格 |
 
 > **P10-b 的现实阻塞**：现状 `read` / `ls` / `glob` / `grep` 的 `permission_intents` 为空，`ToolGateway` 在 `intents.is_empty()` 时直接 `Allowed`，顾问不会被调用；P10-b 不得在没有消费方时开工，否则只是死代码。
-> **P14 的 `readToolOutput` 不算消费方**：`read` 在工具输出域（`ReadableScope::ToolOutput`）会产生 `Ask`，形式上满足「只读工具产生 Ask」，但它**恒 `Ask`、任何审批级别不放宽**（`I52-shell-sandbox-spec.md` §5.11.4(3)）：它是「跨出工作区边界」的额外许可，被顾问自动放宽等于消掉这道边界。故 P10-b 仍等 P7 MCP / G1，且必须在分类器里显式排除 `readToolOutput`。
+> **P14 的 `readToolOutput` 不算消费方**：`read` 在工具输出域（`ReadableScope::ToolOutput`）会产生 `Ask`，形式上满足「只读工具产生 Ask」，但它**恒 `Ask`、任何审批级别不放宽**（`I52-shell-sandbox-spec`（已归档）§5.11.4(3)）：它是「跨出工作区边界」的额外许可，被顾问自动放宽等于消掉这道边界。故 P10-b 仍等 P7 MCP / G1，且必须在分类器里显式排除 `readToolOutput`。
 > **P10-a 的有效场景**：`approval_level = none` 的全放行配置下，带 intent 的写类工具 base = `Allow`，顾问才有加严空间；`dangerous_only` / `all_os_tools` 下写类工具已是 `Ask`，`EscalateOnly` 按 §3.3 不调用顾问。
 
 ---

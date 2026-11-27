@@ -6,7 +6,7 @@
 | 日期 | 2026-11-25 |
 | 适用 | `src/**/*.{ts,tsx}`、`index.html` 中写入 DOM 的 `id` 与 `data-*` 属性，以及按标识查找元素的代码；`src/**/*.module.css`、`src/assets/styles/*.css` 对这些属性的消费 |
 | 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D5（一致性与可读性，合规判据唯一来源）、D15（平台兼容与国际化，含可访问性）、D11（安全与隐私，含注入与明文暴露）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（组件职责）；[doc-naming-spec](./doc-naming-spec.md)（本文文件名）；[code-comment-spec](./code-comment-spec.md)（注释口径，本文不重复） |
-| 关联 | [I69c §2.1 / §2.3 / §3.5 / §3.6](./I69c-agent-orchestration-canvas-spec.md)（画布标识的消费面）、[I69d §6](./I69d-agent-orchestration-card-spec.md)（INC2 / INC3 的设施增量，标识口径以本文为准）、[I48 §6.4](./I48-chat-region-layout-and-scroll-spec.md)（DOM 结构约束） |
+| 关联 | [I69c §2.1 / §2.3 / §3.5 / §3.6](./I69c-agent-orchestration-canvas-spec.md)（画布标识的消费面）、[I69d §6](./I69d-agent-orchestration-card-spec.md)（INC2 / INC3 的设施增量，标识口径以本文为准）、I48-chat-region-layout-and-scroll-spec（已归档）§6.4（DOM 结构约束） |
 
 > 一句话：DOM 标识只回答三件事——**这是谁、是哪类元素、处于什么状态**。身份用 `data-<域>-id`，标记用裸属性，状态用 `data-<状态>="true|false"` 或封闭枚举值；`id=` 只留给 ARIA 引用与根挂载点；禁止用类名查找元素。
 

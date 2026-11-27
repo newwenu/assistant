@@ -2,14 +2,14 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 已被 [I76](./I76-process-resource-monitor-spec.md) 取代（历史参考，不实施） |
+| 状态 | 已被 [I76](../../store/I76-process-resource-monitor-spec.md) 取代（历史参考，不实施） |
 | 日期 | 2026-11-25 |
-| 关联 | [TASK-RESOURCE-MANAGER-ANALYSIS](./../analysis/TASK-RESOURCE-MANAGER-ANALYSIS.md)（进程与自身占用；其 §8 是自监控的唯一来源）、任务级归因所需的进程登记表（**未立项，非本文前置**；最可能落点 I52-ext → P9 ADR，需求清单见附录 A）、I52 沙箱规格、I53（已归档）（进程树回收判据）、I73 路径引用规格（路径唯一解析点）、I75 启动分层规格（资源表与「可停止资源」的边界）、feature-optional-binary-spec（外部二进制产物边界）、[CODE-SPLIT-PRINCIPLE](./../principle/CODE-SPLIT-PRINCIPLE.md)。参考实现：Chromium（浏览器内核参考项目）与 openhuman（桌面端参考项目），均按需稀疏检出、不在仓内；本文取其任务管理器、进程度量、进程分类三处形态，标注「参考实现」的形态判断均出自这两处 |
+| 关联 | [TASK-RESOURCE-MANAGER-ANALYSIS](../../analysis/TASK-RESOURCE-MANAGER-ANALYSIS.md)（进程与自身占用；其 §8 是自监控的唯一来源）、任务级归因所需的进程登记表（**未立项，非本文前置**；最可能落点 I52-ext → P9 ADR，需求清单见附录 A）、I52 沙箱规格、I53（已归档）（进程树回收判据）、I73 路径引用规格（路径唯一解析点）、I75 启动分层规格（资源表与「可停止资源」的边界）、feature-optional-binary-spec（外部二进制产物边界）、[CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)。参考实现：Chromium（浏览器内核参考项目）与 openhuman（桌面端参考项目），均按需稀疏检出、不在仓内；本文取其任务管理器、进程度量、进程分类三处形态，标注「参考实现」的形态判断均出自这两处 |
 | 影响范围 | 前端：`src/settings/pages/StorageSettings.tsx`（改造为容器）、`src/settings/core/registry/builtinRegistry.ts`（页面 label 与 keywords）、新增 `src/services/desktop/resourceService.ts`、i18n 两份 locale、`src/settings/__tests__/fixtures/*.json`（golden 投影）。后端：新增 `src-tauri/src/cmd/resource.rs`（能力声明与两条转发）、`src-tauri/src/ipc.rs`（命令注册）、新增 `src-tauri/crates/assistant-resource-probe/`（进程内采样缝，不依赖 `dirs`）、新增 `src-tauri/src/bin/resource_report.rs`（进程外诊断二进制，不进 bundle）、DTO 落 `assistant-protocol`（I62 契约域） |
 
 > 一句话：本规格把「存储管理器」设置页升级为**资源监视器**：页面壳内**两个 tab**——存储与**进程树**（本文全部内容）。进程树 tab 走「**一个进程内采样缝、一个根、一棵子树、一张表**」：实时树与自身合计出自同一次采样，峰值区只能读外部产物。任何数字都不许用 `0` 冒充「读不到」，不许把不可加的量求和当作总量，也不许把不同单位的数相加成「总占用」。
 >
-> **本文已被 [I76](./I76-process-resource-monitor-spec.md) 取代**：两者冲突时以 I76 为准，实施不参照本文；本文只保留作历史参考，不要求与 I76 保持同步。
+> **本文已被 [I76](../../store/I76-process-resource-monitor-spec.md) 取代**：两者冲突时以 I76 为准，实施不参照本文；本文只保留作历史参考，不要求与 I76 保持同步。
 
 本文中的「必须 / 禁止」为可验收约束；「应当」为默认做法，偏离需在代码注释里写明理由。
 
@@ -35,7 +35,7 @@
 | N10 | `crashes/` 已是**诊断产物专属目录**：已有 `dump_stats`（list / stat）与 E13 策略 `PruneToLimit`（prune）；每次事件写 `panic_<ts>.log` / `crash_<ts>.dmp` / `crash_<ts>.log` | `src-tauri/crates/assistant-crash/`、`src-tauri/src/app_dirs/registry.rs` |
 | N11 | `assistant_crash::install` 在应用 `run()` **之前**、同一进程内调用；回调在异常处理上下文内做 `fs::write` 与 minidump 写入 | `src-tauri/src/main.rs`、`crash_dump.rs` |
 | N12 | 仓库已有「独立二进制但不进 Tauri bundle」的先例：`dev_mcp_server` 以显式 `[[bin]]` 声明 | `src-tauri/Cargo.toml` |
-| N13 | 受管目录的唯一来源是 `app_dirs/registry.rs`：core 13 条 + 可选功能分区自述；路径解析走 I73 的单一流水线，**不允许自持目录清单或自拼路径** | `src-tauri/src/app_dirs/registry.rs`、`docs/store/I73-path-reference-spec.md` |
+| N13 | 受管目录的唯一来源是 `app_dirs/registry.rs`：core 13 条 + 可选功能分区自述；路径解析走 I73 的单一流水线，**不允许自持目录清单或自拼路径** | `src-tauri/src/app_dirs/registry.rs`、`I73-path-reference-spec.md` |
 
 ### 1.2 目标
 
@@ -269,7 +269,7 @@
 | 2 | **禁止**在登记表成立前显示**任务级**数字（如「MCP server foo 占 40 MB」）——没有身份代际，重启或停止一次之后归因必然错乱，错归因比没有归因更危险 |
 | 3 | 本 tab 对登记表的需求只有三条：`pid + startTime` 作为 join key、`ownerTaskId → Task.title` 用于归因列、`state == queued` 用于显示无 PID 的行。其余字段（`kill` / `groupKind` / `generation`）本 tab **一律不消费** |
 
-**归属**：登记表若立项，由 P9 ADR 定案（[I52-ext](./I52-ext-background-task.md) 的 E1 是最可能落点）。本文**不建第二套登记表**，也不对未立项文档下命令——附录 A 是**需求登记**，不是接口约定。
+**归属**：登记表若立项，由 P9 ADR 定案（[I52-ext](../../store/I52-ext-background-task.md) 的 E1 是最可能落点）。本文**不建第二套登记表**，也不对未立项文档下命令——附录 A 是**需求登记**，不是接口约定。
 
 **停止能力与登记表无关**（易被误读，必须先说清）：停止只需要**句柄 + 统一回收抽象**，属 `assistant-tools` 的既有代码资产（Windows Job Object / Unix `pgid`，§6.4），**不需要登记表**。v1 不做停止是范围选择（§5.4），不是被登记表阻塞。
 
@@ -375,7 +375,7 @@ CPU 百分比**天然可加**（各进程的 CPU 时间互相独立、无共享�
 | **B 当前值采样** | 现在占多少 | OS API 读自己与子树 | **必须进程内** | 新增 crate `assistant-resource-probe` |
 | **C 峰值与热点** | 峰值多少、谁在吃 CPU | 需活得比被观测者久 | **必须进程外** | `src-tauri/src/bin/resource_report.rs`（不进 bundle，N12） |
 
-**为什么 B 要独立 crate 而不是放应用层**：它只依赖 OS API，不需要 `AppDirs`、不接触任何受管目录；独立后可在不启动 Tauri 的情况下跑单测，并把平台依赖隔离在一个 crate 内。它的缝照抄 `assistant-crash`：**不读 `dirs`、不算基根、路径与根 PID 由调用方注入**（N9）。这条豁免的边界是「不得引用应用层任何模块」（§1.3）。crate 的放置约束（叶子 crate、只依赖 OS API）见 `docs/store/crate-architecture.md`，本文不复述。
+**为什么 B 要独立 crate 而不是放应用层**：它只依赖 OS API，不需要 `AppDirs`、不接触任何受管目录；独立后可在不启动 Tauri 的情况下跑单测，并把平台依赖隔离在一个 crate 内。它的缝照抄 `assistant-crash`：**不读 `dirs`、不算基根、路径与根 PID 由调用方注入**（N9）。这条豁免的边界是「不得引用应用层任何模块」（§1.3）。crate 的放置约束（叶子 crate、只依赖 OS API）见 `../../store/crate-architecture.md`，本文不复述。
 
 **平台方案（待定案，§10 第 1 项）**：
 
@@ -581,7 +581,7 @@ v1 的进程树 tab 交付**树级数字、无任务归因**：
 
 **为什么报告要单独一条命令**：外部产物是**历史快照**，与实时采样是两种数据性质（§5.5）。混在 `get_process_snapshot` 里会让「当前值」与「峰值」共享一个 `sampledAt`，那是最容易被误读的写法。
 
-模块归属：新增 `cmd/resource.rs` 只做能力声明与两条数据命令（`get_process_snapshot` 转发给采样 crate、`get_self_usage_report` 做本地最小解析，后者**不是转发**）。**不承载**其它 tab 的明细，也不自己实现采样。采样实现在 `assistant-resource-probe`。DTO 落 `assistant-protocol`（I62 契约域）。这符合 [CODE-SPLIT-PRINCIPLE](./../principle/CODE-SPLIT-PRINCIPLE.md) 的「按能力域拆分」，本文不复述其判据。
+模块归属：新增 `cmd/resource.rs` 只做能力声明与两条数据命令（`get_process_snapshot` 转发给采样 crate、`get_self_usage_report` 做本地最小解析，后者**不是转发**）。**不承载**其它 tab 的明细，也不自己实现采样。采样实现在 `assistant-resource-probe`。DTO 落 `assistant-protocol`（I62 契约域）。这符合 [CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md) 的「按能力域拆分」，本文不复述其判据。
 
 ### 8.2 DTO 字段口径
 

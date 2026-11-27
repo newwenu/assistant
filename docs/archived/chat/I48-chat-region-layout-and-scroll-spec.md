@@ -4,7 +4,7 @@
 |---|---|
 | 状态 | 已实施（S1a / S1b / S2 / S3 全部落地；本文不记录进度，实施偏差见 §13） |
 | 日期 | 2026-11-13 |
-| 关联 | I38d-agent-frontend-modes-spec（已归档）§4.4 / §4.7 / §4.10；I46-agent-node-layout-spec（已归档）§1.3；docs/principle/CODE-SPLIT-PRINCIPLE.md |
+| 关联 | I38d-agent-frontend-modes-spec（已归档）§4.4 / §4.7 / §4.10；I46-agent-node-layout-spec（已归档）§1.3；../../principle/CODE-SPLIT-PRINCIPLE.md |
 | 改动范围 | 前端 `src/chat` 域：布局骨架、工具区域、消息区滚动；无后端改动、无 DTO 变更、无 i18n 新增 |
 | 阶段 | S1a 单骨架 · S1b 工具区域 · S2 滚动意图 · S3 位置记忆 |
 
@@ -463,9 +463,9 @@ export function planResize(input: {
 | 文档 | 关系 |
 |---|---|
 | I38d-agent-frontend-modes-spec（已归档） | 取代 §4.10 的形态与目录树条款（§2.2 逐条列出）；§4.4 / §4.7 的工具装配语义与单一写入函数不变 |
-| I46-agent-node-layout-spec（活跃） | 其 §1.3 明确「不改 `MessageList` 的滚动与未读逻辑」，本文接管滚动治理；本文不改消息树投影、分组、turn 尾，`MessageList` 的数据入口与投影链保持不变 |
-| docs/principle/CODE-SPLIT-PRINCIPLE.md | 按「一个文件只对应一个变化原因」：布局位置知识归骨架，工具区域状态归 hook，滚动决策归纯函数，位置记忆独立成模块（生命周期与决策不同） |
-| docs/CODE-STRUCTURE.md、docs/ARCHITECTURE.md | 两处 `chat/layouts` 描述在**实施后**同步为「骨架 + 工具区域」，本文不预改活跃结构文档 |
+| I46-agent-node-layout-spec（已归档） | 其 §1.3 明确「不改 `MessageList` 的滚动与未读逻辑」，本文接管滚动治理；本文不改消息树投影、分组、turn 尾，`MessageList` 的数据入口与投影链保持不变 |
+| ../../principle/CODE-SPLIT-PRINCIPLE.md | 按「一个文件只对应一个变化原因」：布局位置知识归骨架，工具区域状态归 hook，滚动决策归纯函数，位置记忆独立成模块（生命周期与决策不同） |
+| ../../CODE-STRUCTURE.md、../../ARCHITECTURE.md | 两处 `chat/layouts` 描述在**实施后**同步为「骨架 + 工具区域」，本文不预改活跃结构文档 |
 
 ---
 

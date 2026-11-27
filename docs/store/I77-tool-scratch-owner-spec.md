@@ -5,7 +5,7 @@
 | 状态 | 待实施（后端规格：`tool-scratch` 的所有者化 + 用户显式清空） |
 | 日期 | 2026-11-26 |
 | 类型 | 设计规格（契约、能力档、改动面、验收） |
-| 关联 | I73 路径与引用规格（**冻结稿**，`docs/achievement/`）：本文推翻其 §3.8 中 `E19`「只观测、不提供独立回收动作」的结论，理由见 §4.1；I61 存储管理器规格（**已归档**）：本文沿用其「所有者 / 观测者 / 回收者」三分与「管理器只发起」原则，不复述 |
+| 关联 | I73 路径与引用规格（**冻结稿**，已归档）：本文推翻其 §3.8 中 `E19`「只观测、不提供独立回收动作」的结论，理由见 §4.1；I61 存储管理器规格（**已归档**）：本文沿用其「所有者 / 观测者 / 回收者」三分与「管理器只发起」原则，不复述 |
 | 影响范围 | 后端：`src-tauri/crates/assistant-tools/src/runtime/scratch.rs`（新增）、`.../runtime/storage/`（由 `.../runtime/storage.rs` 拆出的目录模块，见 §5.1）、`.../os/tools/agent_shell/spawn.rs`、`src-tauri/src/adapters/tool_exec.rs`、`src-tauri/src/boot/build/tools.rs`、`src-tauri/src/cmd/conversation/mutate.rs`、`src-tauri/src/cmd/storage/{sample/collect.rs, sample/rows.rs, sample/mod.rs, reclaim/executors.rs, reclaim/execute.rs, reclaim/mod.rs, entries/decl.rs}`、`src-tauri/src/app_dirs/registry.rs`、`src-tauri/crates/assistant-protocol/src/storage.rs`（新增 `ClearAll` 动作）。前端**不改交互、不加按钮**；仅随 `npm run contract:gen` 同步生成类型，并补一条动作文案（见 §5 C15） |
 | 一句话 | 把 `tool-scratch` 的三项权利（建 / 观测 / 删）收进 `assistant-tools` 的一个真实所有者；删除只分两档——会话删除时整段释放、用户在存储管理器一键清空整根。**不做孤儿识别**、不按时间清扫、不读会话表 |
 
@@ -301,3 +301,13 @@ R0 / R1 / R2 是行为等价替换（R0 只搬移、不改语义），先合入�
 | OQ2 | `shared` 段是否需要在会话结束或启动时单独处理 | 本期不单独处理：随用户 `ClearAll` 一并清除，不自动回收 |
 | OQ3 | 活跃会话删除时目录被占用（Windows）的残留是否要立即重试 | 本期不重试，由用户下一次 `ClearAll` 捞回 |
 | OQ4 | **打开目录**（保留条目） | 本期不做，登记形态要求：①后端命令入参只能是条目 `key`，**禁止接受前端传来的路径**（否则构成任意目录打开漏洞），由后端按 `MANAGED_ROOTS` 查出 `segments` 并自行拼 `AppDirs`；②只对 `RootScope::Local` 且非敏感条目开放；③与既有 `open_attachment` 同形，复用 `tauri_plugin_opener`；④属通用能力，不为 `E19` 单独开洞（非目标 7） |
+
+**未闭环项的重开条件与承接**：上表四项都是「本期不做」，须给出触发条件，否则等于永久不做。同时登记一条本期缺失的闭环——**增长可见但回收仍靠人**：I81 已给 `tool-scratch` / `shared` 加上「打开」入口、I79 已提供 `bytes`，而清理只有用户手动 `ClearAll` 一条路。
+
+| # | 项 | 性质 | 重开触发条件 | 承接 |
+|---|---|---|---|---|
+| 非目标 5 | 孤儿识别（无会话归属目录的识别） | 范围选择 | 出现「会话已删除但临时区仍增长」的可观测事实（判据 = I79 的 `bytes` 增长与无会话引用并存） | 独立规格 |
+| OQ1 | 启动期 Idle 泳道清空 | 范围选择 | I75 启动分层的 Idle 泳道已交付且允许挂清扫任务（不新建调度机制） | 本规格后续批次 |
+| OQ2 | `shared` 段单独处理 | 范围选择 | `shared` 段出现跨会话增长证据（同 OQ1 判据） | 本规格后续批次 |
+| OQ3 | 占用残留立即重试 | 范围选择 | Windows 上复现「活跃会话删除后目录残留且被后续增长叠加」 | 本规格后续批次 |
+| OQ5 | **增长可见 → 一键回收** | 本期缺失的闭环 | **不设触发条件**：观测入口与增长事实都已具备，缺的是出口 | 本规格后续批次，复用既有 `ClearAll` 回收路径，不新增删除语义 |
