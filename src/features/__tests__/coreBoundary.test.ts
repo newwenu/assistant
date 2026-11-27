@@ -170,6 +170,15 @@ function isTestArtifact(relative: string): boolean {
   );
 }
 
+// `src/features/<id>/tool/**` 是特性工具页：UI 适配层，只**读**全仓唯一生成的
+// wire 契约（命令 DTO），与迁入前 `src/tools/<id>/` 的依赖方向一致。
+// 本断言约束的是特性**自有**契约（设置项 conf DTO 等）不得寄居主契约。
+const FEATURE_TOOL_UI_PATTERN = /^src\/features\/[a-z0-9_]+\/tool\//;
+
+function isFeatureToolUi(relative: string): boolean {
+  return FEATURE_TOOL_UI_PATTERN.test(relative);
+}
+
 const CORE_FILES = CORE_SCAN_ROOTS.flatMap((root) => collect(root));
 
 function isFeatureBody(relative: string, feature: string): boolean {
@@ -498,7 +507,7 @@ describe("特性扩展边界（新增特性改动 core 文件数 = 0）", () => 
     const problems: string[] = [];
     for (const name of names) {
       const bodyFiles = collect(`src/features/${name}`).filter(
-        (file) => !isTestArtifact(file),
+        (file) => !isTestArtifact(file) && !isFeatureToolUi(file),
       );
       expectNonEmpty(bodyFiles, `src/features/${name}`);
       for (const file of bodyFiles) {

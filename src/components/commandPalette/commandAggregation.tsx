@@ -9,7 +9,7 @@ import {
   GlobalOutlined,
 } from "@ant-design/icons";
 import type { NavigateFunction } from "react-router-dom";
-import { tools } from "@/tools/framework/registry";
+import { getTools } from "@/tools/framework/registry";
 import {
   getSettingsPages,
   getSettingsCategories,
@@ -179,7 +179,7 @@ function registerFeatureRouteCommands(navigate: NavigateFunction): void {
 }
 
 function registerToolCommands(navigate: NavigateFunction): void {
-  for (const tool of tools) {
+  for (const tool of getTools()) {
     const keywords = mergeKeywords(
       [translateKey(tool.name), tool.id, tool.category],
       [...tool.keywords],
@@ -231,7 +231,8 @@ function registerManualCommands(navigate: NavigateFunction): void {
     category: "actions",
     icon: <ReloadOutlined />,
     action: () => {
-      const t = tools[Math.floor(Math.random() * tools.length)];
+      const candidates = getTools();
+      const t = candidates[Math.floor(Math.random() * candidates.length)];
       return openTool(navigate, t.id);
     },
   });

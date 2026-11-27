@@ -3,7 +3,7 @@ import {
   useWindowModeStore,
   type WindowMode,
 } from "@/stores/system/windowModeStore";
-import { toolsMap } from "./registry";
+import { getToolsMap } from "./registry";
 
 function pathnameOf(path: string): string {
   return path.split("?")[0];
@@ -24,7 +24,7 @@ export function resolveNavigateMode(path: string): WindowMode {
   const pathname = pathnameOf(path);
   if (pathname === "/") return "mini";
   const toolId = toolIdOf(pathname);
-  if (toolId && toolsMap[toolId]?.miniFriendly === true) return "mini";
+  if (toolId && getToolsMap()[toolId]?.miniFriendly === true) return "mini";
   return "normal";
 }
 

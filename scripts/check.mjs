@@ -98,9 +98,20 @@ const PHASE1 = [
     commands: [`"${process.execPath}" scripts/check-error-swallow.mjs`],
   },
   {
+    id: "registry",
+    label: "注册表",
+    commands: [`"${process.execPath}" scripts/check-tool-registry.mjs`],
+  },
+  {
     id: "i18n",
     label: "文案",
-    commands: [`"${process.execPath}" scripts/check-i18n-parity.mjs`],
+    commands: [
+      `"${process.execPath}" scripts/gen-i18n-index.mjs --check`,
+      `"${process.execPath}" scripts/check-i18n-structure.mjs`,
+      `"${process.execPath}" scripts/check-i18n-parity.mjs`,
+      `"${process.execPath}" scripts/check-i18n-usage.mjs`,
+      `"${process.execPath}" scripts/check-i18n-rust-parity.mjs`,
+    ],
   },
 ];
 

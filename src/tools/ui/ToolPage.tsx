@@ -3,7 +3,6 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Typography, Button, Spin } from "antd";
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { translateKey } from "@/i18n";
-import { toolsMap } from "../framework/registry";
 import { FavoriteButton } from "./FavoriteButton";
 import { useToolStore } from "@/stores/toolStore";
 import { useWindowModeStore } from "@/stores/system/windowModeStore";
@@ -25,9 +24,10 @@ export const ToolPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const recordUsage = useToolStore((s) => s.recordUsage);
+  const toolList = useToolStore((s) => s.tools);
   const mode = useWindowModeStore((s) => s.mode);
   const isMini = mode === "mini";
-  const tool = id ? toolsMap[id] : undefined;
+  const tool = id ? toolList.find((item) => item.id === id) : undefined;
 
   useEffect(() => {
     if (id) void recordUsage(id);

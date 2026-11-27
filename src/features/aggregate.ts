@@ -9,6 +9,7 @@ import type {
 } from "@/settings/core/field/fieldRegistry";
 import type { ExtensionSettingDefinition } from "@/settings/core/types/extension";
 import type { ConfSlot } from "@/settings/core/types/confSlot";
+import type { ToolDefinition } from "@/tools/framework/types";
 import type {
   FeatureCategory,
   FeatureModule,
@@ -50,6 +51,7 @@ export interface AggregatedFeatures {
   sections: readonly SettingSectionDef[];
   fields: readonly SettingDefinition[];
   confs: readonly ConfSlot[];
+  tools: readonly ToolDefinition[];
 }
 
 function toSettingDefinition(
@@ -85,6 +87,8 @@ export function aggregate(
   const fieldKeys = new Set<string>();
   const confs: ConfSlot[] = [];
   const confGroups = new Set<string>();
+  const tools: ToolDefinition[] = [];
+  const toolIds = new Set<string>();
 
   modules.forEach((mod) => {
     (mod.routes ?? []).forEach((route: FeatureRoute, i) => {
@@ -143,6 +147,9 @@ export function aggregate(
     (mod.confs ?? []).forEach((slot) => {
       insertUnique(confs, confGroups, slot.group, slot, "conf group");
     });
+    (mod.tools ?? []).forEach((tool) => {
+      insertUnique(tools, toolIds, tool.id, tool, "tool id");
+    });
   });
 
   const result: AggregatedFeatures = {
@@ -161,6 +168,7 @@ export function aggregate(
     sections,
     fields,
     confs,
+    tools,
   };
 
   return result;

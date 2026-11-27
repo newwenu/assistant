@@ -24,6 +24,8 @@ export interface ToolDefinition {
   component: RecoverableLazyComponent<ComponentType>;
   isNew?: boolean;
   createdAt?: Date;
+  /** 注册表排序键：`(order ?? MAX, id)`，未声明时按 id 排在末尾 */
+  order?: number;
   widthMode?: WidthMode;
   /** 窄容器（mini / 容器宽 ≤ MINI_DENSITY_BREAKPOINT）下仍可用 */
   miniFriendly?: boolean;

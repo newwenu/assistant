@@ -7,6 +7,7 @@ import type { ExtensionSettingDefinition } from "@/settings/core/types/extension
 import type { SettingSectionDef } from "@/settings/core/field/fieldRegistry";
 import type { SidebarSlot } from "@/settings/core/types/snapshot";
 import type { ConfSlot } from "@/settings/core/types/confSlot";
+import type { ToolDefinition } from "@/tools/framework/types";
 
 export type { PageVisibility, SidebarSlot };
 
@@ -52,5 +53,6 @@ export interface FeatureModule {
   categories?: readonly FeatureCategory[];
   settings?: FeatureSettings;
   confs?: readonly ConfSlot[];
+  tools?: readonly ToolDefinition[];
   ipc?: FeatureIpc;
 }

@@ -20,7 +20,7 @@ import {
   resolveMenuKey,
   useToolMenuItems,
 } from "@/tools/ui/CollapsibleToolMenu";
-import { toolsMap } from "@/tools/framework/registry";
+import { getToolsMap } from "@/tools/framework/registry";
 import { useToolStore } from "@/stores/toolStore";
 import { getFeatures } from "@/features/registry";
 import { resolveSidebarKeys, resolveSidebarTarget } from "@/features/nav";
@@ -47,7 +47,7 @@ function nextOpenKeys(
 
   if (pathname.startsWith("/tools/")) {
     const toolId = pathname.replace("/tools/", "");
-    const tool = toolsMap[toolId];
+    const tool = getToolsMap()[toolId];
     if (tool) {
       const keys = ["toolbox", `tool-cat-${tool.category}`];
       if (favoriteToolIds.includes(toolId)) keys.push("tool-favorites");

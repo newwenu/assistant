@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Typography, Row, Col, Empty } from "antd";
 import { useNavigate } from "react-router-dom";
 import { translateKey } from "@/i18n";
@@ -22,7 +22,6 @@ import { ToolCard } from "./ToolCard";
 import { MiniToolBox } from "./MiniToolBox";
 import { useWindowModeStore } from "@/stores/system/windowModeStore";
 import { useToolStore } from "@/stores/toolStore";
-import { toolsMap } from "../framework/registry";
 import type { ToolDefinition } from "../framework/types";
 import { TOOL_CARD_GAP } from "@/config/constants";
 
@@ -67,12 +66,17 @@ const NormalToolBox: React.FC = () => {
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
   );
 
+  const toolMap = useMemo(
+    () => new Map(allTools.map((tool) => [tool.id, tool])),
+    [allTools],
+  );
+
   const favoriteTools = favoriteToolIds
-    .map((id) => toolsMap[id])
+    .map((id) => toolMap.get(id))
     .filter((t): t is ToolDefinition => Boolean(t));
 
   const recentToolDefs = recentTools
-    .map((id) => toolsMap[id])
+    .map((id) => toolMap.get(id))
     .filter((t): t is ToolDefinition => Boolean(t));
 
   const newTools = allTools.filter((t) => t.isNew);

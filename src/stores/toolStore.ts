@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { toolService } from "../services/tool/toolService";
 import Fuse from "fuse.js";
 import i18n, { translateKey } from "@/i18n";
-import { tools, toolsByCategory } from "../tools/framework/registry";
+import { getTools, getToolsByCategory } from "../tools/framework/registry";
 import type {
   ToolDefinition,
   ToolCategoryGroup,
@@ -26,6 +26,7 @@ interface ToolState {
   reorderFavorites: (toolIds: string[]) => Promise<void>;
   loadRecentTools: (limit?: number) => Promise<void>;
   recordUsage: (toolId: string) => Promise<void>;
+  refreshTools: () => void;
   search: (query: string) => void;
 }
 
@@ -34,9 +35,11 @@ function normalizeFavoriteIds(ids: unknown): string[] {
   return [...new Set(ids.filter((id): id is string => typeof id === "string"))];
 }
 
-function buildFuseInstance(): Fuse<ToolDefinition> {
+function buildFuseInstance(
+  list: readonly ToolDefinition[],
+): Fuse<ToolDefinition> {
   return new Fuse(
-    tools.map((t) => ({
+    list.map((t) => ({
       ...t,
       name: translateKey(t.name),
       description: translateKey(t.description),
@@ -52,11 +55,11 @@ function buildFuseInstance(): Fuse<ToolDefinition> {
   );
 }
 
-let fuseInstance = buildFuseInstance();
+let fuseInstance = buildFuseInstance(getTools());
 
 export const useToolStore = create<ToolState>((set) => ({
-  tools,
-  toolsByCategory,
+  tools: [...getTools()],
+  toolsByCategory: getToolsByCategory(),
   favoriteToolIds: [],
   recentTools: [],
   searchQuery: "",
@@ -134,6 +137,16 @@ export const useToolStore = create<ToolState>((set) => ({
     }
   },
 
+  refreshTools: () => {
+    const tools = [...getTools()];
+    fuseInstance = buildFuseInstance(tools);
+    set({
+      tools,
+      toolsByCategory: getToolsByCategory(),
+      fuse: fuseInstance,
+    });
+  },
+
   search: (query: string) => {
     if (!query.trim()) {
       set({ searchQuery: query, searchResults: [] });
@@ -145,6 +158,6 @@ export const useToolStore = create<ToolState>((set) => ({
 }));
 
 i18n.on("languageChanged", () => {
-  fuseInstance = buildFuseInstance();
+  fuseInstance = buildFuseInstance(getTools());
   useToolStore.setState({ fuse: fuseInstance });
 });

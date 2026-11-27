@@ -21,6 +21,7 @@ import { aggregateCommands } from "./commandAggregation";
 import { useCommandPaletteShortcut } from "./commandPaletteBindings";
 import { COMMAND_PALETTE_MAX_PER_CATEGORY } from "@/config/constants";
 import { useConfGroup } from "@/settings/core/runtime/useConfGroup";
+import { useToolStore } from "@/stores/toolStore";
 import { notifyError } from "@/stores/system/notifyStore";
 import { IS_MAC } from "@/settings/core/types/shortcutTypes";
 import styles from "./CommandPalette.module.css";
@@ -35,12 +36,14 @@ export const CommandPalette: React.FC = () => {
   const { t, i18n: currentI18n } = useTranslation();
   const appConf = useConfGroup("app");
   const binding = appConf?.keybindings?.commandPalette;
+  const toolList = useToolStore((s) => s.tools);
 
   const allCommands = useMemo(() => {
     void currentI18n.language;
+    void toolList;
     aggregateCommands(navigate);
     return [...getAllCommands()];
-  }, [navigate, currentI18n.language]);
+  }, [navigate, currentI18n.language, toolList]);
 
   const fuse = useMemo(
     () =>

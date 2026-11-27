@@ -3,11 +3,8 @@ import { HeartFilled, AppstoreOutlined } from "@ant-design/icons";
 import type { MenuProps } from "antd";
 import { translateKey } from "@/i18n";
 import { useToolStore } from "@/stores/toolStore";
-import {
-  toolsByCategory as allToolsByCategory,
-  toolsMap,
-} from "../framework/registry";
 import { CATEGORY_MAP } from "../framework/categories";
+import type { ToolDefinition } from "../framework/types";
 
 type MenuItem = NonNullable<MenuProps["items"]>[number];
 
@@ -25,13 +22,16 @@ export function resolveMenuKey(key: string): string {
 
 export function useToolMenuItems(onToolboxTitleClick?: () => void): MenuItem[] {
   const favoriteToolIds = useToolStore((s) => s.favoriteToolIds);
+  const allToolsByCategory = useToolStore((s) => s.toolsByCategory);
+  const toolList = useToolStore((s) => s.tools);
 
   return useMemo(() => {
     const children: MenuItem[] = [];
+    const toolMap = new Map(toolList.map((tool) => [tool.id, tool]));
 
     const favoriteTools = favoriteToolIds
-      .map((id) => toolsMap[id])
-      .filter(Boolean);
+      .map((id) => toolMap.get(id))
+      .filter((t): t is ToolDefinition => Boolean(t));
 
     if (favoriteTools.length > 0) {
       children.push({
@@ -69,5 +69,5 @@ export function useToolMenuItems(onToolboxTitleClick?: () => void): MenuItem[] {
         children,
       },
     ];
-  }, [favoriteToolIds, onToolboxTitleClick]);
+  }, [favoriteToolIds, allToolsByCategory, toolList, onToolboxTitleClick]);
 }

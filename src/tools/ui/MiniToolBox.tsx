@@ -3,7 +3,6 @@ import { Empty, Typography } from "antd";
 import { useNavigate } from "react-router-dom";
 import { translateKey } from "@/i18n";
 import { ToolSearchBar } from "./ToolSearchBar";
-import { toolsMap } from "../framework/registry";
 import { useToolStore } from "@/stores/toolStore";
 import type { ToolDefinition } from "../framework/types";
 import { openTool } from "../framework/miniNavigate";
@@ -23,11 +22,13 @@ export const MiniToolBox: React.FC = () => {
   const recentTools = useToolStore((s) => s.recentTools);
   const searchQuery = useToolStore((s) => s.searchQuery);
   const searchResults = useToolStore((s) => s.searchResults);
+  const allTools = useToolStore((s) => s.tools);
 
   const orderedTools = useMemo(() => {
+    const toolMap = new Map(allTools.map((tool) => [tool.id, tool]));
     const seen = new Set<string>();
     const push = (id: string, out: ToolDefinition[]) => {
-      const tool = toolsMap[id];
+      const tool = toolMap.get(id);
       if (!tool || seen.has(id)) return;
       seen.add(id);
       out.push(tool);
@@ -36,9 +37,9 @@ export const MiniToolBox: React.FC = () => {
     const result: ToolDefinition[] = [];
     for (const id of recentTools) push(id, result);
     for (const id of favoriteToolIds) push(id, result);
-    for (const tool of Object.values(toolsMap)) push(tool.id, result);
+    for (const tool of allTools) push(tool.id, result);
     return result;
-  }, [recentTools, favoriteToolIds]);
+  }, [recentTools, favoriteToolIds, allTools]);
 
   const items = searchQuery.trim() ? searchResults : orderedTools;
 

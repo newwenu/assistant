@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyKeywords } from "@/tools/framework/categories";
-import { tools } from "@/tools/framework/registry";
+import { getTools } from "@/tools/framework/registry";
 
 const EXPECTED_CATEGORIES: Record<string, string> = {
   "hash-text": "security",
@@ -31,7 +31,7 @@ const EXPECTED_CATEGORIES: Record<string, string> = {
 
 describe("工具分类回归", () => {
   it("既有工具的归类结果不因新增 productivity 而改变", () => {
-    for (const tool of tools) {
+    for (const tool of getTools()) {
       if (tool.id === "timekeeper") continue;
       expect(tool.category, tool.id).toBe(EXPECTED_CATEGORIES[tool.id]);
     }
