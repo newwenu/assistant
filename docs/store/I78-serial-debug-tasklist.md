@@ -72,7 +72,7 @@
 - [x] `src/tools/serial_debug/index.tsx`（新增，本批只做最小闭环）：端口下拉 + 刷新 + 打开/关闭 + 原始文本收发 + 计数；HEX/暂停/循环/缓冲裁剪留到 R2（§9 R1）
 - [x] `src/tools/framework/registry.ts`：增 `const serialDebugTools: ToolDefinition[] = __SERIAL_DEBUG_ENABLED__ ? [defineTool({ id: "serial-debug", name: "tools.serial_debug.name", description: "tools.serial_debug.description", icon, keywords: [...], component: lazyWithRecovery(() => import("../serial_debug")), widthMode: "full" })] : [];` 并在 `tools` 数组里展开；`keywords` 含 `serial` / `uart` / `baud` / `串口`，**不得**含 `hex`（会命中 converter 签名，分类跑偏）（§0.13、§5.1）
 - [x] `src/tools/__tests__/categories.test.ts`：`EXPECTED_CATEGORIES` 增 `"serial-debug": "dev"`（该用例遍历 `tools`，漏加即 `undefined` 断言失败）（§6.2）
-- [x] `src/i18n/locales/zh-CN.json` 与 `src/i18n/locales/en-US.json`：**同批**新增 `tools.serial_debug` 段（本批只补 §5.5 的 R1 子集，其余键 R2 补齐）；两份键集合必须相等，否则 `localeParity.test.ts` 失败（§5.5）
+- [x] `src/i18n/locales/zh-CN.json` 与 `src/i18n/locales/en-US.json`：**同批**新增 `tools.serial_debug` 段（本批只补 §5.5 的 R1 子集，其余键 R2 补齐）；两份键集合必须相等，否则 `check-i18n-parity` 失败（§5.5）
 - [ ] 本批人工冒烟：Windows 上枚举真实端口 → 打开 → 收数据 → 发送 → 关闭 → **应用退出后端口可被其它工具立刻打开**（V9 的 R1 子集、V11）
 
 > 验收：`npm run typecheck`；`npm run test`；`npm run contract:gen; npm run contract:check`；`cargo test -p assistant-serial`；`cargo test --test assembly_contract`（含 `--no-default-features` 与 `--no-default-features --features serial_debug` 两态）；手工 V9（R1 子集）、V11。
@@ -95,7 +95,7 @@
 - [x] i18n 补齐 §6.5 列出的全部键（两份同批，键清单见规格，本文不复述）（§6.5、V12）
 - [x] 复核页面内**无**固件烧录、协议解析、日志导出、多端口分栏、参数持久化等推迟项占位 UI（§1.2、§10）
 
-> 验收：`npm run typecheck`；`npm run test`（含 `byteCodec.test.ts` 与 `localeParity.test.ts`）；手工 V9 全流程 + V10 端口独占 + V13 大流量 30 s。
+> 验收：`npm run typecheck`；`npm run test`（含 `byteCodec.test.ts`）；`node scripts/check-i18n-parity.mjs`；手工 V9 全流程 + V10 端口独占 + V13 大流量 30 s。
 
 ---
 

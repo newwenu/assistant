@@ -5,7 +5,12 @@ import {
   getBuiltinPages,
 } from "@/settings/core/registry/builtinRegistry";
 import { commandGroups } from "@/test-utils/rustCommands";
-import { readRepoFile, repoFileExists, repoPath } from "@/test-utils/paths";
+import {
+  readRepoFile,
+  repoFileExists,
+  repoPath,
+  expectNonEmpty,
+} from "@/test-utils/paths";
 
 interface FeatureEntry {
   default: boolean;
@@ -124,8 +129,10 @@ describe("配置槽位契约（槽位声明与命令清单、页面注册表、�
     const features = declaredFeatures();
     const groups = commandGroups();
     const builtinPageIds = new Set(getBuiltinPages().map((page) => page.id));
+    const slotFiles = featureSlotFiles();
+    expectNonEmpty(slotFiles, "src/features/*/conf.ts");
 
-    for (const { name, file } of featureSlotFiles()) {
+    for (const { name, file } of slotFiles) {
       const decl = featureSlotDecl(file);
       if (!features[name]) {
         problems.push(`${name}: 存在 ${file} 但未在 config/features.json 声明`);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 文案门禁：校验各 locale 的键集与插值占位符完全对称。
+// 文案门禁：校验各 locale 的键集与插值占位符完全对称，且不存在空文案。
 // 用法: node scripts/check-i18n-parity.mjs
 //
 // 为什么需要：`I18nPath` 由 zh-CN 编译期推导，英文缺键不会报类型错，
@@ -31,6 +31,12 @@ function placeholders(text) {
   );
 }
 
+function emptyKeys(locale) {
+  return [...locale.entries()]
+    .filter(([, value]) => value.trim().length === 0)
+    .map(([key]) => key);
+}
+
 function loadLocale(file) {
   const abs = path.join(LOCALE_DIR, file);
   const parsed = JSON.parse(fs.readFileSync(abs, "utf8"));
@@ -54,9 +60,17 @@ function main() {
   const base = loadLocale(baseName);
   const problems = [];
 
+  for (const key of emptyKeys(base)) {
+    problems.push(`${baseName}  空文案 ${key}`);
+  }
+
   for (const file of files) {
     if (file === baseName) continue;
     const other = loadLocale(file);
+
+    for (const key of emptyKeys(other)) {
+      problems.push(`${file}  空文案 ${key}`);
+    }
 
     for (const key of base.keys()) {
       if (!other.has(key)) {

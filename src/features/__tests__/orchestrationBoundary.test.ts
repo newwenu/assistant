@@ -66,6 +66,13 @@ const ORCH_SOURCES = sourceFilesOf(ORCH_DIR).map((file) => ({
 }));
 
 describe("OC1 — 编排侧不依赖观测侧示例构造器", () => {
+  it("扫描口径未退化：编排目录能扫到源码", () => {
+    expect(ORCH_SOURCES.length).toBeGreaterThan(0);
+    for (const { name, code } of ORCH_SOURCES) {
+      expect(code.trim().length, `${name} 剥离注释后为空`).toBeGreaterThan(0);
+    }
+  });
+
   it("does not import the observation content layer or the example tables", () => {
     for (const { name, code } of ORCH_SOURCES) {
       for (const spec of importsOf(code)) {

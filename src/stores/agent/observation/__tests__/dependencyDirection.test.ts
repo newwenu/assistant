@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { readRepoFile, repoPath } from "@/test-utils/paths";
+import { readRepoFile, repoPath, expectNonEmpty } from "@/test-utils/paths";
 
 /**
  * 依赖方向静态断言（I55 §6.5 / G7）。
@@ -89,6 +89,10 @@ describe("依赖方向 — 控制路径不依赖观测（G7）", () => {
 
 describe("依赖方向 — 观测模块不依赖控制与渲染（O6）", () => {
   const files = walk(OBSERVATION_DIR);
+
+  it("观测模块扫描产物非空", () => {
+    expectNonEmpty(files, OBSERVATION_DIR);
+  });
 
   it("观测模块不 import 控制路径 / React / 渲染层", () => {
     const offenders: string[] = [];

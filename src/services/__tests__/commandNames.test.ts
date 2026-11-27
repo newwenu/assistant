@@ -56,6 +56,13 @@ describe("前后端命令名双向差集", () => {
   const groups = commandGroups();
   const declared = sortedUnique(Object.values(groups).flat());
 
+  it("扫描口径未退化：两侧结果均非空", () => {
+    expect(files.length).toBeGreaterThan(0);
+    expect(invokes.size).toBeGreaterThan(0);
+    expect(Object.keys(groups).length).toBeGreaterThan(0);
+    expect(declared.length).toBeGreaterThan(0);
+  });
+
   it("前端字面量命令全部在声明清单内", () => {
     const stray = difference(Array.from(invokes.keys()), declared);
     expect(stray, `前端调用了未声明的命令: ${stray.join(", ")}`).toEqual([]);

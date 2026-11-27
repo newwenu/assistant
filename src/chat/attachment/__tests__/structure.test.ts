@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { expectNonEmpty } from "@/test-utils/paths";
 
 const MODULE_ROOT = path.resolve(import.meta.dirname, "..");
 const SOURCES_DIR = path.join(MODULE_ROOT, "sources");
@@ -68,6 +69,7 @@ describe("attachment factory matrix", () => {
       .readdirSync(MODULE_ROOT, { withFileTypes: true })
       .filter((e) => e.isFile() && e.name.endsWith(".ts"))
       .map((e) => path.join(MODULE_ROOT, e.name));
+    expectNonEmpty(files, MODULE_ROOT);
     for (const file of files) {
       expect(read(file)).not.toContain("core/attachment");
     }
@@ -115,7 +117,9 @@ describe("attachment limits single source", () => {
   });
 
   it("holds no numeric limit literal outside the limits module", () => {
-    for (const file of moduleFiles()) {
+    const files = moduleFiles();
+    expectNonEmpty(files, MODULE_ROOT);
+    for (const file of files) {
       expect(read(file)).not.toMatch(/\b(8|16)\s*\*\s*1024\s*\*\s*1024/);
       expect(read(file)).not.toMatch(/ATTACHMENT_MAX_/);
     }

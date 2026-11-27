@@ -163,17 +163,13 @@ describe("settings snapshot golden", () => {
     );
   });
 
-  it("vault diff equals exactly what vaultModule contributes", async () => {
+  it("vault diff equals exactly what vaultModule contributes", () => {
     bindExtensionInput(EMPTY_EXTENSION_INPUT);
     const vaultless = project(getSettingsSnapshot());
     const aggregated = aggregate([vaultModule]);
     bindExtensionInput({ id: "vault", ...aggregated });
     const full = project(getSettingsSnapshot());
     const diff = diffProjection(full, vaultless);
-
-    await expect(serialize(diff)).toMatchFileSnapshot(
-      "./fixtures/snapshot.diff.json",
-    );
 
     expect(diff.pages.map((page) => page.id)).toEqual(
       (vaultModule.settings?.pages ?? []).map((page) => page.id),

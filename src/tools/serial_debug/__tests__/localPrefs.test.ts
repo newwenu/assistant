@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { loadPrefs, pushSendHistory, savePrefs } from "./localPrefs";
+import { loadPrefs, pushSendHistory, savePrefs } from "../localPrefs";
 
 const STORAGE_KEY = "serial_debug.prefs";
 

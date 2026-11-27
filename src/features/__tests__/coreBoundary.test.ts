@@ -3,7 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { commandGroups } from "@/test-utils/rustCommands";
-import { readRepoFile, repoFileExists, repoPath } from "@/test-utils/paths";
+import {
+  readRepoFile,
+  repoFileExists,
+  repoPath,
+  expectNonEmpty,
+} from "@/test-utils/paths";
 
 const TAURI_ROOT = repoPath("src-tauri");
 const PLUGIN_DIR = "src-tauri/src/feature_plugins";
@@ -165,6 +170,8 @@ function isTestArtifact(relative: string): boolean {
   );
 }
 
+const CORE_FILES = CORE_SCAN_ROOTS.flatMap((root) => collect(root));
+
 function isFeatureBody(relative: string, feature: string): boolean {
   const dirs = [
     `src/features/${feature}/`,
@@ -201,7 +208,7 @@ function coreFootprintViolations(feature: string): FootprintViolation[] {
   );
   const allowances = FEATURE_FOOTPRINT_ALLOWLIST[feature] ?? [];
   const violations: FootprintViolation[] = [];
-  for (const file of CORE_SCAN_ROOTS.flatMap((root) => collect(root))) {
+  for (const file of CORE_FILES) {
     if (isTestArtifact(file)) continue;
     if (isFeatureBody(file, feature)) continue;
     if (ASSEMBLY_POINTS.includes(file)) continue;
@@ -236,6 +243,11 @@ function declaredGroups(): Record<string, string[]> {
 describe("特性扩展边界（新增特性改动 core 文件数 = 0）", () => {
   const features = declaredFeatures();
   const names = Object.keys(features).sort();
+
+  it("扫描产物非空：core 文件与声明特性", () => {
+    expectNonEmpty(CORE_FILES, "core 扫描根");
+    expectNonEmpty(names, "config/features.json 声明的特性");
+  });
 
   it("清单 schema v2：id 正则 / 闭键 / 派生值一致", () => {
     const problems: string[] = [];
@@ -488,6 +500,7 @@ describe("特性扩展边界（新增特性改动 core 文件数 = 0）", () => 
       const bodyFiles = collect(`src/features/${name}`).filter(
         (file) => !isTestArtifact(file),
       );
+      expectNonEmpty(bodyFiles, `src/features/${name}`);
       for (const file of bodyFiles) {
         if (read(file).includes("@/types/protocol.contract")) {
           problems.push(

@@ -36,7 +36,10 @@ function text(root: unknown, keys: string[]): string {
 }
 
 function placeholders(value: string): string[] {
-  return Array.from(value.matchAll(/{{(\w+)}}/g), (match) => match[1]).sort();
+  return Array.from(
+    value.matchAll(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g),
+    (match) => match[1],
+  ).sort();
 }
 
 describe("审批原因分支（I70 §7.1 / A8）", () => {
@@ -290,23 +293,6 @@ const PRESENTATION_FILES = [
   "view.ts",
 ];
 
-/** 递归收集某节点下全部字符串叶子，键为相对路径。 */
-function stringLeaves(root: unknown, keys: string[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  const walk = (value: unknown, prefix: string) => {
-    if (typeof value === "string") {
-      out[prefix] = value;
-      return;
-    }
-    if (typeof value !== "object" || value === null) return;
-    for (const [key, child] of Object.entries(value)) {
-      walk(child, prefix === "" ? key : `${prefix}.${key}`);
-    }
-  };
-  walk(pick(root, keys), "");
-  return out;
-}
-
 function cssRuleBody(source: string, className: string): string {
   const start = source.indexOf(`.${className} {`);
   expect(start, `缺少样式：.${className}`).toBeGreaterThanOrEqual(0);
@@ -441,52 +427,18 @@ describe("视图模型纯度（I72 §10.1 / B18）", () => {
 });
 
 describe("审批文案双语对齐（I72 §10.1 / C19）", () => {
-  const GROUPS: string[][] = [
-    ["chat", "tool", "approval", "verb"],
-    ["chat", "tool", "approval", "consequence"],
-    ["chat", "tool", "approval", "scale"],
-    ["chat", "tool", "approval", "boundary"],
-    ["chat", "tool", "approval", "object"],
-    ["chat", "tool", "approval", "intent"],
-    ["chat", "tool", "approval", "extension"],
-    ["chat", "tool", "approval", "fold"],
-    ["chat", "tool", "approval", "scope"],
-    ["chat", "tool", "approval", "diagnostic"],
-    ["chat", "tool", "approval", "evidence"],
-  ];
-
-  const DIRECT_KEYS = [
-    "always_confirm",
-    "expired_decision",
-    "deny_reason_open",
-    "deny_reason_close",
-    "deny_reason_placeholder",
-    "deny_reason_hint",
-  ];
-
-  it("新增键集合完全对齐，占位符集合一致", () => {
-    for (const keys of GROUPS) {
-      const zh = stringLeaves(zhCN, keys);
-      const en = stringLeaves(enUS, keys);
-      const label = keys.join(".");
-      expect(Object.keys(zh).sort(), label).toEqual(Object.keys(en).sort());
-      for (const key of Object.keys(zh)) {
-        expect(placeholders(en[key]), `${label}.${key}`).toEqual(
-          placeholders(zh[key]),
-        );
-      }
+  it("always_confirm 恰好带 intents 占位符", () => {
+    for (const [name, locale] of [
+      ["zh-CN", zhCN],
+      ["en-US", enUS],
+    ] as const) {
+      expect(
+        placeholders(
+          text(locale, ["chat", "tool", "approval", "always_confirm"]),
+        ),
+        name,
+      ).toEqual(["intents"]);
     }
-  });
-
-  it("散键（二次确认 / 超时 / 拒绝理由）双语齐备且占位符一致", () => {
-    for (const key of DIRECT_KEYS) {
-      const zh = text(zhCN, ["chat", "tool", "approval", key]);
-      const en = text(enUS, ["chat", "tool", "approval", key]);
-      expect(placeholders(en), key).toEqual(placeholders(zh));
-    }
-    expect(
-      placeholders(text(zhCN, ["chat", "tool", "approval", "always_confirm"])),
-    ).toEqual(["intents"]);
   });
 });
 

@@ -8,7 +8,7 @@ import {
   formatTimestamp,
   parseHex,
   textToBase64,
-} from "./byteCodec";
+} from "../byteCodec";
 
 describe("base64 round trip", () => {
   it("encodes and decodes bytes without loss", () => {

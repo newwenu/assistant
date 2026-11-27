@@ -46,7 +46,7 @@
 - [x] 复核无其它位置把 `"storage"` 当页面 id 断言（§3.1）
 - [x] 复核路由与类型层无需改动（§3.1）
 
-> 验收：`cargo test -p assistant-protocol --test protocol_bindings`；`npm run contract:verify`；`npm run typecheck`；`npx vitest run src/settings/__tests__/settingsSnapshot.golden.test.ts src/settings/pages/storage/__tests__/localeParity.test.ts`；手工 V1 / V2 / V3 / V17 / V21 / V24。
+> 验收：`cargo test -p assistant-protocol --test protocol_bindings`；`npm run contract:verify`；`npm run typecheck`；`npx vitest run src/settings/__tests__/settingsSnapshot.golden.test.ts`；`node scripts/check-i18n-parity.mjs`；手工 V1 / V2 / V3 / V17 / V21 / V24。
 
 ---
 

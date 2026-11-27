@@ -569,5 +569,5 @@ pub fn subtract_declared(
 | V22 | token 不匹配的旧结果被丢弃，不覆盖新值 | 状态机单测：`invalidate` 后旧任务 `finish` 无效 |
 | V23 | `running` 超过 `ENTRY_STATS_LEASE_SECONDS` 后允许重新触发 | `begin` 单测（时间注入） |
 | V24 | `delete_attachments` 成功删除后 `E2` 缓存失效，下次读取触发补算 | 命令层单测 / 集成 |
-| V25 | 工具栏标签为「快照于」，`noReportYet` 为「统计中」 | i18n 文案测试 + locale 键对齐（`localeParity`） |
+| V25 | 工具栏标签为「快照于」，`noReportYet` 为「统计中」 | i18n 文案测试 + locale 键对齐（`check-i18n-parity`） |
 | V26 | `E2` / `E4` 在登记表中为 `Deferred`，且 `E1` 仍为 `Inline` | `registry.rs` 单测（与 V1 同文件） |

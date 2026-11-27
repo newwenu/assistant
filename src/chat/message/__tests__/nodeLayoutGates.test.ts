@@ -13,12 +13,32 @@ const TOOL_RENDERER = "src/chat/tool/ToolCallRenderer.tsx";
 const MESSAGE_LIST = "src/chat/message/MessageList.tsx";
 
 function code(relative: string): string {
-  return readRepoFile(relative)
+  const stripped = readRepoFile(relative)
     .split("\n")
     .filter((line) => !line.trimStart().startsWith("*"))
     .filter((line) => !line.trimStart().startsWith("//"))
     .join("\n");
+  expect(stripped.trim().length, `${relative} 剥离注释后为空`).toBeGreaterThan(
+    0,
+  );
+  return stripped;
 }
+
+describe("门禁锚点：被门禁文件仍解析到预期导出", () => {
+  const ANCHORS: [string, string][] = [
+    [GROUP_PROJECTION, "export function groupNodeRows"],
+    [TURN_GROUP, "export const TurnGroup"],
+    [TURN_TAIL, "export const TurnTail"],
+    [TOOL_RENDERER, "export const ToolCallRenderer"],
+    [MESSAGE_LIST, "export const MessageList"],
+  ];
+
+  it("每个文件都含预期导出，避免改名后反向断言恒真", () => {
+    for (const [file, anchor] of ANCHORS) {
+      expect(code(file), `${file} 缺少 ${anchor}`).toContain(anchor);
+    }
+  });
+});
 
 describe("I46 门禁 16：link 只读", () => {
   it("分组投影不对 link 做任何条件分支", () => {
