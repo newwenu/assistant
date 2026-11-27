@@ -340,7 +340,7 @@ CREATE TABLE token_usage_records (
 <app_data_dir>/           # Win: %APPDATA%\com.assistant / macOS: ~/Library/Application Support/com.assistant / Linux: ~/.local/share/com.assistant
 ├── assistant.db          # SQLite（业务数据）
 ├── attachments/          # 附件原文件（asset 协议注册目录，作用域 `*`）
-│   └── derived/          # 附件侧车（缩略图等，只供后端读取，不经 asset 协议暴露）
+│   └── derived/          # 附件侧车（PDF 文本层，只供后端读取，不经 asset 协议暴露）
 ├── tool-results/         # 工具结果落盘（大输出按文件名引用）
 ├── tool-index/           # 工具结果索引（只统计第一层文件）
 ├── mascot-assets/        # Mascot 资源（asset 协议注册目录，作用域 `**`）

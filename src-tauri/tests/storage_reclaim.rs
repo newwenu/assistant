@@ -113,17 +113,35 @@ impl Fixture {
         }
     }
 
-    /// 一条孤儿侧车（无对应基附件）+ 两个可重建索引文件。
+    /// 一个在用侧车（基附件仍在）+ 一条孤儿侧车 + 两个可重建索引文件。
     async fn seed(&self) -> (u64, u64) {
+        std::fs::create_dir_all(self.dirs.attachments()).unwrap();
+        let saved = self
+            .store
+            .save_attachment(b"pdf bytes", "application/pdf")
+            .await
+            .unwrap();
+        self.store
+            .write_derived_text(&saved.id, "extracted")
+            .await
+            .unwrap();
         self.store
             .write_derived_text("orphan.png", "hello")
             .await
             .unwrap();
+        let derived_bytes: u64 = self
+            .store
+            .list_derived()
+            .await
+            .unwrap()
+            .iter()
+            .map(|entry| entry.bytes)
+            .sum();
         let index_root = self.dirs.indexes();
         std::fs::create_dir_all(&index_root).unwrap();
         std::fs::write(index_root.join("a.idx"), b"0123456789").unwrap();
         std::fs::write(index_root.join("b.idx"), b"0123456789").unwrap();
-        (5, 20)
+        (derived_bytes, 20)
     }
 }
 
@@ -219,7 +237,7 @@ async fn plan_is_read_only_and_reports_reclaimable_numbers() {
     assert_eq!(plan.entries[0].key, DERIVED_KEY);
     assert_eq!(plan.entries[0].eligibility, StorageEligibilityDto::Eligible);
     assert_eq!(plan.entries[0].expected_bytes, Some(derived_bytes));
-    assert_eq!(plan.entries[0].expected_count, Some(1));
+    assert_eq!(plan.entries[0].expected_count, Some(2));
     assert_eq!(plan.entries[1].key, INDEX_KEY);
     assert_eq!(plan.entries[1].eligibility, StorageEligibilityDto::Eligible);
     assert_eq!(plan.entries[1].expected_bytes, Some(index_bytes));
@@ -521,7 +539,7 @@ async fn concurrent_execution_returns_busy_without_side_effects() {
 }
 
 #[tokio::test]
-async fn execute_removes_derived_orphans_and_index_files() {
+async fn execute_clears_derived_cache_and_index_files() {
     let fixture = Fixture::new();
     let (derived_bytes, index_bytes) = fixture.seed().await;
     let now = future_now();
@@ -546,7 +564,10 @@ async fn execute_removes_derived_orphans_and_index_files() {
     assert_eq!(result.entries.len(), 2, "与请求顺序一致");
     assert_eq!(result.entries[0].key, DERIVED_KEY);
     assert_eq!(result.entries[0].status, StorageReclaimStatusDto::Done);
-    assert_eq!(result.entries[0].removed_count, 1);
+    assert_eq!(
+        result.entries[0].removed_count, 2,
+        "在用侧车与孤儿侧车都被删"
+    );
     assert_eq!(result.entries[0].removed_bytes, derived_bytes);
     assert_eq!(result.entries[1].key, INDEX_KEY);
     assert_eq!(result.entries[1].status, StorageReclaimStatusDto::Done);
@@ -560,7 +581,15 @@ async fn execute_removes_derived_orphans_and_index_files() {
     assert_eq!(
         fixture.store.list_derived().await.unwrap(),
         Vec::new(),
-        "孤儿侧车已删净"
+        "derived/ 已清空"
+    );
+    assert_eq!(
+        signature(&fixture.dirs.attachments())
+            .into_iter()
+            .filter(|(path, _, _)| !path.contains("derived"))
+            .count(),
+        1,
+        "基附件不得被删"
     );
 
     // 计划仍然有效：再执行一次时判据已不成立，计入 skipped 而不是失败（V9）。

@@ -82,14 +82,14 @@
 1. 单文件 / 单层文件枚举（`metadata`、`read_dir` 第一层）成本与数据量近似无关 → `Inline`。
 2. 递归整树、条目数由用户行为或外部进程决定（派生侧车、工具结果、索引、日志、WebView profile、临时区、功能分区） → `Deferred`。
 3. 「有上界」指**结构性上界**（文件数固定、由登记表决定），不是「一般不会太大」。
-4. 判据只看**计算形状**，不看「要不要在同一次响应里另算一遍」：即使某条目本身便宜，若它的取数会重复已付的遍历成本（如 `E2` 复用 `list_all`），也归 `Deferred`。
+4. 判据只看**计算形状**，不看「要不要在同一次响应里另算一遍」：即使某条目本身便宜，若它的取数是递归整树或条数由用户行为驱动、无结构上界（如 `E2` 遍历 `derived/`），也归 `Deferred`。
 
 ### 3.2 core 条目归属
 
 | 条目 | 档 | 理由 |
 |---|---|---|
 | `E1` `attachments` | `Inline` | C1：账本来源，必须与顶层字段同源；`list_all` 已在命令层做过一次 |
-| `E2` `attachments/derived` | `Deferred` | `list_derived` 内部会再枚举一次附件目录（`bases = list_all()`），即打开一次页面附件目录被扫两遍；条数由附件数驱动，无结构上界。`E1` 已付的成本不得在响应内再付一遍 |
+| `E2` `attachments/derived` | `Deferred` | `list_derived` 只遍历 `derived/` 自身（单层 `read_dir`），但条数由附件与抽取行为驱动、无结构上界；采样需与回收同源，不在响应内另算一遍 |
 | `E3` `tool-results` | `Deferred` | 递归整树 + `collect_expired` 二次遍历；规模由会话与工具调用量决定 |
 | `E4` `tool-index` | `Deferred` | `index_stats` → `dir_tree_stats` 是**递归**遍历（不是单层）；索引文件数 = 被工具读写过的源文件数 × 修订数，由用户行为驱动、无结构上界 |
 | `E5` `mascot-assets` | `Inline` | 素材类型是封闭枚举、单文件有 `MAX_ASSET_BYTES` 上限，递归但结构性有界 |
@@ -426,13 +426,13 @@ pub fn subtract_declared(
 | 触发 | 动作 | 位置 |
 |---|---|---|
 | 回收执行成功且 `removed_bytes > 0` | `invalidate(&[key])` | `reclaim/execute.rs` |
-| **附件删除成功**（`E2` 的孤儿判据依赖附件集合） | `invalidate(&["attachments/derived"])` | `cmd/storage/mod.rs` 的 `delete_attachments`（`removed_count > 0` 时） |
+| **附件删除成功**（删附件会顺带删侧车，整目录字节随之变化） | `invalidate(&["attachments/derived"])` | `cmd/storage/mod.rs` 的 `delete_attachments`（`removed_count > 0` 时） |
 | TTL 到期 | 读路径自动触发补算 | `sample/cache.rs` |
 | 特性卸载 / 分区不再注册 | 读路径按当前 `views` 过滤，不主动清理 | `sample/cache.rs` |
 
 **没有「vault 锁 / 解锁」失效点**：锁态与保留天数都属判据，读路径每次现算（§5.2），因此不需要任何功能侧主动通知。`locked` 与 `unreadable` / `unavailable` 一样按 `ENTRY_STATS_RETRY_SECONDS` 退避重试——锁一解除，下一次读就能拿到数字。
 
-`E2` 必须显式失效的理由：`list_derived` 的 `orphan` 判据是「派生文件找不到对应基附件」，删附件会让原本非孤儿的侧车立刻变孤儿；不失效则 `E2` 的可回收量最多滞后一个 `ENTRY_STATS_TTL_SECONDS`，与「删完立刻能清」的用户预期冲突。`E2` 归 `Deferred` 后，这是唯一新增的显式失效点。
+`E2` 必须显式失效的理由：`E2` 的可回收量是 `derived/` 的整目录字节，删附件会顺带删掉它的侧车（`delete_blocking` 内一并清 `derived/{stem}.{EXTRACTOR_VERSION}.txt`），目录字节随之变化；不失效则 `E2` 的可回收量最多滞后一个 `ENTRY_STATS_TTL_SECONDS`，与「删完立刻能清」的用户预期冲突。`E2` 归 `Deferred` 后，这是唯一新增的显式失效点。
 
 ---
 
@@ -526,7 +526,7 @@ pub fn subtract_declared(
 
 | # | 问题 | 结论 | 理由摘要 |
 |---|---|---|---|
-| OQ1 | `E2` / `E4` 是否也该 `Deferred` | **是，两者都改 `Deferred`** | `E4` 实际是递归遍历（非单层）；`E2` 内部会再枚举一次附件目录，重复 `E1` 已付的成本。二者都不满足「结构性上界」。连带新增 `delete_attachments` → `invalidate(E2)`（§8.5） |
+| OQ1 | `E2` / `E4` 是否也该 `Deferred` | **是，两者都改 `Deferred`** | `E4` 实际是递归遍历（非单层）；`E2` 条数由附件与抽取行为驱动、无结构上界。二者都不满足「结构性上界」。连带新增 `delete_attachments` → `invalidate(E2)`（§8.5） |
 | OQ2 | `ENTRY_STATS_TTL_SECONDS` 取 60 还是 300 | **60** | 前端无轮询，TTL 只决定「重开 / 手动刷新时要不要重算」；300 会让 4 分钟前的数字被当作当前值。重算已被单飞与并发上限限流 |
 | OQ3 | 是否提供「强制刷新统计」入口、事件是否携带 key | **本期不加 force；载荷恒 `()`** | TTL=60 下最坏陈旧度 60s，已有 `observedAt` 表达年龄；事件带 key 会破坏对账同源（X7）。TTL 若放宽到 300，则必须补镜像命令（§9.1） |
 | OQ4 | `spawn_blocking` 超时后线程不可 abort 的长期方案 | **不改 owner API，改为闭包自结算 + 租约** | 结果由阻塞闭包自己落库，不再被丢弃；卡死由租约兜底；加 deadline/cancel 的改动面与收益不成比例（X6） |

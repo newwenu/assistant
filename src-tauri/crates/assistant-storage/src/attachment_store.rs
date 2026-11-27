@@ -1,7 +1,6 @@
 use rusqlite::{params, Connection};
 use sha2::{Digest, Sha256};
 use std::collections::hash_map::DefaultHasher;
-use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -96,16 +95,6 @@ pub struct AttachmentEntry {
     pub created_at: u64,
 }
 
-/// 派生文本侧车目录的观测快照（I61 §3.10，条目 `E2`）。
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct AttachmentDirStats {
-    pub bytes: u64,
-    pub count: u64,
-    /// 侧车文件 `mtime` 最早 / 最晚时刻（秒）；无文件时为 `None`，不是 `0`。
-    pub oldest_at: Option<i64>,
-    pub newest_at: Option<i64>,
-}
-
 /// 派生文件（PDF 文本层等）的独立子目录：与附件根目录分开，
 /// 避免 `list_all` / 孤儿清理把派生文件误判为附件。
 const DERIVED_DIR: &str = "derived";
@@ -121,7 +110,6 @@ pub struct DerivedEntry {
     pub name: String,
     pub bytes: u64,
     pub modified_at: Option<i64>,
-    pub orphan: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -138,27 +126,6 @@ pub struct OrphanPurgeReport {
     pub removed_bytes: u64,
     pub failed: u64,
     pub skipped: u64,
-}
-
-/// 与 [`AttachmentStore::derived_path`] 的拼接规则同源：改名规则只能有一处。
-fn derived_stem(name: &str) -> String {
-    let suffix = format!(".{}.txt", EXTRACTOR_VERSION);
-    match name.strip_suffix(&suffix) {
-        Some(stem) => stem.to_string(),
-        None => Path::new(name)
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .unwrap_or(name)
-            .to_string(),
-    }
-}
-
-/// 基附件的 `file_stem`：`derived_path` 丢扩展名，因此「存在性」也按 `stem` 判。
-fn base_stem(id: &str) -> Option<String> {
-    Path::new(id)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .map(str::to_string)
 }
 
 fn mtime_seconds(meta: &std::fs::Metadata) -> Option<i64> {
@@ -310,32 +277,11 @@ impl AttachmentStore {
         Ok(())
     }
 
-    /// 派生侧车目录的观测（`E2`）：只认常规文件，符号链接与非常规文件跳过、不降级；
-    /// 目录不存在是正常空态，返回全零而非错误。
-    pub async fn derived_stats(&self) -> Result<AttachmentDirStats, AttachmentError> {
-        let entries = self.list_derived().await?;
-        let mut stats = AttachmentDirStats::default();
-        for entry in &entries {
-            stats.bytes = stats.bytes.saturating_add(entry.bytes);
-            stats.count = stats.count.saturating_add(1);
-            if let Some(seconds) = entry.modified_at {
-                stats.oldest_at = Some(stats.oldest_at.map_or(seconds, |cur| cur.min(seconds)));
-                stats.newest_at = Some(stats.newest_at.map_or(seconds, |cur| cur.max(seconds)));
-            }
-        }
-        Ok(stats)
-    }
-
     /// `derived/` 的逐文件清单（I61 `E2` 观测 / 回收共用同一口径）。
     ///
-    /// `orphan` = `derived` 的 `stem` 找不到对应基附件（基附件已不存在，或扩展名不同）。
+    /// 只认常规文件：符号链接与非常规文件跳过、不降级；伴生残留（`.tmp` 等）不计入。
+    /// 目录不存在是正常空态，返回空清单而非错误。
     pub async fn list_derived(&self) -> Result<Vec<DerivedEntry>, AttachmentError> {
-        let bases: HashSet<String> = self
-            .list_all()
-            .await?
-            .iter()
-            .filter_map(|entry| base_stem(&entry.id))
-            .collect();
         let dir = self.config.dir.join(DERIVED_DIR);
         let mut list = Vec::new();
         let mut entries = match fs::read_dir(&dir).await {
@@ -353,7 +299,6 @@ impl AttachmentStore {
                 continue;
             };
             list.push(DerivedEntry {
-                orphan: !bases.contains(&derived_stem(name)),
                 name: name.to_string(),
                 bytes: meta.len(),
                 modified_at: mtime_seconds(&meta),
@@ -362,29 +307,31 @@ impl AttachmentStore {
         Ok(list)
     }
 
-    /// 删除 `derived/` 下被计划点名的孤儿侧车（I61 `E2` / `A5`）。
+    /// 清空 `derived/`（I61 `E2` / `A5`）：侧车是可重建缓存，清理不区分是否被引用。
     ///
-    /// 执行侧重新校验、不信任计划里的数量：非单段文件名 / 伴生后缀 / 符号链接 / 非常规文件
-    /// → `skipped`；`mtime` 取不到或 `>= sampledAt`（计划后被写过）→ `skipped`（fail-closed）；
-    /// 删除失败 → `failed`。顺带清掉 `derived/` 下的伴生残留（I61 §3.9），计入 `removed`。
-    pub async fn purge_derived_orphans(
+    /// 执行侧自枚举、不信任计划里的数量：伴生后缀 / 符号链接 / 非常规文件 → `skipped`；
+    /// `mtime` 取不到或 `>= sampledAt`（采样后被写过）→ `skipped`（fail-closed）；
+    /// 删除失败 → `failed`。`derived/` 不存在属正常空态（`Ok(default)`）；其它 IO 错上抛。
+    /// 顺带清掉伴生残留（I61 §3.9），计入 `removed`。
+    pub async fn purge_all_derived(
         &self,
-        names: &[String],
         sampled_at: i64,
-    ) -> DerivedPurgeReport {
+    ) -> Result<DerivedPurgeReport, AttachmentError> {
         let dir = self.config.dir.join(DERIVED_DIR);
         let mut report = DerivedPurgeReport::default();
-        for name in names {
-            if !is_plain_file_name(name) {
-                report.skipped = report.skipped.saturating_add(1);
+        let mut entries = match fs::read_dir(&dir).await {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(report);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        while let Some(entry) = entries.next_entry().await? {
+            let path = entry.path();
+            if is_companion_file(&path) {
                 continue;
             }
-            let target = dir.join(name);
-            if is_companion_file(&target) {
-                report.skipped = report.skipped.saturating_add(1);
-                continue;
-            }
-            let meta = match fs::symlink_metadata(&target).await {
+            let meta = match fs::symlink_metadata(&path).await {
                 Ok(meta) => meta,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     report.skipped = report.skipped.saturating_add(1);
@@ -403,7 +350,7 @@ impl AttachmentStore {
                 report.skipped = report.skipped.saturating_add(1);
                 continue;
             }
-            match fs::remove_file(&target).await {
+            match fs::remove_file(&path).await {
                 Ok(()) => {
                     report.removed = report.removed.saturating_add(1);
                     report.removed_bytes = report.removed_bytes.saturating_add(meta.len());
@@ -421,7 +368,7 @@ impl AttachmentStore {
             .saturating_add(companions.removed_bytes);
         report.failed = report.failed.saturating_add(companions.failed);
         report.skipped = report.skipped.saturating_add(companions.skipped);
-        report
+        Ok(report)
     }
 
     /// `derived/` 下的伴生残留：同样按 `mtime < sampledAt` 判据，避免删掉正在写的中间态。

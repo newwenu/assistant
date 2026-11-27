@@ -159,8 +159,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         segments: &[dir_name::ATTACHMENTS, "derived"],
         coverage: RootCoverage::RecursiveTree,
         owner: "AttachmentStore",
-        // `list_derived` 内部会再枚举一次附件目录（即 `E1` 已付的遍历再付一遍），
-        // 条数由附件数驱动、无结构上界。
+        // 条数由 `derived/` 自身驱动、无结构上界（侧车随附件与抽取行为增长）。
         stats_mode: StatsMode::Deferred,
         risk: RiskTier::Low,
         inventory: true,

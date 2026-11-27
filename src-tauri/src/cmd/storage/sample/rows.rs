@@ -102,7 +102,7 @@ pub(super) fn sample_index(root: &Path) -> EntrySample {
     }
 }
 
-/// `E2`：与 `derived_stats` 同源（`list_derived` 是唯一遍历点），孤儿即可回收量。
+/// `E2`：`list_derived` 是唯一遍历点，整目录字节即可回收量（侧车全部可重建）。
 pub(super) fn derived_sample(
     entries: &[assistant_storage::attachment_store::DerivedEntry],
 ) -> EntrySample {
@@ -111,10 +111,7 @@ pub(super) fn derived_sample(
     let oldest = entries.iter().filter_map(|entry| entry.modified_at).min();
     let newest = entries.iter().filter_map(|entry| entry.modified_at).max();
     let mut sample = EntrySample::observed(bytes, count, oldest, newest);
-    let orphans = entries.iter().filter(|entry| entry.orphan);
-    let orphan_bytes = orphans.clone().map(|entry| entry.bytes).sum();
-    let orphan_count = u64::try_from(orphans.count()).unwrap_or(u64::MAX);
-    sample.reclaimable = Some((orphan_bytes, orphan_count));
+    sample.reclaimable = Some((bytes, count));
     sample
 }
 

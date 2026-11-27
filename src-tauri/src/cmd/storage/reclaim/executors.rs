@@ -106,19 +106,16 @@ pub(super) async fn execute_orphans(
     entry_result(key, action, totals, errors, status_of(totals))
 }
 
-/// `E2`：执行时按 owner 重算孤儿（不认计划里的名字），只删「采样前就已存在」的。
+/// `E2`：执行时由 owner 自枚举 `derived/` 并清空（不认计划里的数量），
+/// 只删「采样前就已存在」的侧车（`mtime < sampledAt`）。
 pub(super) async fn execute_derived(
     store: &AttachmentStore,
     sampled_at: i64,
     key: String,
     action: StorageReclaimActionDto,
 ) -> StorageReclaimEntryResultDto {
-    let orphans: Vec<String> = match store.list_derived().await {
-        Ok(entries) => entries
-            .into_iter()
-            .filter(|entry| entry.orphan)
-            .map(|entry| entry.name)
-            .collect(),
+    let report = match store.purge_all_derived(sampled_at).await {
+        Ok(report) => report,
         Err(error) => {
             return entry_result(
                 key,
@@ -132,7 +129,6 @@ pub(super) async fn execute_derived(
             );
         }
     };
-    let report = store.purge_derived_orphans(&orphans, sampled_at).await;
     let totals = Totals {
         removed: report.removed,
         removed_bytes: report.removed_bytes,

@@ -130,47 +130,56 @@ async fn t12_long_path_survives_save_read_delete() {
 }
 
 #[tokio::test]
-async fn purge_derived_orphans_is_idempotent() {
+async fn purge_all_derived_removes_every_sidecar() {
     let (_guard, store) = store();
+
+    // 一个基附件 + 它的在用侧车：清理「清空缓存」时两者都要处理，
+    // 侧车必须被删（可重建），基附件必须保留（那是用户数据）。
+    let saved = store
+        .save_attachment(b"pdf bytes", "application/pdf")
+        .await
+        .unwrap();
+    store
+        .write_derived_text(&saved.id, "extracted")
+        .await
+        .unwrap();
+    // 一条孤儿侧车（无基附件）：同样属于缓存，必须被删。
     store
         .write_derived_text("orphan.png", "hello")
         .await
         .unwrap();
 
     let entries = store.list_derived().await.unwrap();
-    assert!(!entries.is_empty(), "先造出一条孤儿侧车");
-    assert!(entries.iter().all(|entry| entry.orphan), "无基附件 → 孤儿");
-    let names: Vec<String> = entries.into_iter().map(|entry| entry.name).collect();
+    assert_eq!(entries.len(), 2, "两条侧车都计入整目录口径");
+    let expected_bytes: u64 = entries.iter().map(|entry| entry.bytes).sum();
 
-    // 计划采样时间取「现在之后」：写入的 mtime 必然更早，满足执行侧判据。
-    let sampled_at = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
-        .unwrap_or(0)
-        .saturating_add(10);
-
-    let first = store.purge_derived_orphans(&names, sampled_at).await;
-    assert_eq!(first.removed, names.len() as u64);
+    let first = store.purge_all_derived(future_sampled_at()).await.unwrap();
+    assert_eq!(first.removed, 2, "在用侧车与孤儿侧车都被删");
     assert_eq!(first.failed, 0, "首次执行不应有失败");
     assert_eq!(first.skipped, 0);
-    assert!(store.list_derived().await.unwrap().is_empty(), "孤儿已清空");
+    assert_eq!(first.removed_bytes, expected_bytes, "字节与整目录口径一致");
+    assert!(
+        store.list_derived().await.unwrap().is_empty(),
+        "derived/ 已清空"
+    );
+    assert!(
+        store.file_path(&saved.id).unwrap().exists(),
+        "基附件不得被删"
+    );
 
-    let second = store.purge_derived_orphans(&names, sampled_at).await;
+    let second = store.purge_all_derived(future_sampled_at()).await.unwrap();
     assert_eq!(second.removed, 0, "重复执行不得再删到东西");
-    assert_eq!(second.failed, 0, "目标已不存在属判据排除，不是失败");
-    assert_eq!(second.skipped, names.len() as u64, "全部计入 skipped");
+    assert_eq!(second.failed, 0, "目录已空属正常空态，不是失败");
+    assert_eq!(second.skipped, 0, "无名单可枚举，不计 skipped");
     assert!(store.list_derived().await.unwrap().is_empty());
 }
 
 #[tokio::test]
-async fn derived_stats_counts_regular_files_and_skips_companions() {
+async fn list_derived_counts_regular_files_and_skips_companions() {
     let (dir, store) = store();
 
-    let empty = store.derived_stats().await.unwrap();
-    assert_eq!(empty.count, 0, "从未抽取时为空态，不是降级");
-    assert_eq!(empty.bytes, 0);
-    assert_eq!(empty.oldest_at, None, "空目录两端为 None，不是 0");
-    assert_eq!(empty.newest_at, None);
+    let empty = store.list_derived().await.unwrap();
+    assert!(empty.is_empty(), "从未抽取时为空态，不是降级");
 
     let derived = dir.path().join("derived");
     tokio::fs::create_dir_all(&derived).await.unwrap();
@@ -184,29 +193,28 @@ async fn derived_stats_counts_regular_files_and_skips_companions() {
         .await
         .unwrap();
 
-    let stats = store.derived_stats().await.unwrap();
-    assert_eq!(stats.count, 2, "伴生 .tmp 不计入条数");
-    assert_eq!(stats.bytes, 7, "伴生 .tmp 不计入字节");
-    assert!(stats.oldest_at.is_some());
-    assert!(stats.newest_at.is_some());
+    let entries = store.list_derived().await.unwrap();
+    assert_eq!(entries.len(), 2, "伴生 .tmp 不计入条数");
+    let bytes: u64 = entries.iter().map(|entry| entry.bytes).sum();
+    assert_eq!(bytes, 7, "伴生 .tmp 不计入字节");
+    assert!(entries.iter().all(|entry| entry.modified_at.is_some()));
 }
 
 /// 符号链接不计入、也不使整条降级；建链接失败时（未开特权）显式跳过。
 #[tokio::test]
-async fn derived_stats_skips_symlinks() {
+async fn list_derived_skips_symlinks() {
     let (dir, store) = store();
     let derived = dir.path().join("derived");
     tokio::fs::create_dir_all(&derived).await.unwrap();
     let outside = dir.path().join("outside.txt");
     tokio::fs::write(&outside, b"0123456789").await.unwrap();
     if !file_link(&outside, &derived.join("a.1.txt")) {
-        eprintln!("skip derived_stats_skips_symlinks: cannot create file symlink");
+        eprintln!("skip list_derived_skips_symlinks: cannot create file symlink");
         return;
     }
 
-    let stats = store.derived_stats().await.unwrap();
-    assert_eq!(stats.count, 0, "符号链接不计入");
-    assert_eq!(stats.bytes, 0);
+    let entries = store.list_derived().await.unwrap();
+    assert!(entries.is_empty(), "符号链接不计入");
 }
 
 fn file_link(target: &std::path::Path, link: &std::path::Path) -> bool {
