@@ -31,7 +31,7 @@
 - [x] `src/i18n/locales/zh-CN.json` 与 `en-US.json`：`common.navigation.storage.title` 改名为 `...resource.title`，并新增 `settings.resource.*` 最小键表，两份同批（§7.2 键表）
 - [x] `src/settings/pages/StorageSettings.tsx`：改为容器（单次 `SettingsPageShell wide` + 受控 `Tabs`）+ 按 `activeKey` 记忆滚动（§3.3、V2、V24）
 - [x] `src/settings/pages/storage/StorageContent.tsx`：删掉两处自带的 `SettingsPageShell wide`，只渲染 body（§3.3 第 1 条）
-- [x] `src/settings/styles/settings.css`：tab 栏 `sticky top: 0` 且高度取 `--storage-sticky-top`；进程表头沿用该变量，不新增偏移常量（§3.3 第 2 条、V3）
+- [x] `src/settings/pages/StorageSettings.css`（当时写在 `settings.css`，后续按域拆分）：tab 栏 `sticky top: 0` 且高度取 `--settings-sticky-top`；进程表头沿用该变量，不新增偏移常量（§3.3 第 2 条、V3）
 
 ### R0c 进程树 tab 占位与能力声明（前端）
 
@@ -119,7 +119,7 @@
 - [x] 口径分支由 `memoryAdditive` 字段驱动；内存列名由 `memoryBasis` 驱动（§5.4、V14、V15）
 - [x] 状态展示齐备（`notImplemented` / `unreadable` / `memoryUnavailable` / `truncated` / CPU `null` / `coverageSubtreeOnly` / `webviewDetached` / 能力声明失败横幅）（§5.5、V13、V17、V19、V20、V26）
 - [x] 轮询 `SAMPLE_INTERVAL_MS`，卸载即停，无开始 / 停止按钮（§2.6、V17）
-- [x] 表头吸顶复用 `--storage-sticky-top`（§3.3 第 2 条、V3）
+- [x] 表头吸顶复用 `--settings-sticky-top`（§3.3 第 2 条、V3）
 - [x] 复核页面内无任何推迟项占位 UI（§1.2、§5.6、V17）
 
 > 验收：`npm run typecheck`；`npx vitest run`；手工 V2 / V13 / V15 / V17 / V20 / V26；实机 V14 / V23。

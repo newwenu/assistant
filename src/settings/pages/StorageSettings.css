@@ -1,0 +1,48 @@
+.resource-loading {
+  text-align: center;
+  padding: 48px;
+}
+
+.resource-load-error {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.resource-load-error-detail {
+  font-size: 11px;
+  color: var(--color-text-quaternary);
+}
+
+.resource-tabs {
+  --color-text-secondary: #4d4d4d;
+  --color-text-tertiary: #666666;
+  --color-text-quaternary: #7d7d7d;
+}
+
+[data-theme="dark"] .resource-tabs {
+  --color-text-secondary: #b8b8b8;
+  --color-text-tertiary: #8f8f8f;
+  --color-text-quaternary: #7d7d7d;
+}
+
+.resource-tabs .ant-alert-description,
+.resource-tabs .ant-empty-description {
+  color: var(--color-text-tertiary);
+}
+
+.resource-tabs .ant-tabs-nav {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: var(--settings-sticky-top);
+  margin: 0 calc(var(--settings-page-pad) * -1) 12px;
+  padding: 0 var(--settings-page-pad);
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border-secondary);
+}
+
+.resource-tabs .ant-tabs-tab {
+  padding-block: 0;
+  font-size: 13px;
+}

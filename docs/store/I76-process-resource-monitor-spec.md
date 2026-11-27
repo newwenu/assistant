@@ -250,8 +250,8 @@
 
 | # | 事项 | 做法 |
 |---|---|---|
-| 1 | **壳只能有一个** | 现在 `StorageContent` 自己在「加载/失败」与「正常」两个返回分支里各渲染一次 `SettingsPageShell wide`。容器化后由 `StorageSettings.tsx` 渲染**唯一一次** `SettingsPageShell wide`，`StorageContent` 改为**只渲染 body**（去掉自带壳）。否则会出现壳套壳：padding 双算、`--storage-sticky-top` 作用域嵌套、页面标题重复 |
-| 2 | **tab 栏与表头共用 sticky 基准** | 复用既有 CSS 变量 `--storage-sticky-top`（定义在 `.settings-page-shell` 上，当前值 40px）。**禁止**为第二个 tab 引入第二个偏移常量 |
+| 1 | **壳只能有一个** | 现在 `StorageContent` 自己在「加载/失败」与「正常」两个返回分支里各渲染一次 `SettingsPageShell wide`。容器化后由 `StorageSettings.tsx` 渲染**唯一一次** `SettingsPageShell wide`，`StorageContent` 改为**只渲染 body**（去掉自带壳）。否则会出现壳套壳：padding 双算、`--settings-sticky-top` 作用域嵌套、页面标题重复 |
+| 2 | **tab 栏与表头共用 sticky 基准** | 复用既有 CSS 变量 `--settings-sticky-top`（定义在 `.settings-page-shell` 上，当前值 40px）。**禁止**为第二个 tab 引入第二个偏移常量 |
 | 3 | **切换不重建壳** | `Tabs` 用受控写法（`activeKey` + `onChange` + `items`），切 tab 只换 `children`，壳与滚动容器保持。滚动位置按 tab 独立记忆：由**容器层**（`StorageSettings`）通过页面根节点的 `ref` 向上取第一个可滚动祖先（即 `AppShell` 的 `Layout.Content`），按 `activeKey` 保存 / 恢复 `scrollTop`；**禁止**为 tab 新建内层滚动容器（会改变 sticky 基准，破坏 §3.3 第 2 条），也**禁止**为此修改 `AppShell`（§7.2） |
 
 ### 3.4 存储 tab 挂载位
@@ -635,7 +635,7 @@ R1b / R1c 可与 R2 并行；R2 不等 R1b / R1c，但要求能力声明在未�
 |---|---|---|
 | V1 | 页面 **id 为 `resource`**、路由 `/settings/resource`，label 显示「资源监视器」，左侧导航仍是**一项** | 手工 |
 | V2 | 页内两个 tab 可切换；切换**不重建**壳；滚动位置按 tab 独立（机制见 §7.2 第 3 条） | 手工 |
-| V3 | tab 栏与表头共用 `--storage-sticky-top`，代码中**不存在**第二个偏移常量 | 代码审查 |
+| V3 | tab 栏与表头共用 `--settings-sticky-top`，代码中**不存在**第二个偏移常量 | 代码审查 |
 | V4 | 两份 golden fixture（`snapshot.full.json` / `snapshot.vaultless.json`）用 `vitest -u` 重生成后，相对旧版**只有 `pages[].id` 由 `storage` → `resource` 一行变化**；差集不落文件，由 `diffProjection` 与 `vaultModule` 贡献的 `toEqual` 对账（`snapshot.diff.json` 已按 test-lifecycle-spec C14 回收）。理由：投影含 `id`，id 改名必然反映到 fixture；只允许这一处变化，其余变化一律视为结构回归 | 单测（`settingsSnapshot.golden.test.ts`） |
 | V5 | `get_resource_capabilities` 响应**不含任何数字字段** | 契约审查 |
 | V6 | `tabs` 恒含两项、`tab` 不重复，`storage` 恒 `available` | 单测 |

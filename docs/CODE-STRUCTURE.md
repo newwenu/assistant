@@ -231,7 +231,7 @@ config/features.json (vault)
 | 状态边界 | 高频流式状态独立到 `chatStreamStore`；领域状态按切片聚合到对应 store |
 | 后端边界 | 命令层只做参数校验、状态取用与错误翻译；业务规则下沉 crate；宿主能力通过 `adapters/` 注入 kernel |
 | 依赖方向 | 前端：组件 → store / service → `tauriInvoke`；后端：`cmd` → `adapters` / crate，crate 不回指 `assistant-app` |
-| 样式 | 组件同目录 `<Name>.module.css`（索引不列样式）；页面级样式集中到对应域的样式目录 |
+| 样式 | 组件同目录 `<Name>.module.css`（索引不列样式）；页面级样式按域放同目录普通 `.css`（入口组件 `import` 注入、类名全局），不集中到单一文件；`src/settings/styles/settings.css` 只保留设置壳（`SettingsPageShell`）自身的变量与焦点高亮 |
 | 命名 | Rust 按单一职责命名（`*_conf`、`*_ops`、`*_store`）；前端服务 `xxxService.ts`、事件 `xxxEvents.ts`、切片 `xxxSlice.ts`、Hook `useXxx.ts` |
 | 文档 | `docs/` 只用仓库相对路径；归档文档冻结不再修改；脚本生成的文档不手改 |
 

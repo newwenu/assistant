@@ -15,6 +15,7 @@ import {
   summaryView,
   type ProcessGroupView,
 } from "./processTreeView";
+import "./resource.css";
 
 const log = createLogger("resource");
 
@@ -224,7 +225,7 @@ export const ProcessTreeTab: React.FC<{ active: boolean }> = ({ active }) => {
 
   if (state.loading) {
     return (
-      <div className="storage-loading">
+      <div className="resource-loading">
         <Spin />
       </div>
     );
@@ -256,10 +257,10 @@ export const ProcessTreeTab: React.FC<{ active: boolean }> = ({ active }) => {
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={
-            <div className="storage-load-error">
+            <div className="resource-load-error">
               <span>{t("settings.resource.status.notImplemented")}</span>
               {reason !== null && (
-                <span className="storage-load-error-detail">{reason}</span>
+                <span className="resource-load-error-detail">{reason}</span>
               )}
             </div>
           }
@@ -268,12 +269,12 @@ export const ProcessTreeTab: React.FC<{ active: boolean }> = ({ active }) => {
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={
-            <div className="storage-load-error">
+            <div className="resource-load-error">
               <span>
                 {translateKey(UNAVAILABLE_KEYS[availability ?? "unreadable"])}
               </span>
               {(state.failure ?? reason) !== null && (
-                <span className="storage-load-error-detail">
+                <span className="resource-load-error-detail">
                   {state.failure ?? reason}
                 </span>
               )}

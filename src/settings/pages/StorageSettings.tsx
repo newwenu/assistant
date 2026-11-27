@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { SettingsPageShell } from "../shared/layout/SettingsPageShell";
 import { ProcessTreeTab } from "./resource/ProcessTreeTab";
 import { StorageContent } from "./storage/StorageContent";
+import "./StorageSettings.css";
 
 type ResourceTabKey = "storage" | "processTree";
 

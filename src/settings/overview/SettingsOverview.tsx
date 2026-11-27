@@ -14,6 +14,7 @@ import {
   type SettingDefinition,
 } from "../core/field/fieldRegistry";
 import { toConfRecord } from "../core/types/confUtils";
+import "./overview.css";
 
 function readFieldValue(
   def: SettingDefinition,

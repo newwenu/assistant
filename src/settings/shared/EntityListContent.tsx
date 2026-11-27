@@ -2,6 +2,7 @@ import { Empty, Input, Space, Button } from "antd";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import type React from "react";
+import "./EntityListContent.css";
 
 export interface SectionConfig<T> {
   label: string;
