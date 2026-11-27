@@ -98,6 +98,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         cmd::refresh_storage_inventory,
         cmd::get_storage_reclaim_plan,
         cmd::reclaim_storage,
+        cmd::open_storage_entry_dir,
         cmd::delete_attachments,
         cmd::open_attachment,
         cmd::import_attachment,

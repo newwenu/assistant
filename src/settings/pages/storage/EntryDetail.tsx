@@ -17,11 +17,9 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ id, detail }) => {
         {detail.items.map((item, index) => (
           <div
             className="storage-entry-detail-item"
-            key={`${index}-${item.value}`}
+            key={`${index}-${item.label}`}
           >
-            {item.label !== null && (
-              <span className="storage-entry-detail-label">{item.label}</span>
-            )}
+            <span className="storage-entry-detail-label">{item.label}</span>
             <span
               className={
                 item.mono

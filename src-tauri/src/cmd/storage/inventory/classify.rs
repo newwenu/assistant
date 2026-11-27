@@ -90,6 +90,7 @@ mod tests {
             segments: registry::OPTIONAL_SEGMENTS,
             scope: RootScope::Data,
             coverage: RootCoverage::SingleFile,
+            open_dir: false,
             owner: "SecurityDbState",
             inventory: true,
             stats_mode: StatsMode::Deferred,

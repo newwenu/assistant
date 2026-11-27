@@ -32,6 +32,9 @@ export const storageService = {
   openAttachment: (attachmentId: string): Promise<boolean> =>
     invoke<boolean>("open_attachment", { attachmentId }),
 
+  openStorageEntryDir: (key: string): Promise<boolean> =>
+    invoke<boolean>("open_storage_entry_dir", { key }),
+
   getStorageReclaimPlan: (
     entryKeys: string[],
   ): Promise<StorageReclaimPlanDto> =>

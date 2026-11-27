@@ -1,10 +1,12 @@
 pub mod entries;
 pub mod inventory;
 mod ledger;
+mod open_dir;
 pub mod reclaim;
 mod sample;
 pub mod section;
 
+pub use open_dir::*;
 pub use sample::EntryStatsCache;
 
 use std::sync::Arc;

@@ -13,7 +13,7 @@ export const ENTRY_COLUMN_WIDTHS = {
   name: "minmax(160px, 1.6fr)",
   size: "minmax(90px, 0.7fr)",
   policy: "minmax(180px, 2.2fr)",
-  cleanup: "minmax(88px, 0.6fr)",
+  cleanup: "minmax(88px, 0.5fr)",
 } as const satisfies Record<EntryColumnKey, string>;
 
 export const ENTRY_GRID_TEMPLATE = ENTRY_COLUMN_ORDER.map(

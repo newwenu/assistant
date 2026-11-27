@@ -6,6 +6,7 @@ import { EntryBlock } from "./EntryBlock";
 import { ResidualSection } from "./ResidualSection";
 import { SnapshotToolbar } from "./SnapshotToolbar";
 import { useStorageSnapshot } from "./useStorageSnapshot";
+import "./storage.css";
 
 export const StorageContent: React.FC = () => {
   const { t } = useTranslation();
@@ -17,17 +18,17 @@ export const StorageContent: React.FC = () => {
     return (
       <>
         {phase === "initial" && error === null ? (
-          <div className="storage-loading">
+          <div className="resource-loading">
             <Spin />
           </div>
         ) : (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
             description={
-              <div className="storage-load-error">
+              <div className="resource-load-error">
                 <span>{t("settings.storage.common.load_failed")}</span>
                 {error !== null && (
-                  <span className="storage-load-error-detail">{error}</span>
+                  <span className="resource-load-error-detail">{error}</span>
                 )}
               </div>
             }

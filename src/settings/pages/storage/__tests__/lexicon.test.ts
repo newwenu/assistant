@@ -162,6 +162,79 @@ describe("存储词表", () => {
       policyChips(makePolicy({ retentionDays: 30 }), false)[1],
     );
   });
+
+  it("同一语义只有一个文案键：规则来源与资格结论不撞词", () => {
+    const ownerSource = "settings.storage.entries.policy.source.owner";
+    const ownerManaged = "settings.storage.entries.eligibility.ownerManaged";
+    const autoManaged = "settings.storage.entries.eligibility.auto_managed";
+
+    for (const locale of [zhCN, enUS]) {
+      expect(localeString(locale, ownerSource)).not.toBe(
+        localeString(locale, ownerManaged),
+      );
+      expect(localeHas(locale, autoManaged)).toBe(false);
+    }
+  });
+
+  it("自动生效文案是状态词，不与规则来源或资格结论同值", () => {
+    const autoActive = localeString(
+      zhCN,
+      "settings.storage.entries.policy.auto_active",
+    );
+    expect(autoActive).not.toBe(
+      localeString(zhCN, "settings.storage.entries.eligibility.ownerManaged"),
+    );
+    expect(autoActive).not.toBe(
+      localeString(zhCN, "settings.storage.entries.policy.source.owner"),
+    );
+    expect(autoActive).toContain("开启");
+  });
+
+  it("保留期限为 0 的 chip 表达「不设期限」，不与自动生效撞词", () => {
+    const retentionDisabled =
+      "settings.storage.entries.policy.retention_disabled";
+    const autoActive = "settings.storage.entries.policy.auto_active";
+    for (const locale of [zhCN, enUS]) {
+      expect(localeString(locale, retentionDisabled)).not.toBe(
+        localeString(locale, autoActive),
+      );
+    }
+    expect(localeString(zhCN, retentionDisabled)).not.toContain("关闭");
+  });
+
+  it("动作「无清理动作」不与资格结论「不可清理」撞词", () => {
+    const actionNone = "settings.storage.entries.action.none";
+    const notEligible = "settings.storage.entries.eligibility.notEligible";
+    for (const locale of [zhCN, enUS]) {
+      expect(localeString(locale, actionNone)).not.toBe(
+        localeString(locale, notEligible),
+      );
+    }
+  });
+
+  it("规则关闭在「不可清理原因」与「失败原因」两处同值", () => {
+    expect(
+      localeString(zhCN, "settings.storage.entries.reason.policyDisabled"),
+    ).toBe(
+      localeString(zhCN, "settings.storage.cleanup.error_code.policyDisabled"),
+    );
+    expect(
+      localeString(enUS, "settings.storage.entries.reason.policyDisabled"),
+    ).toBe(
+      localeString(enUS, "settings.storage.cleanup.error_code.policyDisabled"),
+    );
+  });
+
+  it("区块提示用「点击【管理】」指称按钮，且无重复的孤儿附件提示键", () => {
+    for (const locale of [zhCN, enUS]) {
+      expect(
+        localeHas(locale, "settings.storage.entries.attachment_orphans"),
+      ).toBe(false);
+    }
+    expect(localeString(zhCN, "settings.storage.entries.hint")).toContain(
+      "点击【管理】",
+    );
+  });
 });
 
 describe("存储条目统计文案", () => {
@@ -198,7 +271,7 @@ describe("存储条目统计文案", () => {
       "settings.storage.entries.facts.observed_at",
     );
     expect(sampled).toContain("快照于");
-    expect(observed).toContain("统计于");
+    expect(observed).toContain("统计");
     expect(sampled).not.toBe(observed);
 
     expect(localeString(enUS, "settings.storage.toolbar.sampled_at")).toContain(

@@ -454,10 +454,13 @@
       },
       "entries": {
         "title": "按存储项清理",
-        "hint": "每一项占用都由负责它的系统模块统计；【清理】只删除这一项里可以安全移除的文件。要删除具体附件，请在上方【附件明细】中勾选",
-        "provided_by": "统计来源：{{owner}}",
-        "attachment_orphans": "无关联对话 {{count}} 项 · {{size}}；要逐个删除，请在上方【附件明细】勾选",
+        "hint": "每一项占用都由负责它的模块统计。点击【管理】可查看详情、打开所在目录或清理；【清理】只删除这一项里可以安全移除的文件。要删除具体附件，请在上方【附件明细】中勾选",
         "cleanup_button": "清理",
+        "manage_button": "管理",
+        "open_dir_button": "打开目录",
+        "open_dir_unavailable": "该条目的目录不存在或不可打开",
+        "open_dir_failed": "打开目录失败：{{error}}",
+        "open_dir_failed_generic": "打开目录失败",
         "columns": {
           "name": "存储项",
           "size": "占用 / 数量",
@@ -501,8 +504,7 @@
           "eligible": "可清理",
           "notEligible": "不可清理",
           "locked": "已锁定",
-          "ownerManaged": "由系统自动管理",
-          "auto_managed": "由系统自动管理",
+          "ownerManaged": "由所属模块自动管理",
           "notImplemented": "暂不支持清理"
         },
         "reason": {
@@ -517,13 +519,13 @@
           "replayRisk": "删除后历史记录可能无法还原",
           "locked": "文件被占用或受保护",
           "noStats": "暂时无法统计大小",
-          "noReclaimApi": "暂时无法一键清理",
-          "externalOwner": "由其他模块自动管理",
-          "policyDisabled": "自动清理规则已关闭",
+          "noReclaimApi": "暂不支持一键清理",
+          "externalOwner": "由所属模块自动管理",
+          "policyDisabled": "自动清理已关闭",
           "unknown": "无法判断原因"
         },
         "action": {
-          "none": "不可清理",
+          "none": "无清理动作",
           "deleteOrphans": "清理无引用的文件",
           "deleteSelected": "删除选中项",
           "sweepExpired": "清理过期文件",
@@ -536,21 +538,26 @@
           "source": {
             "config": "按设置",
             "constant": "固定规则",
-            "owner": "由系统自动管理",
+            "owner": "所属模块自持规则（不可配置）",
             "none": "无自动清理规则"
           },
           "retention": "保留 {{days}} 天",
-          "retention_disabled": "自动清理已关闭",
+          "retention_disabled": "不设保留期限",
           "keep_count": "最多保留 {{count}} 份",
           "max_bytes": "最多占用 {{size}}",
-          "auto_active": "已自动清理"
+          "auto_active": "自动清理已开启"
         },
         "facts": {
+          "key": "标识",
+          "owner": "统计来源",
           "layer": "所在位置",
+          "time_range": "时间范围",
           "oldest": "最早 {{time}}",
           "newest": "最近 {{time}}",
-          "observed_at": "统计于 {{time}}",
-          "reclaimable": "可清理 {{count}} 项 / {{size}}",
+          "observed_at": "统计时刻",
+          "reclaimable": "可清理",
+          "reclaimable_value": "{{count}} 项 / {{size}}",
+          "cleanup_rule": "清理规则",
           "effective_since": "规则生效于 {{time}}",
           "mutable": "可手动修改",
           "includes_derived": "包含可重新生成的缓存",
@@ -592,7 +599,7 @@
           "permissionDenied": "没有权限",
           "io": "读写失败",
           "ownerUnavailable": "负责该项的模块暂时不可用",
-          "policyDisabled": "自动清理规则已关闭",
+          "policyDisabled": "自动清理已关闭",
           "locked": "文件被占用或受保护",
           "unknown": "未知原因"
         },

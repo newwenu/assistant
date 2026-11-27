@@ -342,6 +342,7 @@ CREATE TABLE token_usage_records (
 ├── attachments/          # 附件原文件（asset 协议注册目录，作用域 `*`）
 │   └── derived/          # 附件侧车（缩略图等，只供后端读取，不经 asset 协议暴露）
 ├── tool-results/         # 工具结果落盘（大输出按文件名引用）
+├── tool-index/           # 工具结果索引（只统计第一层文件）
 ├── mascot-assets/        # Mascot 资源（asset 协议注册目录，作用域 `**`）
 └── security/
     ├── security.db       # 安全模块 / 保险库元数据（SQLCipher）
@@ -358,7 +359,7 @@ CREATE TABLE token_usage_records (
 
 > 第一层目录名与 `assistant.db` 文件名只在 `src-tauri/src/app_dirs/dir_name.rs` 出现一次；基根拼接只在 `app_dirs/roots.rs`。`tauri.conf.json` 的 `assetProtocol.scope.allow` 与 `AppDirs::asset_scopes()` 由测试比对，前端不重复这些字符串。
 >
-> 日志与崩溃转储同根，落在应用本地数据根：Win `%LOCALAPPDATA%\com.assistant` / macOS `~/Library/Application Support/com.assistant` / Linux `~/.local/share/com.assistant`，目录名分别为 `logs/`、`crashes/`，另有 WebView2 用户数据目录 `EBWebView/`（登记为存储条目 `E14`，目录名由 `dir_name::WEBVIEW_PROFILE` 持有）。日志由 `tauri-plugin-log` 写入。双档：开发构建 `assistant-dev.log`（`Debug` 级 + stdout），生产构建 `assistant.log`（`Info` 级、无 stdout）。滚动为单文件 10MB + `KeepSome(3)`（1 活动 + 3 归档，单档上限 40MB），时间戳与归档名用本地时区，每次启动归档上一份。崩溃转储走 `crashes/`（`assistant-crash`），不受日志滚动影响。完整策略与实施清单见 I42 日志策略规格（已归档）。
+> 日志与崩溃转储同根，落在应用本地数据根：Win `%LOCALAPPDATA%\com.assistant` / macOS `~/Library/Application Support/com.assistant` / Linux `~/.local/share/com.assistant`，目录名分别为 `logs/`、`crashes/`、`tool-scratch/`（shell 临时区，大而易失、机器本地），另有 WebView2 用户数据目录 `EBWebView/`（登记为存储条目 `E14`，目录名由 `dir_name::WEBVIEW_PROFILE` 持有）。日志由 `tauri-plugin-log` 写入。双档：开发构建 `assistant-dev.log`（`Debug` 级 + stdout），生产构建 `assistant.log`（`Info` 级、无 stdout）。滚动为单文件 10MB + `KeepSome(3)`（1 活动 + 3 归档，单档上限 40MB），时间戳与归档名用本地时区，每次启动归档上一份。崩溃转储走 `crashes/`（`assistant-crash`），不受日志滚动影响。完整策略与实施清单见 I42 日志策略规格（已归档）。
 
 ---
 

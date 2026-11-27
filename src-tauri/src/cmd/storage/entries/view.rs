@@ -23,6 +23,10 @@ pub struct EntryView {
     pub segments: &'static [&'static str],
     pub scope: RootScope,
     pub coverage: RootCoverage,
+    /// 能否打开落点目录：core 取 [`registry::openable`]，分区恒 `false`（INV3 / INV7）。
+    ///
+    /// 与观测态正交（INV6）：不随 `availability` / `bytes` / `observed_at` 变化。
+    pub open_dir: bool,
     /// 只做展示，不参与路由（G17(a)）。
     pub owner: &'static str,
     /// 该 scope 是否参与余量对账。
@@ -52,6 +56,7 @@ fn core_view(root: &ManagedRoot) -> EntryView {
         segments: root.segments,
         scope: root.scope,
         coverage: root.coverage,
+        open_dir: registry::openable(root),
         owner: root.owner,
         inventory: root.inventory,
         stats_mode: root.stats_mode,
@@ -75,6 +80,7 @@ fn section_view(index: usize, entry: &SectionEntry) -> EntryView {
         segments: entry.segments,
         scope: entry.scope,
         coverage: entry.coverage,
+        open_dir: false,
         owner: entry.owner,
         inventory: entry.inventory,
         stats_mode: entry.stats_mode,
@@ -123,4 +129,47 @@ pub fn declared_segments(views: &[EntryView]) -> Vec<&'static str> {
         .filter(|view| view.section.is_some())
         .filter_map(|view| view.segments.first().copied())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cmd::storage::section::EntryDecl;
+
+    /// V5 / INV7：分区条目恒不可开——core 不为任何分区开放打开入口（D10）。
+    #[test]
+    fn section_views_are_never_openable() {
+        let entry = SectionEntry {
+            entry: "S1",
+            key: "optional-zone/db",
+            segments: &["optional-zone", "db"],
+            scope: RootScope::Data,
+            coverage: RootCoverage::RecursiveTree,
+            owner: "OptionalStore",
+            inventory: true,
+            stats_mode: StatsMode::Deferred,
+            decl: EntryDecl {
+                action: StorageReclaimActionDto::None,
+                eligibility: StorageEligibilityDto::NotEligible,
+                reason: StorageReclaimReasonDto::BusinessData,
+                policy: ReclaimPolicyDto::default(),
+                auto_active: false,
+                counts_self_logs: false,
+                risk: RiskTier::Forbidden,
+                note: None,
+            },
+        };
+        let view = section_view(0, &entry);
+        assert!(!view.open_dir, "分区条目恒不可开");
+        assert!(view.section.is_some());
+    }
+
+    /// INV3：core 条目的 `open_dir` 只是 `registry::openable` 的投影，不得二次判断。
+    #[test]
+    fn core_views_project_registry_openable() {
+        for root in registry::MANAGED_ROOTS {
+            let view = core_view(root);
+            assert_eq!(view.open_dir, registry::openable(root), "{}", root.key);
+        }
+    }
 }

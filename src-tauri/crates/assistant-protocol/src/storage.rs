@@ -258,6 +258,9 @@ pub struct StorageEntryDto {
     pub availability: StorageAvailabilityDto,
     pub includes_derived: bool,
     pub counts_self_logs: bool,
+    /// 能否打开该条目的落点目录：由登记表 `coverage != SingleFile` 派生（core 条目），
+    /// 分区条目恒 `false`。与观测态正交（不随 `availability` / 数字变化）。
+    pub can_open_dir: bool,
     /// 该条数字的观测时刻（秒，I79 §7.1）：`Inline` = 本次响应的 `sampledAt`；
     /// `Deferred` 首次尚未算完时为 `null`。键恒在、值可为 `null`。
     pub observed_at: Option<i64>,

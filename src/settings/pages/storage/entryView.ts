@@ -9,7 +9,6 @@ import {
   layerText,
   policyChips,
   reasonText,
-  actionText,
 } from "./lexicon";
 
 export type { TagTone } from "./format";
@@ -21,9 +20,8 @@ export type CleanupActionView =
       kind: "button";
       disabled: boolean;
       strongConfirm: boolean;
-      tooltip: string | null;
+      reason: string | null;
     }
-  | { kind: "text"; text: string }
   | { kind: "none" };
 
 export interface EntryAvailabilityBadge {
@@ -38,11 +36,10 @@ export interface EntryRowView {
   countText: string | null;
   availabilityBadge: EntryAvailabilityBadge | null;
   policyChips: string[];
-  cleanup: CleanupActionView;
 }
 
 export interface EntryDetailItem {
-  label: string | null;
+  label: string;
   value: string;
   mono: boolean;
 }
@@ -51,6 +48,15 @@ export interface EntryDetailView {
   items: EntryDetailItem[];
   chips: string[];
   note: string | null;
+}
+
+export interface EntryManageView {
+  key: string;
+  name: string;
+  detail: EntryDetailView;
+  canOpenDir: boolean;
+  cleanup: CleanupActionView;
+  cleanupHint: string | null;
 }
 
 const ABNORMAL_AVAILABILITY_TONES = {
@@ -94,19 +100,16 @@ function cleanupView(entry: StorageEntryDto): CleanupActionView {
     return { kind: "none" };
   }
 
+  if (reclaim.eligibility === "ownerManaged") {
+    return { kind: "none" };
+  }
+
   if (reclaim.eligibility === "eligible") {
     return {
       kind: "button",
       disabled: false,
       strongConfirm: reclaim.confirmation === "strongConfirm",
-      tooltip: null,
-    };
-  }
-
-  if (reclaim.eligibility === "ownerManaged") {
-    return {
-      kind: "text",
-      text: translateKey("settings.storage.entries.eligibility.auto_managed"),
+      reason: null,
     };
   }
 
@@ -121,20 +124,42 @@ function cleanupView(entry: StorageEntryDto): CleanupActionView {
     kind: "button",
     disabled: true,
     strongConfirm: false,
-    tooltip: `${actionText(reclaim.action)} · ${reason}`,
+    reason,
   };
 }
 
 export function entryRowView(entry: StorageEntryDto): EntryRowView {
-  const name = entryNameText(entry.key);
   return {
     key: entry.key,
-    name,
+    name: entryNameText(entry.key),
     sizeText: bytesOrDash(entry.bytes),
     countText: entry.bytes === null ? null : countText(entry.count),
     availabilityBadge: availabilityBadge(entry),
     policyChips: policyChips(entry.reclaim.policy, entry.reclaim.autoActive),
-    cleanup: cleanupView(entry),
+  };
+}
+
+function cleanupHintOf(
+  entry: StorageEntryDto,
+  cleanup: CleanupActionView,
+): string | null {
+  if (cleanup.kind !== "none") return null;
+  if (entry.reclaim.action === "none") return null;
+  return eligibilityText(entry.reclaim.eligibility);
+}
+
+export function entryManageView(entry: StorageEntryDto): EntryManageView {
+  const cleanup = cleanupView(entry);
+  const detail = entryDetailView(entry);
+  const noteShownAsReason =
+    cleanup.kind === "button" && cleanup.reason === entry.reclaim.note;
+  return {
+    key: entry.key,
+    name: entryNameText(entry.key),
+    detail: noteShownAsReason ? { ...detail, note: null } : detail,
+    canOpenDir: entry.canOpenDir,
+    cleanup,
+    cleanupHint: cleanupHintOf(entry, cleanup),
   };
 }
 
@@ -143,7 +168,7 @@ function reclaimableText(entry: StorageEntryDto): string {
   if (reclaimableCount === null || reclaimableBytes === null) {
     return bytesOrDash(null);
   }
-  return translateKey("settings.storage.entries.facts.reclaimable", {
+  return translateKey("settings.storage.entries.facts.reclaimable_value", {
     count: reclaimableCount,
     size: bytesOrDash(reclaimableBytes),
   });
@@ -168,15 +193,9 @@ function timeRangeText(entry: StorageEntryDto): string {
   return parts.length === 0 ? bytesOrDash(null) : parts.join(" · ");
 }
 
-function observedAtText(entry: StorageEntryDto): string {
-  return translateKey("settings.storage.entries.facts.observed_at", {
-    time: timeText(entry.observedAt),
-  });
-}
-
 function policyText(entry: StorageEntryDto): string {
   const policy = entry.reclaim.policy;
-  const parts: string[] = [policyChips(policy, false)[0]];
+  const parts: string[] = policyChips(policy, entry.reclaim.autoActive);
   if (policy.effectiveSince !== null) {
     parts.push(
       translateKey("settings.storage.entries.facts.effective_since", {
@@ -193,7 +212,7 @@ function policyText(entry: StorageEntryDto): string {
 export function entryDetailView(entry: StorageEntryDto): EntryDetailView {
   const items: EntryDetailItem[] = [
     {
-      label: null,
+      label: translateKey("settings.storage.entries.facts.key"),
       value: entry.key,
       mono: true,
     },
@@ -203,14 +222,12 @@ export function entryDetailView(entry: StorageEntryDto): EntryDetailView {
       mono: false,
     },
     {
-      label: null,
-      value: translateKey("settings.storage.entries.provided_by", {
-        owner: entry.owner,
-      }),
+      label: translateKey("settings.storage.entries.facts.owner"),
+      value: entry.owner,
       mono: false,
     },
     {
-      label: null,
+      label: translateKey("settings.storage.entries.facts.time_range"),
       value: timeRangeText(entry),
       mono: false,
     },
@@ -220,20 +237,20 @@ export function entryDetailView(entry: StorageEntryDto): EntryDetailView {
   // 与响应时刻 `sampledAt` 不同源（I79 §7.1）。尚未算完（`null`）时不显示该行。
   if (entry.observedAt !== null) {
     items.push({
-      label: null,
-      value: observedAtText(entry),
+      label: translateKey("settings.storage.entries.facts.observed_at"),
+      value: timeText(entry.observedAt),
       mono: false,
     });
   }
 
   items.push(
     {
-      label: null,
+      label: translateKey("settings.storage.entries.facts.reclaimable"),
       value: reclaimableText(entry),
       mono: false,
     },
     {
-      label: null,
+      label: translateKey("settings.storage.entries.facts.cleanup_rule"),
       value: policyText(entry),
       mono: false,
     },

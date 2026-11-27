@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatBytes } from "@/utils/formatBytes";
 import { translateKey } from "@/i18n";
-import { entryDetailView, entryRowView } from "../entryView";
+import { entryDetailView, entryManageView, entryRowView } from "../entryView";
 import { timeText } from "../format";
 import { availabilityText, reasonText } from "../lexicon";
 import { makeEntry, makePolicy, makeReclaim } from "./fixtures";
@@ -52,7 +52,7 @@ describe("条目行视图模型", () => {
     ] as const;
 
     for (const item of cases) {
-      const view = entryRowView(
+      const view = entryManageView(
         makeEntry({
           reclaim: makeReclaim({
             action: "deleteOrphans",
@@ -64,10 +64,10 @@ describe("条目行视图模型", () => {
       expect(view.cleanup.kind).toBe("button");
       if (view.cleanup.kind !== "button") throw new Error("unreachable");
       expect(view.cleanup.disabled).toBe(true);
-      expect(view.cleanup.tooltip).toContain(reasonText(item.reason));
+      expect(view.cleanup.reason).toBe(reasonText(item.reason));
     }
 
-    const notImplemented = entryRowView(
+    const notImplemented = entryManageView(
       makeEntry({
         reclaim: makeReclaim({
           action: "sweepExpired",
@@ -81,11 +81,26 @@ describe("条目行视图模型", () => {
     if (notImplemented.cleanup.kind !== "button")
       throw new Error("unreachable");
     expect(notImplemented.cleanup.disabled).toBe(true);
-    expect(notImplemented.cleanup.tooltip).toContain("暂未提供清理入口");
+    expect(notImplemented.cleanup.reason).toBe("暂未提供清理入口");
+    expect(notImplemented.detail.note).toBeNull();
   });
 
-  it("ownerManaged 显示纯文本，不出现按钮", () => {
-    const view = entryRowView(
+  it("note 未被按钮占用时仍在详情「补充说明」展示", () => {
+    const view = entryManageView(
+      makeEntry({
+        reclaim: makeReclaim({
+          action: "deleteOrphans",
+          eligibility: "eligible",
+          note: "部分文件正在写入",
+        }),
+      }),
+    );
+    expect(view.cleanup.kind).toBe("button");
+    expect(view.detail.note).toBe("部分文件正在写入");
+  });
+
+  it("ownerManaged 无清理按钮，改为原因说明一行", () => {
+    const view = entryManageView(
       makeEntry({
         reclaim: makeReclaim({
           action: "rotate",
@@ -94,23 +109,35 @@ describe("条目行视图模型", () => {
         }),
       }),
     );
-    expect(view.cleanup.kind).toBe("text");
-    if (view.cleanup.kind !== "text") throw new Error("unreachable");
-    expect(view.cleanup.text.length).toBeGreaterThan(0);
+    expect(view.cleanup.kind).toBe("none");
+    expect(view.cleanupHint).not.toBeNull();
+    expect(view.cleanupHint ?? "").toContain(
+      translateKey("settings.storage.entries.eligibility.ownerManaged"),
+    );
   });
 
-  it("action 为 none 时清理列没有入口", () => {
-    const view = entryRowView(
+  it("canOpenDir 由弹窗视图原样透传，组件层不再读原始 DTO", () => {
+    expect(entryManageView(makeEntry({ canOpenDir: true })).canOpenDir).toBe(
+      true,
+    );
+    expect(entryManageView(makeEntry({ canOpenDir: false })).canOpenDir).toBe(
+      false,
+    );
+  });
+
+  it("action 为 none 时既无清理按钮也无原因说明", () => {
+    const view = entryManageView(
       makeEntry({
         reclaim: makeReclaim({ action: "none", eligibility: "notEligible" }),
       }),
     );
     expect(view.cleanup.kind).toBe("none");
+    expect(view.cleanupHint).toBeNull();
   });
 
   it("eligible 但 action 为 none 时降级为无入口并告警", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const view = entryRowView(
+    const view = entryManageView(
       makeEntry({
         reclaim: makeReclaim({ action: "none", eligibility: "eligible" }),
       }),
@@ -121,7 +148,7 @@ describe("条目行视图模型", () => {
   });
 
   it("strongConfirm 只标记强确认，不影响可点性", () => {
-    const view = entryRowView(
+    const view = entryManageView(
       makeEntry({
         reclaim: makeReclaim({
           action: "deleteOrphans",
@@ -204,12 +231,17 @@ describe("条目详情视图模型", () => {
 
   it("observedAt 非空时统计时刻行与 sampledAt 口径分开表述", () => {
     const detail = entryDetailView(makeEntry({ observedAt: 100 }));
-    const texts = detail.items.map((item) => item.value);
-    expect(texts).toContain(
-      translateKey("settings.storage.entries.facts.observed_at", {
-        time: timeText(100),
-      }),
-    );
+    const label = translateKey("settings.storage.entries.facts.observed_at");
+    const row = detail.items.find((item) => item.label === label);
+    expect(row?.value).toBe(timeText(100));
+  });
+
+  it("详情每一行都带标签，标签与值分离", () => {
+    const detail = entryDetailView(makeEntry());
+    for (const item of detail.items) expect(item.label).toBeTruthy();
+    const ownerLabel = translateKey("settings.storage.entries.facts.owner");
+    const ownerRow = detail.items.find((item) => item.label === ownerLabel);
+    expect(ownerRow?.value).toBe("AttachmentStore");
   });
 
   it("时间与可清理为空时显示占位符", () => {

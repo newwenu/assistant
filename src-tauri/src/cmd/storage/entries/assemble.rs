@@ -39,6 +39,7 @@ fn build_entry(view: &EntryView, sample: &EntrySample) -> StorageEntryDto {
         availability: sample.availability,
         includes_derived: false,
         counts_self_logs: view.counts_self_logs,
+        can_open_dir: view.open_dir,
         observed_at: sample.observed_at,
         reclaim: ReclaimViewDto {
             action: view.action,
@@ -151,6 +152,7 @@ mod tests {
             segments,
             scope: RootScope::Data,
             coverage: RootCoverage::RecursiveTree,
+            open_dir: false,
             owner: "SecurityDb",
             inventory: true,
             stats_mode: StatsMode::Deferred,
@@ -270,8 +272,27 @@ mod tests {
             assert_eq!(entry.owner, views[index].owner);
             assert_eq!(entry.layer, layer_of(views[index].scope));
             assert!(!entry.includes_derived, "includesDerived 恒 false");
+            assert_eq!(
+                entry.can_open_dir, views[index].open_dir,
+                "第 {index} 条 canOpenDir 必须等于视图投影"
+            );
         }
         assert_eq!(dto.sampled_at, 100);
+    }
+
+    /// V14：`canOpenDir` 是 `bool` 非 `Option`，序列化后键恒在（无 `skip_serializing_if`）。
+    #[test]
+    fn can_open_dir_key_is_always_serialized() {
+        let views = test_views();
+        let dto = assemble(&views, &samples(&views));
+        for entry in &dto.entries {
+            let value = serde_json::to_value(entry).expect("entry 可序列化");
+            assert!(
+                value.get("canOpenDir").is_some(),
+                "{} 的 canOpenDir 键必须恒在",
+                entry.key
+            );
+        }
     }
 
     #[test]

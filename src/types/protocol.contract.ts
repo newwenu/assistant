@@ -570,6 +570,11 @@ export type StorageConfirmLevelDto = "none" | "confirm" | "strongConfirm";
 export type StorageEligibilityDto = "eligible" | "notEligible" | "locked" | "ownerManaged" | "notImplemented";
 export type StorageEntryDto = { key: string, layer: StorageLayerDto, owner: string, bytes: number | null, count: number | null, oldestAt: number | null, newestAt: number | null, availability: StorageAvailabilityDto, includesDerived: boolean, countsSelfLogs: boolean, 
 /**
+ * 能否打开该条目的落点目录：由登记表 `coverage != SingleFile` 派生（core 条目），
+ * 分区条目恒 `false`。与观测态正交（不随 `availability` / 数字变化）。
+ */
+canOpenDir: boolean, 
+/**
  * 该条数字的观测时刻（秒，I79 §7.1）：`Inline` = 本次响应的 `sampledAt`；
  * `Deferred` 首次尚未算完时为 `null`。键恒在、值可为 `null`。
  */

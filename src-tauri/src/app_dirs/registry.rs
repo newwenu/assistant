@@ -330,6 +330,15 @@ pub fn find(key: &str) -> Option<&'static ManagedRoot> {
     MANAGED_ROOTS.iter().find(|root| root.key == key)
 }
 
+/// 该条目能否「打开落点目录」：唯一判据是 `coverage != SingleFile`。
+///
+/// 只读既有登记事实、不接收登记表参数：新增条目改 `coverage` 即自动生效，
+/// 不存在第二份「可开」声明（INV9）。`EntryView.open_dir` / wire `canOpenDir`
+/// 都只是本函数的投影（INV3）。
+pub fn openable(root: &ManagedRoot) -> bool {
+    root.coverage != RootCoverage::SingleFile
+}
+
 /// 按条目 id（core 13 条）取登记项：条目 id 是对外契约，槽位由登记表现算。
 pub fn find_by_entry(entry: &str) -> Option<&'static ManagedRoot> {
     MANAGED_ROOTS.iter().find(|root| root.entry.id() == entry)
@@ -581,5 +590,63 @@ mod tests {
             offenders.is_empty(),
             "core 不得感知可选条目（可选首段路径 / 旧能力名），违规文件: {offenders:?}"
         );
+    }
+
+    /// V1 / V2 / V3：可开集合锁 —— 9 条目录型逐条为真、4 条单文件逐条为假。
+    ///
+    /// 改判据或增删条目即判红：可开集合只能由 `coverage` 派生（INV2 / INV3）。
+    #[test]
+    fn openable_set_is_locked() {
+        const OPENABLE: &[&str] = &[
+            "attachments",
+            "attachments/derived",
+            "tool-results",
+            "tool-index",
+            "mascot-assets",
+            "logs",
+            "crashes",
+            "EBWebView",
+            "tool-scratch",
+        ];
+        const NOT_OPENABLE: &[&str] = &[
+            "assistant.db",
+            "config.json",
+            "orb-config.json",
+            "mascot-config.json",
+        ];
+
+        for key in OPENABLE {
+            let root = find(key).expect("registered key must exist");
+            assert!(openable(root), "{key} 应可开");
+        }
+        for key in NOT_OPENABLE {
+            let root = find(key).expect("registered key must exist");
+            assert!(!openable(root), "{key} 应不可开");
+        }
+        assert_eq!(
+            OPENABLE.len() + NOT_OPENABLE.len(),
+            MANAGED_ROOTS.len(),
+            "可开 + 不可开必须恰好覆盖全部登记条目"
+        );
+    }
+
+    /// V4 / INV8：父与子各自可开、各开自己的落点（不存在「祖先条款」）。
+    #[test]
+    fn parent_and_child_are_both_openable() {
+        let parent = find("attachments").expect("registered key must exist");
+        let child = find("attachments/derived").expect("registered key must exist");
+        assert!(openable(parent));
+        assert!(openable(child));
+        assert_ne!(parent.segments, child.segments, "父子落点必须不同");
+    }
+
+    /// V3：目录名形态但登记为 `SingleFile` 的条目恒不可开（判据只看 `coverage`）。
+    #[test]
+    fn directory_name_with_single_file_coverage_is_not_openable() {
+        let fake = ManagedRoot {
+            coverage: RootCoverage::SingleFile,
+            ..MANAGED_ROOTS[0]
+        };
+        assert!(!openable(&fake), "{} 登记为单文件即不可开", fake.key);
     }
 }
