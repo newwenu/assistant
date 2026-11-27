@@ -1,14 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  Alert,
-  Button,
-  Empty,
-  Select,
-  Space,
-  Spin,
-  Tag,
-  Typography,
-} from "antd";
+import { Alert, Button, Empty, Select, Space, Spin, Typography } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import {
@@ -37,7 +28,6 @@ const RANGE_HOURS: Record<RangeKey, number | null> = {
   "30d": 720,
 };
 
-const BACKFILL_PREFIX = "jsonl-";
 const UNKNOWN_ENTRY_ID = "unknown";
 
 function formatTime(millis: number): string {
@@ -47,10 +37,6 @@ function formatTime(millis: number): string {
 function rangeToSince(range: RangeKey): number | undefined {
   const hours = RANGE_HOURS[range];
   return hours === null ? undefined : Date.now() - hours * 3_600_000;
-}
-
-function isBackfilled(id: string): boolean {
-  return id.startsWith(BACKFILL_PREFIX);
 }
 
 function openableEntryId(entryId: string | null): string | null {
@@ -140,6 +126,11 @@ export default function SecurityLogTab({ onOpenEntry }: SecurityLogTabProps) {
       case "entryCount":
         return t("vault.security_log.detail.entry_count", {
           entryId: entryIdText(parsed.entryId),
+          count: parsed.count,
+        });
+      case "labelCount":
+        return t("vault.security_log.detail.label_count", {
+          label: parsed.label,
           count: parsed.count,
         });
       case "export":
@@ -291,15 +282,6 @@ export default function SecurityLogTab({ onOpenEntry }: SecurityLogTabProps) {
                 <div className={styles.listItemMeta}>
                   <div className={styles.listItemMetaTitle}>
                     <span>{vaultAuditEventText(row.eventType)}</span>
-                    {isBackfilled(row.id) && (
-                      <Tag
-                        color="default"
-                        title={t("vault.security_log.backfill_hint")}
-                        style={{ marginInlineStart: 8 }}
-                      >
-                        {t("vault.security_log.backfill_badge")}
-                      </Tag>
-                    )}
                   </div>
                   <div className={styles.listItemMetaDescription}>
                     {`${formatTime(row.timestamp)} · ${detailText(row.detail)}`}

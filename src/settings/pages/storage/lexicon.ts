@@ -94,7 +94,6 @@ const ENTRY_NAME_KEYS: Readonly<Record<string, I18nPath>> = {
   "security/backups": "settings.storage.entries.names.security_backups",
   "security/vault": "settings.storage.entries.names.security_vault",
   "security/recovery": "settings.storage.entries.names.security_recovery",
-  "security/audit": "settings.storage.entries.names.security_audit",
   logs: "settings.storage.entries.names.logs",
   crashes: "settings.storage.entries.names.crashes",
   EBWebView: "settings.storage.entries.names.EBWebView",

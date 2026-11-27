@@ -179,9 +179,32 @@ describe("detail 文法解析（§2.4）", () => {
       entryId: null,
     });
     expect(parseAuditDetail(`unknown:2`)).toEqual({
-      kind: "entryCount",
-      entryId: null,
+      kind: "labelCount",
+      label: "unknown",
       count: 2,
+    });
+  });
+
+  it("{label}:{count} 走标签 · 计数，不与 {entryId}:{count} 混淆（F14）", () => {
+    expect(parseAuditDetail("wrong_password:3")).toEqual({
+      kind: "labelCount",
+      label: "wrong_password",
+      count: 3,
+    });
+    expect(parseAuditDetail("payload_len:2")).toEqual({
+      kind: "labelCount",
+      label: "payload_len",
+      count: 2,
+    });
+    expect(parseAuditDetail("dropped:4")).toEqual({
+      kind: "labelCount",
+      label: "dropped",
+      count: 4,
+    });
+    expect(parseAuditDetail(`${ENTRY_ID}:3`)).toEqual({
+      kind: "entryCount",
+      entryId: ENTRY_ID,
+      count: 3,
     });
   });
 

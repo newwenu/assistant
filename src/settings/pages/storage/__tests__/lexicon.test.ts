@@ -45,7 +45,6 @@ const ENTRY_NAME_PATHS = [
   "security_backups",
   "security_vault",
   "security_recovery",
-  "security_audit",
   "logs",
   "crashes",
   "EBWebView",

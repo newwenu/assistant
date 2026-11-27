@@ -16,6 +16,7 @@ export type ParsedAuditDetail =
   | { kind: "entryWithSuffix"; entryId: string | null; suffix: string }
   | { kind: "taggedEntry"; tag: string; entryId: string | null }
   | { kind: "entryCount"; entryId: string | null; count: number }
+  | { kind: "labelCount"; label: string; count: number }
   | {
       kind: "export";
       format: string;
@@ -141,7 +142,9 @@ export function parseAuditDetail(
   if (segments.length === 2) {
     const count = parseCount(segments[1]);
     if (count !== null) {
-      return { kind: "entryCount", entryId: uuidOrNull(first), count };
+      const entryId = uuidOrNull(first);
+      if (entryId !== null) return { kind: "entryCount", entryId, count };
+      return { kind: "labelCount", label: first, count };
     }
   }
 
