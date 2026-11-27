@@ -11,8 +11,13 @@
 //   node scripts/structure-index.mjs rust              仅后端 src-tauri/
 //   node scripts/structure-index.mjs app               仅 src-tauri/src + 根文件
 //   node scripts/structure-index.mjs crates            仅 src-tauri/crates/
-//   node scripts/structure-index.mjs --max-exports 4   每文件保留的导出名数量（默认 6）
+//   node scripts/structure-index.mjs --max-exports 4   每文件保留的导出名数量（默认 6，超出以 `+N` 标注）
 //   node scripts/structure-index.mjs --out <path>      改输出路径（默认 docs/CODE-INDEX.md）
+//
+// 只取所需（不写文件、直接打印，避免整篇进上下文）：
+//   node scripts/structure-index.mjs --summary         只打印领域概览（文件数 / 行数）
+//   node scripts/structure-index.mjs --grep <正则>     只打印命中行（匹配路径 / 领域 / 角色 / 导出）
+//   node scripts/structure-index.mjs --domain <域>     只输出某个领域（含子域，如 vault、cmd）
 //
 // 跳过：测试文件、生成物、组件样式（`*.module.css`）。
 
@@ -32,11 +37,25 @@ const SKIP_DIRS = new Set([
 ]);
 
 function parseArgs(argv) {
-  const opts = { scope: "all", out: DEFAULT_OUT, maxExports: 6 };
+  const opts = {
+    scope: "all",
+    out: DEFAULT_OUT,
+    outExplicit: false,
+    maxExports: 6,
+    summary: false,
+    grep: null,
+    domain: null,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === "--out") opts.out = argv[++i];
-    else if (arg === "--max-exports") opts.maxExports = Number(argv[++i]) || 6;
+    if (arg === "--out") {
+      opts.out = argv[++i];
+      opts.outExplicit = true;
+    } else if (arg === "--max-exports")
+      opts.maxExports = Number(argv[++i]) || 6;
+    else if (arg === "--summary") opts.summary = true;
+    else if (arg === "--grep") opts.grep = argv[++i];
+    else if (arg === "--domain") opts.domain = argv[++i];
     else if (!arg.startsWith("--")) opts.scope = arg;
   }
   return opts;
@@ -203,22 +222,25 @@ function tsExports(text, max) {
       if (name) names.push(name);
     }
   }
-  return names.slice(0, max);
+  const unique = [...new Set(names)];
+  return { names: unique.slice(0, max), total: unique.length };
 }
 
 function rsExports(text, max) {
   const names = [];
   for (const m of text.matchAll(RS_EXPORT_RE)) names.push(m[1]);
-  return names.slice(0, max);
+  const unique = [...new Set(names)];
+  return { names: unique.slice(0, max), total: unique.length };
 }
 
-function cell(value) {
-  return value.replace(/\|/g, "\\|");
-}
-
-function fmtKeywords(names) {
-  if (!names.length) return "-";
-  return [...new Set(names)].join("、");
+/// 单行导出名：空格分隔（比 `、` 省字符），超出上限标 `+N`，让「有更多」可被看见。
+function fmtKeywords(exports) {
+  if (!exports.names.length) return "-";
+  const suffix =
+    exports.total > exports.names.length
+      ? ` +${exports.total - exports.names.length}`
+      : "";
+  return exports.names.join(" ") + suffix;
 }
 
 // ---------------------------------------------------------------- frontend
@@ -332,15 +354,41 @@ function rustItems(opts, scope) {
 
 // ---------------------------------------------------------------- render
 
-function fileTable(items) {
-  const out = [
-    "| 路径 | 领域 | 角色 | 关键导出 | 行数 |",
-    "|---|---|---|---|---|",
-  ];
+/// 组内公共目录前缀（含末尾 `/`）：组头已给出领域，行内路径不必重复这一段。
+function groupPrefix(paths) {
+  const parts = paths.map((p) => p.split("/"));
+  const first = parts[0];
+  let i = 0;
+  while (
+    i < first.length - 1 &&
+    parts.every((segments) => segments[i] === first[i])
+  ) {
+    i += 1;
+  }
+  return i === 0 ? "" : `${first.slice(0, i).join("/")}/`;
+}
+
+/// 逐文件清单：按顶层领域分组（组头给出该组的目录前缀），行内路径相对前缀；
+/// 不用表格：表格的 `|` 与重复的领域列每行都要付一次 token。
+function fileList(items, kind) {
+  const groups = new Map();
   for (const i of items) {
-    out.push(
-      `| \`${i.rel}\` | ${cell(i.domain)} | ${i.role} | ${cell(i.keywords)} | ${i.lines} |`,
-    );
+    const key = splitDomain(i.domain, kind)[0];
+    const list = groups.get(key) ?? [];
+    list.push(i);
+    groups.set(key, list);
+  }
+  const out = [];
+  for (const [key, list] of groups) {
+    const prefix = groupPrefix(list.map((i) => i.rel));
+    const head = prefix ? `**\`${key}\`** \`${prefix}\`` : `**\`${key}\`**`;
+    out.push(head);
+    for (const i of list) {
+      const rel =
+        prefix && i.rel.startsWith(prefix) ? i.rel.slice(prefix.length) : i.rel;
+      const extra = i.keywords === "-" ? "" : ` — ${i.keywords}`;
+      out.push(`- \`${rel}\` ${i.role} ${i.lines}${extra}`);
+    }
   }
   return out.join("\n");
 }
@@ -413,56 +461,115 @@ function section(title, intro, items, kind) {
     "",
     "### 逐文件",
     "",
-    fileTable(items),
+    fileList(items, kind),
   ].join("\n");
+}
+
+/// `--grep` 用正则匹配；非法正则退回字面量匹配，避免一个笔误直接抛错。
+function compilePattern(pattern) {
+  try {
+    return new RegExp(pattern, "i");
+  } catch {
+    return new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+  }
+}
+
+/// 过滤：`--domain` 按领域前缀（含子域），`--grep` 匹配路径 / 领域 / 角色 / 导出。
+function matches(item, opts) {
+  if (opts.domain) {
+    const domain = opts.domain.replace(/\/+$/, "");
+    if (item.domain !== domain && !item.domain.startsWith(`${domain}/`)) {
+      return false;
+    }
+  }
+  if (opts.grep) {
+    const re = compilePattern(opts.grep);
+    if (
+      ![item.rel, item.domain, item.role, item.keywords].some((value) =>
+        re.test(value),
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function collect(opts) {
+  const wantFrontend = ["all", "frontend"].includes(opts.scope);
+  const wantRust = ["all", "rust", "app", "crates"].includes(opts.scope);
+  const sections = [];
+  if (wantFrontend) {
+    const { items, skipped } = frontendItems(opts);
+    sections.push({
+      title: "1. 前端 `src/`",
+      intro: `共 ${items.length} 个文件（跳过测试 / 生成物 / 组件样式 ${skipped} 个）。`,
+      items,
+      kind: "frontend",
+    });
+  }
+  if (wantRust) {
+    const scope = opts.scope === "all" ? "rust" : opts.scope;
+    const { items, skipped } = rustItems(opts, scope);
+    sections.push({
+      title: wantFrontend ? "2. 后端 `src-tauri/`" : "1. 后端 `src-tauri/`",
+      intro: `共 ${items.length} 个文件（跳过测试 ${skipped} 个）。`,
+      items,
+      kind: "rust",
+    });
+  }
+  return sections;
 }
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const wantFrontend = ["all", "frontend"].includes(opts.scope);
-  const wantRust = ["all", "rust", "app", "crates"].includes(opts.scope);
-  const parts = [];
+  const filtered = Boolean(opts.domain || opts.grep);
+  let sections = collect(opts);
+  if (filtered) {
+    sections = sections
+      .map((s) => ({
+        ...s,
+        items: s.items.filter((item) => matches(item, opts)),
+      }))
+      .filter((s) => s.items.length > 0);
+    if (sections.length === 0) {
+      console.log("无命中：换一个 --grep 关键字或 --domain 值。");
+      return;
+    }
+  }
+
+  if (opts.summary) {
+    for (const s of sections) {
+      console.log(
+        `## ${s.title}\n\n${s.intro}\n\n${domainOverview(s.items, s.kind)}\n`,
+      );
+    }
+    return;
+  }
 
   const head = [
     "# 代码结构索引（脚本生成）",
     "",
-    "> 本文件**不入库**：运行 `npm run docs:index` 现生成，读到的永远是当前源码的事实。",
-    `> 范围：${opts.scope}｜单文件导出名上限：${opts.maxExports}`,
+    "> 本文件**不入库**：运行 `npm run docs:index` 现生成。只取所需时：`-- --summary` 看域规模、`-- --grep <关键字>` 查单点、`-- --domain <域>` 只看一个域。",
+    "> 路径相对组头给出的目录前缀，拼接即全路径；导出名每文件最多 6 个，超出标 `+N`。",
     "> 口径：只做机械提取（路径 → 领域 / 角色 / 关键导出 / 行数）；跳过测试、生成物与 `*.module.css`；测试替身单列，不计入生产合计。",
     "> 语义（分层、边界、依赖方向、改动路由）见 `docs/CODE-STRUCTURE.md`。",
     "",
   ].join("\n");
 
-  let total = 0;
-  if (wantFrontend) {
-    const { items, skipped } = frontendItems(opts);
-    total += items.length;
-    parts.push(
-      section(
-        "1. 前端 `src/`",
-        `共 ${items.length} 个文件（跳过测试 / 生成物 / 组件样式 ${skipped} 个）。`,
-        items,
-        "frontend",
-      ),
-    );
-  }
-  if (wantRust) {
-    const scope = opts.scope === "all" ? "rust" : opts.scope;
-    const { items, skipped } = rustItems(opts, scope);
-    total += items.length;
-    parts.push(
-      section(
-        wantFrontend ? "2. 后端 `src-tauri/`" : "1. 后端 `src-tauri/`",
-        `共 ${items.length} 个文件（跳过测试 ${skipped} 个）。`,
-        items,
-        "rust",
-      ),
-    );
+  const parts = sections.map((s) => section(s.title, s.intro, s.items, s.kind));
+  const total = sections.reduce((n, s) => n + s.items.length, 0);
+  const text = `${head}\n${parts.join("\n\n---\n\n")}\n`;
+
+  // 带过滤且未显式指定 --out：直接打印，不覆盖全量文件（避免把局部结果误当全量）。
+  if (filtered && !opts.outExplicit) {
+    process.stdout.write(text);
+    return;
   }
 
   const outPath = path.join(ROOT, opts.out);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  fs.writeFileSync(outPath, `${head}\n${parts.join("\n\n---\n\n")}\n`, "utf8");
+  fs.writeFileSync(outPath, text, "utf8");
   console.log(`已写入 ${opts.out}（${total} 个文件）`);
 }
 

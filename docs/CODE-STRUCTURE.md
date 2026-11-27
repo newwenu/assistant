@@ -1,9 +1,9 @@
 # 代码结构（语义层）
 
 > 性质：只写**索引生成不了的语义**——分层、边界、依赖方向、改动路由；不写逐文件清单与模块枚举（这类内容易过期）。
-> 逐文件事实（路径 / 领域 / 角色 / 关键导出 / 行数）**不入库**：运行 `npm run docs:index` 现生成到 `docs/CODE-INDEX.md`，读到的永远是当前源码事实，不存在手改版本。
+> 逐文件事实（路径 / 角色 / 行数 / 关键导出）**不入库**：运行 `npm run docs:index` 现生成到 `docs/CODE-INDEX.md`，读到的永远是当前源码事实，不存在手改版本。整篇较大，按需取用：`-- --summary` 只看域规模、`-- --grep <关键字>` 查单点、`-- --domain <域>` 只看一个域。
 > 更新日期：2026-11-20。
-> 读法：找具体文件 → 先 `npm run docs:index`，再在 `docs/CODE-INDEX.md` 里 Ctrl+F 路径或导出名；找「改什么去哪」→ §8；找层与依赖方向 → §2 / §4.5。
+> 读法：找具体文件 → `npm run docs:index -- --grep <关键字>`（路径 / 导出名都能命中）；看规模 → `-- --summary`；找「改什么去哪」→ §8；找层与依赖方向 → §2 / §4.5。
 > 相关文档：`ARCHITECTURE.md`（组件职责与交互语义）、`FRONTEND.md`（UI 设计与参考项目）、`docs/store/crate-architecture.md`（后端 crate 规模与编译归属实测）、`docs/principle/CODE-SPLIT-PRINCIPLE.md`（文件拆分判据）、`vault-optional-build.md`（已归档，vault 可选构建）。
 
 ---
