@@ -4,7 +4,7 @@ use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
 
-use crate::audit::{log_dual, AuditEvent};
+use crate::audit::AuditEvent;
 use crate::biometric::BiometricKeyStore;
 use crate::vault_file::VaultFileManager;
 use assistant_crypto::error::VaultError;
@@ -39,14 +39,11 @@ const BIOMETRIC_CIPHER: CipherAlgorithm = CipherAlgorithm::Aes256Gcm;
 const PAYLOAD_AAD: &[u8] = b"";
 
 /// 失败原因：封闭集合，禁止自由文本进审计。
-fn audit_failure_jsonl(state: &SecurityDbState, reason: &'static str) {
-    let writer = state.audit_writer();
-    log_dual(
-        None,
-        Some(&writer),
-        AuditEvent::BiometricFailed,
-        Some(reason),
-    );
+///
+/// 生物识别失败一律进 pending（I80 §4.4）：即使当时已解锁，也由下次解锁 flush 统一入库，
+/// 保证「同一失败原因」能被聚合计数，不在锁库期放大成逐条写库。
+fn audit_failure(state: &SecurityDbState, reason: &'static str) {
+    state.record_locked_event(AuditEvent::BiometricFailed, Some(reason));
 }
 
 fn derive_wrapping_key_from_signature(signature: &[u8]) -> Result<[u8; 32], VaultError> {
@@ -95,7 +92,7 @@ fn restore_keys_from_plaintext(
 ) -> Result<(), VaultError> {
     let bytes = payload.expose();
     if bytes.len() != BIOMETRIC_PAYLOAD_LEN {
-        audit_failure_jsonl(state, "payload_len");
+        audit_failure(state, "payload_len");
         return Err(VaultError::BiometricReset);
     }
 
@@ -105,12 +102,12 @@ fn restore_keys_from_plaintext(
     let stored = match key_store.get_key(KEY_ID_FINGERPRINT) {
         Ok(value) => value,
         Err(_) => {
-            audit_failure_jsonl(state, "stale_payload");
+            audit_failure(state, "stale_payload");
             return Err(VaultError::BiometricReset);
         }
     };
     if stored.as_slice() != fingerprint.as_bytes() {
-        audit_failure_jsonl(state, "stale_payload");
+        audit_failure(state, "stale_payload");
         return Err(VaultError::BiometricReset);
     }
 
@@ -129,13 +126,13 @@ fn restore_keys_from_plaintext(
     let conn = match open_connection(path, &db_key) {
         Ok(conn) => conn,
         Err(_) => {
-            audit_failure_jsonl(state, "probe_failed");
+            audit_failure(state, "probe_failed");
             return Err(VaultError::BiometricReset);
         }
     };
 
     if probe_read(&conn).is_err() {
-        audit_failure_jsonl(state, "probe_failed");
+        audit_failure(state, "probe_failed");
         return Err(VaultError::BiometricReset);
     }
 
@@ -147,18 +144,7 @@ fn restore_keys_from_plaintext(
         &expected,
     )?;
 
-    let writer = state.audit_writer();
-    if let Err(e) = state.with_conn(|conn| {
-        log_dual(
-            Some(conn),
-            Some(&writer),
-            AuditEvent::BiometricUnlocked,
-            None,
-        );
-        Ok(())
-    }) {
-        log::warn!("audit log_dual failed: {e}");
-    }
+    state.audit_or_pending(AuditEvent::BiometricUnlocked, None);
 
     Ok(())
 }
@@ -205,7 +191,7 @@ impl SecurityDbState {
 
         key_store.set_key(KEY_ID_FINGERPRINT, fingerprint.as_bytes())?;
 
-        self.audit_dual(AuditEvent::BiometricEnrolled, None);
+        self.audit_or_pending(AuditEvent::BiometricEnrolled, None);
 
         log::info!("Biometric enrolled successfully");
         Ok(())
@@ -237,7 +223,7 @@ impl SecurityDbState {
     pub fn disenroll_biometric(&self, key_store: &dyn BiometricKeyStore) -> Result<(), VaultError> {
         clear_all_biometric_entries(key_store)?;
 
-        self.audit_dual(AuditEvent::BiometricRevoked, None);
+        self.audit_or_pending(AuditEvent::BiometricRevoked, None);
 
         log::info!("Biometric disenrolled");
         Ok(())
@@ -250,7 +236,7 @@ impl SecurityDbState {
     ) -> Result<(), VaultError> {
         if let Err(e) = key_store.delete_key(KEY_ID_PAYLOAD) {
             log::warn!("Failed to delete biometric payload before rotation: {}", e);
-            audit_failure_jsonl(self, "delete_failed");
+            audit_failure(self, "delete_failed");
             return Err(e);
         }
 
@@ -260,7 +246,7 @@ impl SecurityDbState {
             }
         }
 
-        self.audit_dual(AuditEvent::BiometricRevoked, None);
+        self.audit_or_pending(AuditEvent::BiometricRevoked, None);
 
         log::info!("Biometric revoked for dek rotation");
         Ok(())
@@ -369,14 +355,14 @@ impl SecurityDbState {
             Ok(bytes) => String::from_utf8_lossy(&bytes).to_string(),
             Err(_) => {
                 signature.zeroize();
-                audit_failure_jsonl(self, "sig_hash_missing");
+                audit_failure(self, "sig_hash_missing");
                 return Err(VaultError::BiometricReset);
             }
         };
 
         if stored_hash != sig_hash {
             signature.zeroize();
-            audit_failure_jsonl(self, "sig_changed");
+            audit_failure(self, "sig_changed");
             return Err(VaultError::BiometricReset);
         }
 
@@ -388,7 +374,7 @@ impl SecurityDbState {
             Err(_) => {
                 wrapping_key.zeroize();
                 signature.zeroize();
-                audit_failure_jsonl(self, "decrypt_failed");
+                audit_failure(self, "decrypt_failed");
                 return Err(VaultError::BiometricReset);
             }
         };
@@ -445,14 +431,14 @@ impl SecurityDbState {
         let mut key_material = match hex::decode(&key_hex) {
             Ok(material) => material,
             Err(_) => {
-                audit_failure_jsonl(self, "wrapping_key_len");
+                audit_failure(self, "wrapping_key_len");
                 return Err(VaultError::BiometricReset);
             }
         };
 
         if key_material.len() != 32 {
             key_material.zeroize();
-            audit_failure_jsonl(self, "wrapping_key_len");
+            audit_failure(self, "wrapping_key_len");
             return Err(VaultError::BiometricReset);
         }
 
@@ -465,7 +451,7 @@ impl SecurityDbState {
             Ok(plaintext) => plaintext,
             Err(_) => {
                 wrapping_key.zeroize();
-                audit_failure_jsonl(self, "decrypt_failed");
+                audit_failure(self, "decrypt_failed");
                 return Err(VaultError::BiometricReset);
             }
         };

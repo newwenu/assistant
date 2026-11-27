@@ -302,10 +302,8 @@ pub fn rotate_dek(
         crate::security_db::meta::set_anchor(&session.conn, &anchor)
             .map_err(VaultError::Database)?;
 
-        let writer = state.audit_writer();
-        crate::audit::log_dual(
-            Some(&session.conn),
-            Some(&writer),
+        crate::audit::log(
+            &session.conn,
             crate::audit::AuditEvent::DekRotated,
             Some(&format!(
                 "{}:{}:{}",
@@ -369,7 +367,7 @@ pub fn reset_repository(
         }
     }
 
-    state.audit_jsonl(crate::audit::AuditEvent::VaultRepositoryReset, None);
+    state.record_locked_event(crate::audit::AuditEvent::VaultRepositoryReset, None);
 
     log::info!("Vault repository reset completed");
     Ok(())
@@ -413,10 +411,8 @@ pub fn export_recovery_key(
         crate::security_db::meta::set_anchor(&session.conn, &anchor)
             .map_err(VaultError::Database)?;
 
-        let writer = state.audit_writer();
-        crate::audit::log_dual(
-            Some(&session.conn),
-            Some(&writer),
+        crate::audit::log(
+            &session.conn,
             crate::audit::AuditEvent::RecoveryKeyExported,
             Some(&dek_version.to_string()),
         );

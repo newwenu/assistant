@@ -5,16 +5,13 @@ use std::path::Path;
 
 use assistant_crypto::error::VaultError;
 use assistant_crypto::vault_crypto::types::CipherAlgorithm;
-use assistant_sync::types::SyncConfig;
-use assistant_vault::audit::{query_log, AuditEvent, AuditJsonlWriter};
+use assistant_vault::audit::{query_log, AuditEvent};
 use assistant_vault::biometric::BiometricKeyStore;
 use assistant_vault::dto::VaultEntryCreate;
-use assistant_vault::recovery_key::open_recovery_session;
 use assistant_vault::security_db::SecurityDbState;
-use assistant_vault::sync_engine::SyncEngine;
 use assistant_vault::types::VaultCategory;
 use assistant_vault::vault_file::VaultFileManager;
-use common::{cleanup, repo_for, temp_db_path, STRONG_PW};
+use common::{cleanup, initialize_at, repo_for, temp_db_path, STRONG_PW};
 use sha2::{Digest, Sha256};
 
 const NEW_PW: &str = "N3w#P@ssw0rd!2026";
@@ -43,27 +40,6 @@ fn setup(path: &Path) -> (SecurityDbState, VaultFileManager) {
     (db, repo)
 }
 
-fn engine_for(path: &Path) -> SyncEngine {
-    SyncEngine::new(
-        path.parent().unwrap().join("vault"),
-        SyncConfig {
-            remote_url: None,
-            remote_name: "origin".to_string(),
-            ssh_key_path: None,
-        },
-        Box::new(|| CipherAlgorithm::Aes256Gcm),
-    )
-}
-
-fn jsonl_events(db: &SecurityDbState) -> Vec<String> {
-    db.audit_writer()
-        .read_since(0)
-        .unwrap()
-        .into_iter()
-        .map(|record| record.event)
-        .collect()
-}
-
 fn db_events(db: &SecurityDbState) -> Vec<String> {
     let guard = db.get_conn().unwrap();
     let conn = guard.as_ref().unwrap();
@@ -74,81 +50,124 @@ fn db_events(db: &SecurityDbState) -> Vec<String> {
         .collect()
 }
 
+fn audit_rows(db: &SecurityDbState, event: &str) -> Vec<(Option<String>, i64)> {
+    let guard = db.get_conn().unwrap();
+    let conn = guard.as_ref().unwrap();
+    query_log(conn, 1000, None, Some(&[event.to_string()]))
+        .unwrap()
+        .into_iter()
+        .map(|entry| (entry.detail, entry.timestamp))
+        .collect()
+}
+
+fn event_details(db: &SecurityDbState, event: &str) -> Vec<Option<String>> {
+    audit_rows(db, event)
+        .into_iter()
+        .map(|(detail, _)| detail)
+        .collect()
+}
+
 fn db_file_hash(path: &Path) -> String {
     hex::encode(Sha256::digest(fs::read(path).unwrap()))
 }
 
-/// T-A1：纸面恢复导出 → JSONL 有 `recovery_export_used`，库文件零写入。
+fn legacy_jsonl_rows(db: &SecurityDbState) -> i64 {
+    let guard = db.get_conn().unwrap();
+    guard
+        .as_ref()
+        .unwrap()
+        .query_row(
+            "SELECT COUNT(*) FROM security_audit_log WHERE id LIKE 'jsonl-%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+/// T-A1：锁库期事件只进内存 pending，解锁后落库，且时间戳是事件发生时刻（INV3 / V3）。
 #[test]
-fn t_a1_paper_recovery_writes_jsonl_only() {
+fn t_a1_locked_events_flush_on_unlock_with_event_time() {
     let path = temp_db_path();
     let (db, repo) = setup(&path);
-
-    let exported = assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
-    engine_for(&path).export_all_entries(&db, &[]).unwrap();
-    let session = open_recovery_session(&repo, &exported.paper_key).unwrap();
-    let export = session.export_all().unwrap();
-    assert_eq!(export.entries.len(), 1);
 
     db.lock().unwrap();
     let before = db_file_hash(&path);
 
-    db.audit_jsonl(
-        AuditEvent::RecoveryExportUsed,
-        Some(&export.entries.len().to_string()),
+    db.record_locked_event(AuditEvent::RecoveryExportUsed, Some("1"));
+    let recorded_at = chrono::Utc::now().timestamp_millis();
+
+    assert_eq!(db_file_hash(&path), before, "锁库期审计不得写 security.db");
+
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+
+    let rows = audit_rows(&db, "recovery_export_used");
+    assert_eq!(rows.len(), 1, "解锁必须把 pending 落成一条认证行");
+    assert_eq!(rows[0].0.as_deref(), Some("1"));
+    assert!(
+        rows[0].1 <= recorded_at,
+        "时间戳必须是事件发生时刻，而不是 flush 时刻: {} > {}",
+        rows[0].1,
+        recorded_at
     );
 
-    assert_eq!(db_file_hash(&path), before, "恢复态审计不得写 security.db");
-    let records = db.audit_writer().read_since(0).unwrap();
-    let last = records.last().unwrap();
-    assert_eq!(last.event, "recovery_export_used");
-    assert_eq!(last.detail.as_deref(), Some("1"));
+    // V2 / INV3：同一场景下磁盘不得出现任何审计产物（目录或文件）。
+    let parent = path.parent().unwrap();
+    assert!(
+        !parent.join("audit").exists(),
+        "锁库期事件不得创建 security/audit 目录"
+    );
+    let jsonl_files: Vec<_> = fs::read_dir(parent)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.file_name()
+                .to_str()
+                .is_some_and(|n| n.contains("audit") || n.ends_with(".jsonl"))
+        })
+        .collect();
+    assert!(jsonl_files.is_empty(), "磁盘不得残留任何审计文件产物");
 
     cleanup(&path);
 }
 
-/// T-A2：导出恢复纸面 → 双写都有 `recovery_key_exported`。
+/// T-A2：导出恢复纸面 → 库内有 `recovery_key_exported`（L1 即时写）。
 #[test]
-fn t_a2_export_recovery_key_dual_writes() {
+fn t_a2_export_recovery_key_writes_db_row() {
     let path = temp_db_path();
     let (db, repo) = setup(&path);
 
     assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
 
-    assert!(jsonl_events(&db).contains(&"recovery_key_exported".to_string()));
     assert!(db_events(&db).contains(&"recovery_key_exported".to_string()));
 
     cleanup(&path);
 }
 
-/// T-A3：改密 → 双写有 `master_password_change`，且没有 `recovery_key_invalidated`。
+/// T-A3：改密 → 库内有 `master_password_change`，且没有 `recovery_key_invalidated`。
 #[test]
-fn t_a3_change_password_dual_writes_without_invalidated() {
+fn t_a3_change_password_writes_db_without_invalidated() {
     let path = temp_db_path();
     let (db, repo) = setup(&path);
 
     db.change_master_password(&repo, STRONG_PW, NEW_PW).unwrap();
 
-    let jsonl = jsonl_events(&db);
     let db_log = db_events(&db);
-    assert!(jsonl.contains(&"master_password_change".to_string()));
     assert!(db_log.contains(&"master_password_change".to_string()));
-    assert!(!jsonl.contains(&"recovery_key_invalidated".to_string()));
     assert!(!db_log.contains(&"recovery_key_invalidated".to_string()));
 
     cleanup(&path);
 }
 
-/// T-A4：轮换数据密钥 → 双写都有 `dek_rotated`，且记录新版本号。
+/// T-A4：轮换数据密钥 → 库内有 `dek_rotated`。
 #[test]
-fn t_a4_rotate_dek_dual_writes() {
+fn t_a4_rotate_dek_writes_db_row() {
     let path = temp_db_path();
     let (db, repo) = setup(&path);
 
     let rotated = assistant_vault::lifecycle::rotate_dek(&db, &repo, &EmptyKeyStore).unwrap();
     assert_eq!(rotated.dek_version, 2);
 
-    assert!(jsonl_events(&db).contains(&"dek_rotated".to_string()));
     assert!(db_events(&db).contains(&"dek_rotated".to_string()));
 
     db.lock().unwrap();
@@ -182,7 +201,7 @@ impl BiometricKeyStore for EmptyKeyStore {
     }
 }
 
-/// T-A5：生物识别解锁失败 → JSONL 有 `biometric_failed{reason}`，仍未解锁。
+/// 生物识别解锁失败 → `biometric_failed{reason}` 进 pending，解锁后按原因聚合成一行。
 struct FailingKeyStore {
     sig_hash: Vec<u8>,
 }
@@ -223,7 +242,7 @@ impl BiometricKeyStore for FailingKeyStore {
 }
 
 #[test]
-fn t_a5_biometric_failure_writes_jsonl_reason() {
+fn t_a5_biometric_failure_is_aggregated_on_unlock() {
     let path = temp_db_path();
     let (db, repo) = setup(&path);
     db.lock().unwrap();
@@ -236,111 +255,353 @@ fn t_a5_biometric_failure_writes_jsonl_reason() {
     } else {
         "wrapping_key_len"
     };
-    let records = db.audit_writer().read_since(0).unwrap();
-    let failed = records
-        .iter()
-        .find(|record| record.event == "biometric_failed")
-        .expect("biometric_failed 必须落 JSONL");
-    assert_eq!(failed.detail.as_deref(), Some(expected_reason));
+
+    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+
+    let rows = audit_rows(&db, "biometric_failed");
+    assert_eq!(rows.len(), 1, "同一失败原因必须聚合成一行");
+    assert_eq!(
+        rows[0].0.as_deref(),
+        Some(format!("{expected_reason}:1").as_str())
+    );
 
     cleanup(&path);
 }
 
-/// T-A6：重置仓库 → JSONL 有 `vault_repository_reset`，DB 已不存在。
+/// T-A6：重置仓库 → pending 里的 `vault_repository_reset` 在下一次初始化时落库（V4）。
 #[test]
-fn t_a6_repository_reset_writes_jsonl_only() {
+fn t_a6_repository_reset_flushes_on_next_init() {
     let path = temp_db_path();
     let (db, _repo) = setup(&path);
     db.lock().unwrap();
 
-    let security_dir = path.parent().unwrap().join("security");
-    let _ = fs::remove_dir_all(security_dir.join("audit"));
-    fs::remove_file(&path).unwrap();
+    let vault_dir = path.parent().unwrap().join("vault");
+    let targets = vec![
+        vault_dir.join(".vault-meta"),
+        path.to_path_buf(),
+        vault_dir.join("entries"),
+    ];
+    assistant_vault::lifecycle::reset_repository(&db, &EmptyKeyStore, &targets).unwrap();
+    assert!(!path.exists(), "重置必须删除旧库");
 
-    db.audit_jsonl(AuditEvent::VaultRepositoryReset, None);
+    initialize_at(&db, STRONG_PW);
 
-    assert!(!path.exists());
-    assert!(jsonl_events(&db).contains(&"vault_repository_reset".to_string()));
+    let rows = audit_rows(&db, "vault_repository_reset");
+    assert_eq!(rows.len(), 1, "新库初始化必须消费 pending 里的重置事件");
+    assert_eq!(rows[0].0, None);
 
     cleanup(&path);
 }
 
-/// T-A7：解锁补录 JSONL 中的恢复事件；重复解锁不重复插入。
+/// T-A7：锁库期连续 N 次解锁失败 → 解锁后只有一行 `wrong_password:N`（V1）。
 #[test]
-fn t_a7_backfill_is_idempotent() {
+fn t_a7_unlock_failures_aggregate_into_one_row() {
     let path = temp_db_path();
     let (db, repo) = setup(&path);
     db.lock().unwrap();
 
-    db.audit_jsonl(AuditEvent::RecoveryExportUsed, Some("1"));
-    let pending = db.audit_writer().read_since(0).unwrap();
-    let at = pending.last().unwrap().at;
+    for _ in 0..3 {
+        db.record_locked_event(AuditEvent::VaultUnlockFailed, Some("wrong_password"));
+    }
 
     assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
-    let count = db_events(&db)
-        .into_iter()
-        .filter(|event| event == "recovery_export_used")
-        .count();
-    assert_eq!(count, 1, "解锁必须补录恢复态事件");
 
-    let guard = db.get_conn().unwrap();
-    assistant_vault::security_db::meta::set_meta(
-        guard.as_ref().unwrap(),
-        "audit_jsonl_synced_at",
-        "0",
-    )
-    .unwrap();
-    drop(guard);
+    let rows = audit_rows(&db, "vault_unlock_failed");
+    assert_eq!(rows.len(), 1, "N 次失败必须聚合成一条");
+    assert_eq!(rows[0].0.as_deref(), Some("wrong_password:3"));
+
+    cleanup(&path);
+}
+
+/// T-A8：不同失败原因分别聚合，不同原因不得合并（聚合键是原因）。
+#[test]
+fn t_a8_biometric_failures_aggregate_per_reason() {
+    let path = temp_db_path();
+    let (db, repo) = setup(&path);
+    db.lock().unwrap();
+
+    db.record_locked_event(AuditEvent::BiometricFailed, Some("sig_changed"));
+    db.record_locked_event(AuditEvent::BiometricFailed, Some("sig_changed"));
+    db.record_locked_event(AuditEvent::BiometricFailed, Some("payload_len"));
+
+    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+
+    let details = event_details(&db, "biometric_failed");
+    assert_eq!(details.len(), 2, "两个原因各一行");
+    assert!(details
+        .iter()
+        .any(|d| d.as_deref() == Some("sig_changed:2")));
+    assert!(details
+        .iter()
+        .any(|d| d.as_deref() == Some("payload_len:1")));
+
+    cleanup(&path);
+}
+
+/// T-A9：SSH 批量移除溢出 → 16 条指纹 + 1 条 `dropped:4`，丢最旧（V6 / INV3）。
+#[test]
+fn t_a9_ssh_pending_overflow_keeps_newest_and_reports_dropped() {
+    let path = temp_db_path();
+    let (db, repo) = setup(&path);
+    db.lock().unwrap();
+
+    for index in 0..20 {
+        db.record_locked_event(
+            AuditEvent::SshKeyRemoved,
+            Some(&format!("SHA256:fp-{index}")),
+        );
+    }
+
+    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+
+    let rows = audit_rows(&db, "ssh_key_removed");
+    assert_eq!(rows.len(), 17, "16 条指纹 + 1 条丢弃计数");
+    let dropped: Vec<&str> = rows
+        .iter()
+        .filter_map(|(detail, _)| detail.as_deref())
+        .filter(|detail| detail.starts_with("dropped:"))
+        .collect();
+    assert_eq!(dropped, vec!["dropped:4"], "溢出必须显式写出丢弃数");
+
+    let fingerprints: Vec<&str> = rows
+        .iter()
+        .filter_map(|(detail, _)| detail.as_deref())
+        .filter(|detail| detail.starts_with("SHA256:"))
+        .collect();
+    assert_eq!(fingerprints.len(), 16);
+    assert!(fingerprints.contains(&"SHA256:fp-19"), "最新一条必须保留");
+    assert!(!fingerprints.contains(&"SHA256:fp-0"), "溢出必须丢最旧");
+
+    cleanup(&path);
+}
+
+/// T-A10：one-shot 队列溢出同样丢最旧并写丢弃计数（上限与 SSH 独立）。
+#[test]
+fn t_a10_one_shot_pending_overflow_reports_dropped() {
+    let path = temp_db_path();
+    let (db, repo) = setup(&path);
+    db.lock().unwrap();
+
+    for index in 0..20 {
+        db.record_locked_event(AuditEvent::RecoveryExportUsed, Some(&index.to_string()));
+    }
+
+    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+
+    let rows = audit_rows(&db, "recovery_export_used");
+    assert_eq!(rows.len(), 17, "16 条事件 + 1 条丢弃计数");
+    assert!(
+        rows.iter()
+            .any(|(detail, _)| detail.as_deref() == Some("dropped:4")),
+        "丢弃数必须显式落库"
+    );
+    assert!(
+        rows.iter()
+            .any(|(detail, _)| detail.as_deref() == Some("19")),
+        "最新一条必须保留"
+    );
+
+    cleanup(&path);
+}
+
+/// T-A11：flush 失败 → 整批回滚、pending 保留，下次解锁重写，表内不出现半批行（V7）。
+#[test]
+fn t_a11_flush_failure_keeps_pending_for_retry() {
+    let path = temp_db_path();
+    let (db, repo) = setup(&path);
+
+    {
+        let guard = db.get_conn().unwrap();
+        guard
+            .as_ref()
+            .unwrap()
+            .execute("DROP TABLE security_audit_log", [])
+            .unwrap();
+    }
+
+    db.lock().unwrap();
+    db.record_locked_event(AuditEvent::RecoveryExportUsed, Some("1"));
+
+    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+
+    {
+        let guard = db.get_conn().unwrap();
+        let conn = guard.as_ref().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS security_audit_log (
+                 id TEXT PRIMARY KEY,
+                 event_type TEXT NOT NULL,
+                 detail TEXT,
+                 timestamp INTEGER NOT NULL
+             );",
+        )
+        .unwrap();
+        let rows: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM security_audit_log WHERE event_type = 'recovery_export_used'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(rows, 0, "flush 失败不得写入半批行");
+    }
 
     db.lock().unwrap();
     assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
-    let count_again = db_events(&db)
-        .into_iter()
-        .filter(|event| event == "recovery_export_used")
-        .count();
-    assert_eq!(count_again, 1, "同一 JSONL 行重复补录必须被去重");
-    assert!(at > 0);
+
+    let rows = audit_rows(&db, "recovery_export_used");
+    assert_eq!(rows.len(), 1, "pending 必须保留到下一次 flush 成功");
+    assert_eq!(rows[0].0.as_deref(), Some("1"));
 
     cleanup(&path);
 }
 
-/// T-A8：JSONL 目录不可写 → 业务成功，DB 仍写入。
+/// T-A12：升级迁移一次性删除 `security/audit` 与 `jsonl-` 历史行，且幂等（V10 / V15）。
 #[test]
-fn t_a8_unwritable_jsonl_does_not_block() {
+fn t_a12_legacy_audit_is_migrated_once() {
+    let path = temp_db_path();
+    let (db, repo) = setup(&path);
+
+    let legacy_dir = path.parent().unwrap().join("audit");
+    fs::create_dir_all(&legacy_dir).unwrap();
+    fs::write(legacy_dir.join("audit-20200101.jsonl"), "{}\n").unwrap();
+    {
+        let guard = db.get_conn().unwrap();
+        guard
+            .as_ref()
+            .unwrap()
+            .execute(
+                "INSERT INTO security_audit_log (id, event_type, detail, timestamp) \
+                 VALUES ('jsonl-1-2-3', 'vault_unlock', NULL, 1)",
+                [],
+            )
+            .unwrap();
+    }
+    assert_eq!(legacy_jsonl_rows(&db), 1);
+
+    db.lock().unwrap();
+    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+
+    assert_eq!(legacy_jsonl_rows(&db), 0, "迁移必须删除 jsonl- 历史行");
+    assert!(!legacy_dir.exists(), "迁移必须删除遗留明文目录");
+
+    db.lock().unwrap();
+    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+
+    assert_eq!(legacy_jsonl_rows(&db), 0, "第二次迁移必须无副作用");
+    assert!(!legacy_dir.exists(), "迁移不得重建明文目录");
+
+    cleanup(&path);
+}
+
+/// T-A13：保留期清扫边界 —— `0` 不删、边界行保留、只删窗口外（INV8 / V8）。
+#[test]
+fn t_a13_retention_sweep_boundaries() {
     let path = temp_db_path();
     let (db, _repo) = setup(&path);
+    let now = 1_000_000_000_000i64;
+    const DAY: i64 = 86_400_000;
 
-    let audit_dir = db.audit_dir().to_path_buf();
-    fs::create_dir_all(audit_dir.parent().unwrap()).unwrap();
-    if audit_dir.exists() {
-        fs::remove_dir_all(&audit_dir).unwrap();
+    {
+        let guard = db.get_conn().unwrap();
+        let conn = guard.as_ref().unwrap();
+        for (id, timestamp) in [
+            ("outside", now - 2 * DAY),
+            ("edge", now - DAY),
+            ("inside", now - DAY + 1),
+        ] {
+            conn.execute(
+                "INSERT INTO security_audit_log (id, event_type, detail, timestamp) \
+                 VALUES (?1, 'vault_lock', 'user', ?2)",
+                rusqlite::params![id, timestamp],
+            )
+            .unwrap();
+        }
     }
-    fs::write(&audit_dir, b"not a directory").unwrap();
 
-    db.audit_dual(AuditEvent::VaultLock, Some("user"));
-    assert!(db_events(&db).contains(&"vault_lock".to_string()));
+    let guard = db.get_conn().unwrap();
+    let conn = guard.as_ref().unwrap();
 
-    fs::remove_file(&audit_dir).unwrap();
+    assert_eq!(
+        assistant_vault::audit::sweep_audit_retention(conn, now, 0).unwrap(),
+        0,
+        "retention_days == 0 必须完全禁用清扫"
+    );
+
+    assert_eq!(
+        assistant_vault::audit::sweep_audit_retention(conn, now, 1).unwrap(),
+        1,
+        "只删窗口外的 1 行"
+    );
+    let remaining: Vec<String> = conn
+        .prepare("SELECT id FROM security_audit_log ORDER BY id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert!(
+        remaining.contains(&"edge".to_string()),
+        "边界行（timestamp == cutoff）必须保留"
+    );
+    assert!(remaining.contains(&"inside".to_string()));
+    assert!(!remaining.contains(&"outside".to_string()));
+
+    drop(guard);
     cleanup(&path);
 }
 
-/// T-A9：审计内容不含密钥、口令、恢复码。
+/// T-A14：解锁触发的清扫按「当前时间减保留期」判定，不引入策略生效时刻（X7）。
 #[test]
-fn t_a9_no_secrets_in_audit() {
+fn t_a14_unlock_sweeps_rows_outside_retention_window() {
+    let path = temp_db_path();
+    let (db, repo) = setup(&path);
+    db.set_audit_retention_days(1);
+
+    let old_at = chrono::Utc::now().timestamp_millis() - 2 * 86_400_000;
+    {
+        let guard = db.get_conn().unwrap();
+        guard
+            .as_ref()
+            .unwrap()
+            .execute(
+                "INSERT INTO security_audit_log (id, event_type, detail, timestamp) \
+                 VALUES ('stale', 'vault_lock', 'user', ?1)",
+                rusqlite::params![old_at],
+            )
+            .unwrap();
+    }
+
+    db.lock().unwrap();
+    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+
+    let guard = db.get_conn().unwrap();
+    let stale: i64 = guard
+        .as_ref()
+        .unwrap()
+        .query_row(
+            "SELECT COUNT(*) FROM security_audit_log WHERE id = 'stale'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(stale, 0, "解锁后必须清扫窗口外的历史行，不得空转");
+    drop(guard);
+
+    cleanup(&path);
+}
+
+/// T-A15：审计内容不含密钥、口令、恢复码（INV4）。
+#[test]
+fn t_a15_no_secrets_in_audit() {
     let path = temp_db_path();
     let (db, repo) = setup(&path);
 
     let exported = assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
     db.change_master_password(&repo, STRONG_PW, NEW_PW).unwrap();
 
-    let mut blob = String::new();
-    for record in db.audit_writer().read_since(0).unwrap() {
-        blob.push_str(&record.event);
-        blob.push('|');
-        blob.push_str(record.detail.as_deref().unwrap_or(""));
-        blob.push('\n');
-    }
     let guard = db.get_conn().unwrap();
+    let mut blob = String::new();
     for entry in query_log(guard.as_ref().unwrap(), 1000, None, None).unwrap() {
         blob.push_str(&entry.event_type);
         blob.push('|');
@@ -353,29 +614,34 @@ fn t_a9_no_secrets_in_audit() {
     assert!(!blob.contains(NEW_PW));
     assert!(!blob.contains("ghp_supersecret123"));
 
+    drop(guard);
     cleanup(&path);
 }
 
-/// T-A10：明文出口审计用路径摘要，不含明文路径。
+/// T-A16：明文出口审计用路径摘要，不含明文路径。
 #[test]
-fn t_a10_export_detail_uses_path_digest() {
+fn t_a16_export_detail_uses_path_digest() {
+    use assistant_vault::audit::{parse_detail, path_digest, ParsedDetail};
+
     let path = "/home/user/Downloads/vault-export.csv";
-    let digest = assistant_vault::audit::path_digest(path);
+    let digest = path_digest(path);
     assert_eq!(digest.len(), 64);
     assert!(digest.chars().all(|c| c.is_ascii_hexdigit()));
     assert!(!digest.contains("Downloads"));
 
-    let tmp = temp_db_path();
-    let writer = AuditJsonlWriter::new(tmp.parent().unwrap().join("audit"));
-    writer
-        .append(
-            AuditEvent::VaultEntriesExported,
-            Some(&format!("csv:1:{}", digest)),
-        )
-        .unwrap();
-    let records = writer.read_since(0).unwrap();
-    assert_eq!(records.len(), 1);
-    assert!(!records[0].detail.as_deref().unwrap().contains(path));
+    let detail = format!("csv:1:{}", digest);
+    assert!(!detail.contains(path));
+    assert!(
+        matches!(
+            parse_detail(&detail),
+            ParsedDetail::Export {
+                count: 1,
+                failed: false,
+                ..
+            }
+        ),
+        "导出 detail 必须落在文法形态内"
+    );
 }
 
 /// 规格 §2.7.2：全部事件变体的 Display 串互不相同（词表唯一）。
@@ -399,362 +665,6 @@ fn audit_event_names_unique() {
         "event names must be ascii: {:?}",
         names
     );
-}
-
-/// 规格 §2.5 第 2 条：J 通道事件必须全部在补录白名单内，否则该事件永不入库。
-#[test]
-fn j_channel_events_are_backfilled() {
-    use assistant_vault::security_db::{BACKFILL_EVENTS, J_CHANNEL_EVENTS};
-
-    let missing: Vec<&str> = J_CHANNEL_EVENTS
-        .iter()
-        .copied()
-        .filter(|e| !BACKFILL_EVENTS.contains(e))
-        .collect();
-    assert!(
-        missing.is_empty(),
-        "J channel events missing from BACKFILL_EVENTS: {:?}",
-        missing
-    );
-
-    let known: Vec<String> = assistant_vault::audit::ALL_EVENTS
-        .iter()
-        .map(|e| e.to_string())
-        .collect();
-    let unknown: Vec<&str> = J_CHANNEL_EVENTS
-        .iter()
-        .copied()
-        .filter(|e| !known.iter().any(|k| k == e))
-        .collect();
-    assert!(
-        unknown.is_empty(),
-        "J channel events not present in AuditEvent: {:?}",
-        unknown
-    );
-}
-
-fn cursor_value(db: &SecurityDbState) -> i64 {
-    let guard = db.get_conn().unwrap();
-    assistant_vault::security_db::meta::get_meta(guard.as_ref().unwrap(), "audit_jsonl_synced_at")
-        .unwrap()
-        .and_then(|value| value.parse::<i64>().ok())
-        .unwrap_or(0)
-}
-
-fn set_cursor(db: &SecurityDbState, value: i64) {
-    let guard = db.get_conn().unwrap();
-    assistant_vault::security_db::meta::set_meta(
-        guard.as_ref().unwrap(),
-        "audit_jsonl_synced_at",
-        &value.to_string(),
-    )
-    .unwrap();
-}
-
-fn backfilled_rows(db: &SecurityDbState, event: &str, timestamp: i64) -> usize {
-    let guard = db.get_conn().unwrap();
-    let conn = guard.as_ref().unwrap();
-    let mut stmt = conn
-        .prepare(
-            "SELECT COUNT(*) FROM security_audit_log \
-             WHERE event_type = ?1 AND timestamp = ?2",
-        )
-        .unwrap();
-    stmt.query_row([event, &timestamp.to_string()], |row| row.get::<_, i64>(0))
-        .unwrap() as usize
-}
-
-fn event_rows(db: &SecurityDbState, event: &str) -> i64 {
-    let guard = db.get_conn().unwrap();
-    let conn = guard.as_ref().unwrap();
-    conn.query_row(
-        "SELECT COUNT(*) FROM security_audit_log WHERE event_type = ?1",
-        [event],
-        |row| row.get(0),
-    )
-    .unwrap()
-}
-
-fn event_details(db: &SecurityDbState, event: &str) -> Vec<Option<String>> {
-    let guard = db.get_conn().unwrap();
-    let conn = guard.as_ref().unwrap();
-    query_log(conn, 1000, None, None)
-        .unwrap()
-        .into_iter()
-        .filter(|entry| entry.event_type == event)
-        .map(|entry| entry.detail)
-        .collect()
-}
-
-/// 规格 §2.5 第 1 条（R2）：游标落在记录同一毫秒时，该记录不得漏补。
-#[test]
-fn t_a11_cursor_same_ms_boundary_not_missed() {
-    let path = temp_db_path();
-    let (db, repo) = setup(&path);
-
-    let at = chrono::Utc::now().timestamp_millis() - 1_000;
-    set_cursor(&db, at);
-    db.lock().unwrap();
-    db.audit_writer()
-        .append_at(AuditEvent::RecoveryExportUsed, Some("1"), at)
-        .unwrap();
-
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
-    assert_eq!(
-        backfilled_rows(&db, "recovery_export_used", at),
-        1,
-        "与游标同毫秒的记录必须被补录（read_since 用 >=）"
-    );
-
-    cleanup(&path);
-}
-
-/// 规格 §2.5 第 1 条（G11）：游标在未来（时钟回拨）时必须自愈并补回更早的记录。
-#[test]
-fn t_a12_future_cursor_self_heals() {
-    let path = temp_db_path();
-    let (db, repo) = setup(&path);
-
-    let at = chrono::Utc::now().timestamp_millis() - 2_000;
-    set_cursor(&db, chrono::Utc::now().timestamp_millis() + 3_600_000);
-    db.lock().unwrap();
-    db.audit_writer()
-        .append_at(AuditEvent::RecoveryExportUsed, Some("2"), at)
-        .unwrap();
-
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
-    assert_eq!(
-        backfilled_rows(&db, "recovery_export_used", at),
-        1,
-        "未来游标必须按损坏处理并全量补一次"
-    );
-    let now = chrono::Utc::now().timestamp_millis();
-    assert!(
-        cursor_value(&db) <= now,
-        "补录后游标必须回到实际 max(at)，不得停留在未来"
-    );
-
-    cleanup(&path);
-}
-
-/// 规格 §2.5 第 3 条（R3）：同毫秒两条同事件必须补成 2 行。
-#[test]
-fn t_a13_same_ms_rows_are_not_merged() {
-    let path = temp_db_path();
-    let (db, repo) = setup(&path);
-
-    let at = chrono::Utc::now().timestamp_millis() - 1_000;
-    set_cursor(&db, at);
-    db.lock().unwrap();
-    db.audit_writer()
-        .append_at(AuditEvent::SshKeyRemoved, Some("fp-1"), at)
-        .unwrap();
-    db.audit_writer()
-        .append_at(AuditEvent::SshKeyRemoved, Some("fp-2"), at)
-        .unwrap();
-    db.audit_writer()
-        .append_at(AuditEvent::BiometricFailed, Some("timeout"), at)
-        .unwrap();
-    db.audit_writer()
-        .append_at(AuditEvent::BiometricFailed, Some("denied"), at)
-        .unwrap();
-
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
-    assert_eq!(
-        backfilled_rows(&db, "ssh_key_removed", at),
-        2,
-        "同毫秒的 N 行必须补成 N 行，不得被 (event, timestamp) 合并"
-    );
-    assert_eq!(
-        backfilled_rows(&db, "biometric_failed", at),
-        2,
-        "连续重试的同毫秒 biometric_failed 必须补成 2 行"
-    );
-
-    cleanup(&path);
-}
-
-/// 规格 §2.5 第 5 / 6 条（R4）：坏行与不可读文件只跳过，不整体失败。
-#[test]
-fn t_a14_read_tolerates_bad_lines_and_unreadable_files() {
-    let path = temp_db_path();
-    let (db, _repo) = setup(&path);
-
-    let dir = db.audit_dir().to_path_buf();
-    fs::create_dir_all(&dir).unwrap();
-    let good = dir.join("audit-20200101.jsonl");
-    fs::write(
-        &good,
-        "{\"at\":1,\"event\":\"recovery_export_used\",\"detail\":\"1\"}\n\
-         not-json\n\
-         {\"at\":2,\"event\":\"recovery_export_used\",\"detail\":\"2\"}\n",
-    )
-    .unwrap();
-    // 用同名目录占位：is_audit_file 命中、File::open 失败，模拟不可读文件。
-    let blocked = dir.join("audit-20200102.jsonl");
-    fs::create_dir_all(&blocked).unwrap();
-
-    let records = db.audit_writer().read_since(0).unwrap();
-    assert_eq!(records.len(), 2, "坏行跳过、不可读文件跳过，其余照常返回");
-
-    fs::remove_dir_all(&blocked).unwrap();
-    cleanup(&path);
-}
-
-/// 规格 §2.5 第 8 条（R1）：补录行必须可按 `id` 前缀辨识来源。
-#[test]
-fn t_a15_backfill_rows_are_marked() {
-    let path = temp_db_path();
-    let (db, repo) = setup(&path);
-
-    let at = chrono::Utc::now().timestamp_millis() - 1_000;
-    set_cursor(&db, at);
-    db.lock().unwrap();
-    db.audit_writer()
-        .append_at(AuditEvent::RecoveryExportUsed, Some("3"), at)
-        .unwrap();
-
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
-
-    let guard = db.get_conn().unwrap();
-    let conn = guard.as_ref().unwrap();
-    let backfilled_id: String = conn
-        .query_row(
-            "SELECT id FROM security_audit_log WHERE event_type = 'recovery_export_used'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert!(
-        backfilled_id.starts_with("jsonl-"),
-        "补录行 id 必须保留 jsonl- 前缀：{}",
-        backfilled_id
-    );
-
-    let native_id: String = conn
-        .query_row(
-            "SELECT id FROM security_audit_log WHERE event_type = 'vault_unlock' LIMIT 1",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert!(!native_id.starts_with("jsonl-"), "原生行不得带补录前缀");
-
-    cleanup(&path);
-}
-
-/// 规格 §2.5 第 10 条（R12）：双写且在白名单内的事件不得产生自回响假补录行。
-#[test]
-fn t_a16_dual_write_events_do_not_echo() {
-    let path = temp_db_path();
-    let (db, repo) = setup(&path);
-
-    assistant_vault::lifecycle::rotate_dek(&db, &repo, &EmptyKeyStore).unwrap();
-    let unlock_before = event_rows(&db, "vault_unlock");
-    db.lock().unwrap();
-    for _ in 0..3 {
-        assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
-        db.lock().unwrap();
-    }
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
-
-    assert_eq!(
-        event_rows(&db, "dek_rotated"),
-        1,
-        "dek_rotated 必须恰好 1 行（多行即自回响）"
-    );
-    assert_eq!(
-        event_rows(&db, "vault_unlock") - unlock_before,
-        4,
-        "vault_unlock 不在白名单内，解锁 4 次只能多 4 行"
-    );
-
-    cleanup(&path);
-}
-
-/// 规格 §2.5 第 10 条（R12）：重建库后 `local_db_rebuilt` 恰好 1 行。
-#[test]
-fn t_a19_local_db_rebuilt_does_not_echo() {
-    let path = temp_db_path();
-    let (db, repo) = setup(&path);
-
-    db.lock().unwrap();
-    assistant_vault::lifecycle::rebuild_local_db(&db, &repo, STRONG_PW).unwrap();
-    // 游标归零后强制走全量路径：本批必然读到 `local_db_rebuilt` 的 JSONL 行，
-    // 若自回响防护缺失就会多插一条 `jsonl-` 假补录行。
-    set_cursor(&db, 0);
-    db.lock().unwrap();
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
-
-    assert_eq!(
-        event_rows(&db, "local_db_rebuilt"),
-        1,
-        "local_db_rebuilt 必须恰好 1 行"
-    );
-
-    cleanup(&path);
-}
-
-/// 规格 §2.5 第 7 条（R6）：候选文件按文件名日期裁剪，留 1 天余量。
-#[test]
-fn t_a17_read_prunes_files_before_cursor_date() {
-    let path = temp_db_path();
-    let (db, _repo) = setup(&path);
-
-    let dir = db.audit_dir().to_path_buf();
-    fs::create_dir_all(&dir).unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
-    let today = chrono::Local::now().date_naive();
-    for offset in [-3i64, -1, 0, 1] {
-        let date = if offset >= 0 {
-            today.checked_add_days(chrono::Days::new(offset as u64))
-        } else {
-            today.checked_sub_days(chrono::Days::new((-offset) as u64))
-        }
-        .unwrap()
-        .format("%Y%m%d")
-        .to_string();
-        fs::write(
-            dir.join(format!("audit-{}.jsonl", date)),
-            format!(
-                "{{\"at\":{},\"event\":\"recovery_export_used\",\"detail\":\"1\"}}\n",
-                now
-            ),
-        )
-        .unwrap();
-    }
-
-    let records = db.audit_writer().read_since(now).unwrap();
-    assert_eq!(records.len(), 3, "只应读取 D-1 / D / D+1，D-3 必须被裁剪掉");
-
-    cleanup(&path);
-}
-
-/// 规格 §2.5 第 7 条（R6）：重建库后不得全量重扫历史 JSONL。
-#[test]
-fn t_a18_rebuild_does_not_rescan_history() {
-    let path = temp_db_path();
-    let (db, repo) = setup(&path);
-
-    let at = chrono::Utc::now().timestamp_millis() - 3_600_000;
-    db.audit_writer()
-        .append_at(AuditEvent::RecoveryExportUsed, Some("4"), at)
-        .unwrap();
-    db.lock().unwrap();
-
-    assistant_vault::lifecycle::rebuild_local_db(&db, &repo, STRONG_PW).unwrap();
-
-    assert_eq!(
-        backfilled_rows(&db, "recovery_export_used", at),
-        0,
-        "重建后游标已对齐到重建时刻，旧 JSONL 行不得被重新灌入"
-    );
-    assert!(
-        cursor_value(&db) > 0,
-        "重建必须写入补录游标，否则首次解锁会全量重扫"
-    );
-
-    cleanup(&path);
 }
 
 /// 规格 §2.6：查询接口参数化 + 同毫秒稳定次级排序 + limit 夹取。
@@ -813,7 +723,48 @@ fn t_a20_query_log_filters_and_orders_deterministically() {
     assert_eq!(assistant_vault::audit::clamp_query_limit(Some(9999)), 500);
     assert_eq!(assistant_vault::audit::clamp_query_limit(None), 100);
 
+    drop(guard);
     cleanup(&path);
+}
+
+/// 规格 §2.4（F14）：`{label}:{n}` 与 `{entryId}:{n}` 必须按首段是否 UUID 区分。
+#[test]
+fn t_a31_label_count_is_distinguished_from_entry_count() {
+    use assistant_vault::audit::{parse_detail, ParsedDetail};
+
+    let label = parse_detail("wrong_password:3");
+    assert!(
+        matches!(label, ParsedDetail::LabelCount { ref label, count: 3 } if label == "wrong_password"),
+        "聚合计数必须解析为标签 · 计数: {label:?}"
+    );
+    assert!(
+        !matches!(label, ParsedDetail::EntryCount { .. }),
+        "标签形态不得复用 entryCount（否则显示成未知条目）"
+    );
+
+    let reason = parse_detail("payload_len:2");
+    assert!(
+        matches!(reason, ParsedDetail::LabelCount { ref label, count: 2 } if label == "payload_len"),
+        "生物识别失败原因同样走标签 · 计数: {reason:?}"
+    );
+
+    let unknown = parse_detail("unknown:2");
+    assert!(
+        matches!(unknown, ParsedDetail::LabelCount { ref label, count: 2 } if label == "unknown"),
+        "哨兵首段不是 UUID，只能走标签 · 计数: {unknown:?}"
+    );
+
+    let entry = parse_detail(&format!("{}:3", SAMPLE_ID));
+    assert!(
+        matches!(
+            entry,
+            ParsedDetail::EntryCount {
+                entry_id: Some(_),
+                count: 3
+            }
+        ),
+        "UUID 首段必须优先走 entryCount: {entry:?}"
+    );
 }
 
 /// 规格 §2.4 消歧规则：detail → entryId 必须按段数与首段封闭标签有序匹配。
@@ -1116,7 +1067,7 @@ const SAMPLE_ID: &str = "11111111-1111-4111-8111-111111111111";
 fn sample_detail(event: AuditEvent) -> Option<&'static str> {
     match event {
         AuditEvent::VaultUnlock => None,
-        AuditEvent::VaultUnlockFailed => Some("wrong_password"),
+        AuditEvent::VaultUnlockFailed => Some("wrong_password:1"),
         AuditEvent::VaultLock => Some("user"),
         AuditEvent::VaultReveal => Some(SAMPLE_ID),
         AuditEvent::VaultRevealRateLimited => Some(SAMPLE_ID),
@@ -1137,7 +1088,7 @@ fn sample_detail(event: AuditEvent) -> Option<&'static str> {
         AuditEvent::AnchorRollbackRejected => Some("meta_or_dek_version"),
         AuditEvent::BiometricEnrolled => None,
         AuditEvent::BiometricUnlocked => None,
-        AuditEvent::BiometricFailed => Some("platform_error"),
+        AuditEvent::BiometricFailed => Some("sig_changed:1"),
         AuditEvent::BiometricRevoked => None,
         AuditEvent::SshKeyLoaded => Some(SAMPLE_ID),
         AuditEvent::SshKeyRemoved => Some("SHA256:abcDEF1234567890+/="),
@@ -1174,127 +1125,13 @@ fn t_a29_detail_grammar_samples_fall_in_spec_forms() {
     }
 }
 
-/// 规格 §4（R18 / R19）：审计写入失败只 `warn`，既 panic 也不阻断业务。
+/// 规格 §4（INV6）：审计写入失败只 `warn`，既 panic 也不阻断业务。
 #[test]
 fn t_a30_audit_write_failure_does_not_block() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();
 
-    assistant_vault::audit::log_dual(Some(&conn), None, AuditEvent::VaultLock, Some("user"));
     assistant_vault::audit::log(&conn, AuditEvent::VaultLock, Some("user"));
 
     conn.execute("CREATE TABLE still_usable (x INTEGER)", [])
         .unwrap();
-}
-
-/// 相对今天偏移 `days` 天的日文件名日期串（`YYYYMMDD`），与生产写入用的本地日期同源。
-fn date_offset(days: i64) -> String {
-    let today = chrono::Local::now().date_naive();
-    let date = if days >= 0 {
-        today.checked_add_days(chrono::Days::new(days as u64))
-    } else {
-        today.checked_sub_days(chrono::Days::new((-days) as u64))
-    }
-    .unwrap();
-    date.format("%Y%m%d").to_string()
-}
-
-fn write_audit_file(dir: &Path, days: i64, at: i64) -> std::path::PathBuf {
-    let path = dir.join(format!("audit-{}.jsonl", date_offset(days)));
-    fs::write(
-        &path,
-        format!(
-            "{{\"at\":{},\"event\":\"recovery_export_used\",\"detail\":\"1\"}}\n",
-            at
-        ),
-    )
-    .unwrap();
-    path
-}
-
-/// 规格 §5（G12）：3 个日文件、游标落在中间 —— 只删「早于游标所在日」且「已超期」的。
-#[test]
-fn t_a31_prune_deletes_only_expired_files_before_cursor() {
-    let dir = tempfile::tempdir().unwrap();
-    let writer = AuditJsonlWriter::new(dir.path().to_path_buf());
-    let now = chrono::Utc::now().timestamp_millis();
-
-    // 游标 = D-10；保留 90 天。
-    let expired_before_cursor = write_audit_file(dir.path(), -200, now);
-    let fresh_before_cursor = write_audit_file(dir.path(), -30, now);
-    let after_cursor = write_audit_file(dir.path(), -1, now);
-
-    let cursor = (chrono::Utc::now() - chrono::Days::new(10)).timestamp_millis();
-    let report = writer.prune_before(cursor, 90);
-
-    assert_eq!(report.removed, 1, "只允许删游标之前且已超期的 1 个文件");
-    assert_eq!(report.failed, 0);
-    assert!(
-        !expired_before_cursor.exists(),
-        "D-200 早于游标且超期，必须删除"
-    );
-    assert!(
-        fresh_before_cursor.exists(),
-        "D-30 虽早于游标但未到 90 天保留期，必须保留"
-    );
-    assert!(after_cursor.exists(), "游标之后的文件必须保留");
-}
-
-/// 规格 §5（G12）：`0` 完全禁用清理；无法证明「已补录」的畸形文件名一律保留。
-#[test]
-fn t_a32_prune_zero_disables_and_keeps_unparsable_names() {
-    let dir = tempfile::tempdir().unwrap();
-    let writer = AuditJsonlWriter::new(dir.path().to_path_buf());
-    let now = chrono::Utc::now().timestamp_millis();
-
-    let expired = write_audit_file(dir.path(), -200, now);
-    let malformed = dir.path().join("audit-not-a-date.jsonl");
-    fs::write(&malformed, "").unwrap();
-    let unrelated = dir.path().join("other.jsonl");
-    fs::write(&unrelated, "").unwrap();
-
-    let cursor = now;
-    assert_eq!(
-        writer.prune_before(cursor, 0).removed,
-        0,
-        "retention_days == 0 必须完全禁用清理"
-    );
-    assert!(expired.exists());
-
-    let report = writer.prune_before(cursor, 90);
-    assert_eq!(report.removed, 1, "只删能解析出日期且超期的日文件");
-    assert!(!expired.exists());
-    assert!(
-        malformed.exists(),
-        "文件名解析不出日期，无法证明已补录，必须保留"
-    );
-    assert!(unrelated.exists(), "非审计文件一律不得删除");
-}
-
-/// 规格 §5（G12）+ 调用点：补录成功后按「刚推进的游标」清理，而不是按 `now`。
-#[test]
-fn t_a33_unlock_prunes_expired_files_after_backfill() {
-    let path = temp_db_path();
-    let (db, repo) = setup(&path);
-    db.set_audit_retention_days(90);
-
-    let dir = db.audit_dir().to_path_buf();
-    fs::create_dir_all(&dir).unwrap();
-    let old_at = (chrono::Utc::now() - chrono::Days::new(200)).timestamp_millis();
-    let expired = write_audit_file(&dir, -200, old_at);
-    // 未超期文件用独立时间戳：两条记录的 `at` 相同会让补录行数断言失去区分力。
-    let fresh = write_audit_file(&dir, -1, chrono::Utc::now().timestamp_millis());
-
-    db.lock().unwrap();
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
-
-    assert_eq!(
-        backfilled_rows(&db, "recovery_export_used", old_at),
-        1,
-        "清理的前提是补录已完成，本行必须先入库"
-    );
-    assert!(!expired.exists(), "补录完成且超期的日文件必须被清理");
-    assert!(fresh.exists(), "未超期的日文件必须保留");
-    assert!(cursor_value(&db) > old_at, "游标必须推进到实际 max(at)");
-
-    cleanup(&path);
 }

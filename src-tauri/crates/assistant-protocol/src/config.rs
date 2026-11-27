@@ -34,7 +34,7 @@ pub struct AppConfDto {
     pub user_question_timeout_secs: Option<u32>,
     /// 工具结果落盘文件保留天数；`0` 表示禁用清理（I46 compact §2.9 D9）。
     pub result_retention_days: u32,
-    /// 审计 JSONL 日文件保留天数；`0` 表示禁用清理（I50 §5 G12）。
+    /// 审计表保留天数；`0` 表示禁用清理（I80 §4.6）。
     pub audit_retention_days: u32,
 }
 

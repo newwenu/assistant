@@ -80,7 +80,7 @@ pub struct AppConf {
     /// 工具结果落盘文件的保留天数（I46 compact §2.9 D9）。`0` → 完全禁用清理。
     #[serde(default = "default_result_retention_days")]
     pub result_retention_days: u32,
-    /// 审计 JSONL 日文件的保留天数（I50 §5 G12）。`0` → 完全禁用清理。
+    /// 审计表 `security_audit_log` 的保留天数（I80 §4.6）。`0` → 完全禁用清理。
     #[serde(default = "default_audit_retention_days")]
     pub audit_retention_days: u32,
 }

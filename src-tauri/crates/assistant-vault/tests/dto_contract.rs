@@ -110,7 +110,7 @@ fn ssh_key_meta_dto_wire_is_frozen() {
 #[test]
 fn audit_log_entry_wire_always_has_entry_id() {
     let dto = AuditLogEntry {
-        id: "jsonl-1-2-3".into(),
+        id: "11111111-1111-4111-8111-111111111111".into(),
         event_type: "vault_unlock".into(),
         entry_id: None,
         detail: None,
@@ -120,7 +120,7 @@ fn audit_log_entry_wire_always_has_entry_id() {
     assert_eq!(
         value,
         json!({
-            "id": "jsonl-1-2-3",
+            "id": "11111111-1111-4111-8111-111111111111",
             "eventType": "vault_unlock",
             "entryId": null,
             "detail": null,

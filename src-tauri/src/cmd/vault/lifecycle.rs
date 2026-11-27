@@ -42,7 +42,7 @@ pub async fn vault_unlock(app: AppHandle, master_password: String) -> Result<(),
             }
             Err(VaultError::InvalidPassword) => {
                 log::warn!("Vault unlock failed: invalid password");
-                state.audit_jsonl(
+                state.record_locked_event(
                     assistant_vault::audit::AuditEvent::VaultUnlockFailed,
                     Some("wrong_password"),
                 );
@@ -55,8 +55,8 @@ pub async fn vault_unlock(app: AppHandle, master_password: String) -> Result<(),
                     _ => None,
                 };
                 if let Some(detail) = version_detail {
-                    // 版本拒绝时库尚未打开：只写 JSONL。
-                    state.audit_jsonl(
+                    // 版本拒绝时库尚未打开：进 pending，只能靠下次连接或应用日志兜底。
+                    state.record_locked_event(
                         assistant_vault::audit::AuditEvent::VaultUnsupportedVersion,
                         Some(detail),
                     );
@@ -143,7 +143,7 @@ pub async fn vault_show_unlock_window(app: AppHandle) -> Result<(), VaultErrorDt
                 }
                 Err(VaultError::InvalidPassword) => {
                     log::warn!("Native unlock dialog: invalid password");
-                    state.audit_jsonl(
+                    state.record_locked_event(
                         assistant_vault::audit::AuditEvent::VaultUnlockFailed,
                         Some("wrong_password"),
                     );
@@ -203,7 +203,7 @@ pub async fn vault_rebuild_local_db(
             }
             Err(VaultError::InvalidPassword) => {
                 log::warn!("Local db rebuild failed: invalid password");
-                state.audit_jsonl(
+                state.record_locked_event(
                     assistant_vault::audit::AuditEvent::VaultUnlockFailed,
                     Some("wrong_password"),
                 );
@@ -261,11 +261,12 @@ pub async fn vault_reset_repository(
             meta_path,
             super::security_db_path(&dirs),
             vault_dir.join("entries"),
+            // 已不再是活目录：仅用于清掉升级前遗留的 `security/audit` 明文审计目录（I80 D8）。
             super::security_dir(&dirs).join("audit"),
             super::recovery_dir(&dirs),
         ];
 
-        // 先清空 keystore（失败即中止），再删文件；库已删时重置事件只能落 JSONL。
+        // 先清空 keystore（失败即中止），再删文件；库已删时重置事件只能进内存 pending。
         assistant_vault::lifecycle::reset_repository(&state, key_store.as_ref(), &targets)
             .map_err(VaultErrorDto::from)?;
 

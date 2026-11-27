@@ -5,7 +5,7 @@ use base64::Engine;
 use rand::Rng;
 use sha2::{Digest, Sha256};
 
-use crate::audit::{log_dual, AuditEvent};
+use crate::audit::{log, AuditEvent};
 use crate::types::VaultError;
 use crate::vault_file::types::{KdfParams, VaultMetaFileV2, VaultSlot};
 use crate::vault_file::VaultFileManager;
@@ -95,7 +95,6 @@ impl SecurityDbState {
 
         let db_path = self.db_path().to_string();
         let meta_path = repo.meta_path();
-        let audit_writer = self.audit_writer();
 
         let (committed_meta, meta_hash) = self.with_session_mut(|session| {
             if dek.expose() != session.dek.expose() {
@@ -119,12 +118,7 @@ impl SecurityDbState {
             };
             meta::set_anchor(&session.conn, &anchor).map_err(VaultError::Database)?;
 
-            log_dual(
-                Some(&session.conn),
-                Some(&audit_writer),
-                AuditEvent::MasterPasswordChange,
-                None,
-            );
+            log(&session.conn, AuditEvent::MasterPasswordChange, None);
 
             Ok((meta_new.clone(), meta_hash))
         })?;
@@ -192,20 +186,9 @@ impl SecurityDbState {
             return Err(err);
         }
 
-        // 重建出的库是全新空表：把补录游标对齐到此刻，否则首次解锁会把全部历史 JSONL 重扫一遍。
-        // 写失败不阻断重建（审计补录是观测链路，下次解锁最多多扫一次）。
-        if let Err(e) = meta::set_meta(
+        // 重建出的库是全新空表：审计行随旧库一起消失，`local_db_rebuilt` 只能写进新库。
+        log(
             &conn,
-            super::JSONL_SYNC_KEY,
-            &crate::types::now_millis().to_string(),
-        ) {
-            log::warn!("Failed to align audit jsonl cursor after rebuild: {}", e);
-        }
-
-        let audit_writer = self.audit_writer();
-        log_dual(
-            Some(&conn),
-            Some(&audit_writer),
             AuditEvent::LocalDbRebuilt,
             Some(&entry_count.to_string()),
         );

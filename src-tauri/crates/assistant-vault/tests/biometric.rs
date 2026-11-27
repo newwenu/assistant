@@ -146,12 +146,12 @@ fn wrap_with_current_key(store: &MockStore, payload: &[u8]) -> Vec<u8> {
 }
 
 fn audit_reasons(db: &SecurityDbState, event: &str) -> Vec<Option<String>> {
-    db.audit_writer()
-        .read_since(0)
+    let guard = db.get_conn().unwrap();
+    let conn = guard.as_ref().unwrap();
+    assistant_vault::audit::query_log(conn, 1000, None, Some(&[event.to_string()]))
         .unwrap()
         .into_iter()
-        .filter(|record| record.event == event)
-        .map(|record| record.detail)
+        .map(|entry| entry.detail)
         .collect()
 }
 
@@ -203,6 +203,12 @@ fn i13_rotate_deletes_credentials_and_old_payload_is_unusable() {
     }
     assert!(!db.is_biometric_enrolled(&store).unwrap());
 
+    let revoked = audit_reasons(&db, "biometric_revoked");
+    assert!(
+        !revoked.is_empty(),
+        "rotate_dek 必须写 BiometricRevoked 审计"
+    );
+
     db.lock().unwrap();
     let err = db.unlock_biometric(&repo, &stale).unwrap_err();
     assert!(
@@ -210,12 +216,6 @@ fn i13_rotate_deletes_credentials_and_old_payload_is_unusable() {
         "旧 payload 必须被判为过期并引导重新注册，实际 {err:?}"
     );
     assert!(db.is_locked(), "旧 payload 不得解锁仓库");
-
-    let revoked = audit_reasons(&db, "biometric_revoked");
-    assert!(
-        !revoked.is_empty(),
-        "rotate_dek 必须写 BiometricRevoked 审计"
-    );
 
     cleanup(&path);
 }
@@ -257,10 +257,12 @@ fn t_b2_reset_clears_all_biometric_entries() {
     assert!(!path.exists());
     assert!(!entries_dir.exists());
     assert!(!recovery_dir.exists());
+
+    common::initialize_at(&db, STRONG_PW);
     assert_eq!(
         audit_reasons(&db, "vault_repository_reset"),
         vec![None],
-        "重置事件必须落 JSONL"
+        "重置事件必须在下次初始化时落库"
     );
 
     cleanup(&path);
@@ -409,9 +411,11 @@ fn t_b4_sig_hash_mismatch_maps_to_biometric_reset() {
         "unexpected error: {err:?}"
     );
     assert!(db.is_locked());
+    common::unlock_at(&db, STRONG_PW).unwrap();
     assert_eq!(
         audit_reasons(&db, "biometric_failed"),
-        vec![Some("sig_changed".to_string())]
+        vec![Some("sig_changed:1".to_string())],
+        "锁库期失败必须聚合成 {{reason}}:{{count}} 落库"
     );
 
     cleanup(&path);

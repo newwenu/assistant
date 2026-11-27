@@ -114,9 +114,9 @@ pub async fn vault_recover_from_paper(
         let export = session.export_all().map_err(VaultErrorDto::from)?;
         let dek_version = session.dek_version();
 
-        // 恢复态没有 `security.db` 连接：只写 JSONL，解锁后由补录回填。
+        // 恢复态没有 `security.db` 连接：进内存 pending，下一次连接可用点（解锁/初始化）落库。
         let state = super::vault_state(&app)?;
-        state.audit_jsonl(
+        state.record_locked_event(
             assistant_vault::audit::AuditEvent::RecoveryExportUsed,
             Some(&export.entries.len().to_string()),
         );

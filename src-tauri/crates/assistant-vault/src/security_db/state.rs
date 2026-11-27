@@ -1,11 +1,12 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use log::info;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 
-use crate::audit::{log_dual, AuditEvent, AuditJsonlWriter};
+use crate::audit::{log, AuditEvent};
 use crate::storage_stats;
 pub use crate::storage_stats::DirStats;
 use assistant_crypto::error::VaultError;
@@ -14,8 +15,51 @@ use assistant_crypto::vault_crypto::types::{CipherAlgorithm, DbKey, Dek, Kek};
 use super::schema::{open_connection, probe_read};
 use super::{
     meta, schema, Anchor, AnchorExpectation, LockReason, SessionConnGuard, SessionDekGuard,
-    VaultSession, BACKFILL_EVENTS, BACKUP_PREFIX, BACKUP_SUFFIX, JSONL_SYNC_KEY, MAX_BACKUPS,
+    VaultSession, BACKUP_PREFIX, BACKUP_SUFFIX, MAX_BACKUPS,
 };
+
+/// 锁库期 pending 审计上限（I80 §4.3）。总量 = 1（unlock）+ 8（biometric）
+/// + (16+1)（ssh，含丢弃行）+ (16+1)（one-shot，含丢弃行）= 43 行。
+///
+/// 聚合两类（unlock / biometric）永不溢出；按条两类超限都丢最旧一条并计入 `dropped`。
+const PENDING_SSH_LIMIT: usize = 16;
+const PENDING_ONE_SHOT_LIMIT: usize = 16;
+
+/// 生物识别失败原因：封闭集合（与 `biometric_ops::audit_failure` 的入参同源）。
+const PENDING_BIOMETRIC_LIMIT: usize = 8;
+
+/// 锁库期暂存的审计事件（I80 §4.4）。
+///
+/// 失败类按原因聚合计数、SSH 移除按指纹入队、其余事件入通用队列；
+/// 每类都有显式上限，超限丢最旧并计入 `dropped`。
+///
+/// 每条记录自带**事件发生时刻**：flush 时逐行写各自的时间戳，而不是统一盖 flush 时刻
+/// 或「最后一条事件时刻」——否则批量移除里先发生的那几条会被后发生的事件时间污染。
+#[derive(Debug, Default)]
+struct PendingAudit {
+    unlock_failures: u64,
+    unlock_last_at: i64,
+    biometric_failures: BTreeMap<String, (u64, i64)>,
+    ssh_removed: Vec<(String, i64)>,
+    ssh_dropped: u64,
+    ssh_dropped_at: i64,
+    one_shot: Vec<(AuditEvent, Option<String>, i64)>,
+    one_shot_dropped: u64,
+    /// 首条被丢弃的 one-shot 事件类型：`dropped:{n}` 行需要一个合法事件名承载。
+    one_shot_dropped_event: Option<AuditEvent>,
+    one_shot_dropped_at: i64,
+}
+
+impl PendingAudit {
+    fn is_empty(&self) -> bool {
+        self.unlock_failures == 0
+            && self.biometric_failures.is_empty()
+            && self.ssh_removed.is_empty()
+            && self.ssh_dropped == 0
+            && self.one_shot.is_empty()
+            && self.one_shot_dropped == 0
+    }
+}
 
 /// `E8` 的裁剪结果：只用于回收结果回报，不参与任何业务判定。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -31,162 +75,220 @@ pub struct PruneReport {
 pub struct SecurityDbState {
     pub(super) session: Arc<Mutex<Option<VaultSession>>>,
     db_path: String,
-    audit_dir: PathBuf,
     epoch: Arc<AtomicU64>,
     audit_retention_days: Arc<AtomicU32>,
-    /// 保留策略的生效时刻（秒）：策略注入时写入一次，之后只读。
-    ///
-    /// 与 `epoch` 分开：`epoch` 是会话代次（锁/解锁递增），这里是「策略从何时开始算」，
-    /// 观测条目 `E11` 的 `policy.effective_since` 直接用它，不重新读时钟。
-    audit_effective_since: Arc<AtomicI64>,
+    pending_audit: Arc<Mutex<PendingAudit>>,
 }
 
 impl SecurityDbState {
     pub fn new(db_path: &str) -> Self {
-        // 审计 JSONL 与 `security.db` 同级（`<data>/security/audit/`），不进仓库、不加密。
-        let audit_dir = Path::new(db_path)
-            .parent()
-            .map(|parent| parent.join("audit"))
-            .unwrap_or_else(|| PathBuf::from("audit"));
         Self {
             session: Arc::new(Mutex::new(None)),
             db_path: db_path.to_string(),
-            audit_dir,
             epoch: Arc::new(AtomicU64::new(0)),
             // 未注入前不清理：库层不读配置，也不在无显式保留策略时删用户数据。
             audit_retention_days: Arc::new(AtomicU32::new(0)),
-            audit_effective_since: Arc::new(AtomicI64::new(chrono::Utc::now().timestamp())),
+            pending_audit: Arc::new(Mutex::new(PendingAudit::default())),
         }
     }
 
-    pub fn audit_dir(&self) -> &Path {
-        &self.audit_dir
-    }
-
-    /// 设置 JSONL 审计文件的保留天数（`0` = 不清理），并把生效时刻记为本刻。
+    /// 设置审计保留天数（`0` = 不清理）。
     ///
     /// 由 app 层从 `AppConf` 注入：库层不读配置文件，避免在库内部做隐式 I/O，
-    /// 也避免测试被本机配置污染。生效时刻与天数必须**同一次**写入，
-    /// 否则 `E11` 的 `policy.effectiveSince` 与实际裁剪截止时刻对不上（I61 §3.5）。
+    /// 也避免测试被本机配置污染。**不记录「生效时刻」**：清扫只按当前时间减保留期算截止，
+    /// 任何「策略从何时开始算」的下界都会让历史行永远被保护、清扫空转（I80 §4.6）。
     pub fn set_audit_retention_days(&self, days: u32) {
         self.audit_retention_days.store(days, Ordering::SeqCst);
-        self.audit_effective_since
-            .store(chrono::Utc::now().timestamp(), Ordering::SeqCst);
     }
 
     pub fn audit_retention_days(&self) -> u32 {
         self.audit_retention_days.load(Ordering::SeqCst)
     }
 
-    pub fn audit_writer(&self) -> AuditJsonlWriter {
-        AuditJsonlWriter::new(self.audit_dir.clone())
+    /// 库不可用（锁库期 / 恢复通道 / 重置后）的审计落点：只入内存 pending，解锁后统一 flush。
+    ///
+    /// 返回 `()`：审计失败只 `warn`，不阻断业务（规格 §4）。
+    pub fn record_locked_event(&self, event: AuditEvent, detail: Option<&str>) {
+        let now = crate::types::now_millis();
+        let mut pending = self.pending_audit.lock().unwrap_or_else(|e| e.into_inner());
+        match event {
+            AuditEvent::VaultUnlockFailed => {
+                pending.unlock_failures += 1;
+                pending.unlock_last_at = now;
+            }
+            AuditEvent::BiometricFailed => {
+                let reason = detail.unwrap_or("unknown").to_string();
+                let counter = pending.biometric_failures.entry(reason).or_insert((0, now));
+                counter.0 += 1;
+                counter.1 = now;
+                if pending.biometric_failures.len() > PENDING_BIOMETRIC_LIMIT {
+                    let oldest = pending.biometric_failures.keys().next().cloned();
+                    if let Some(oldest) = oldest {
+                        pending.biometric_failures.remove(&oldest);
+                    }
+                }
+            }
+            AuditEvent::SshKeyRemoved => {
+                if pending.ssh_removed.len() >= PENDING_SSH_LIMIT {
+                    pending.ssh_removed.remove(0);
+                    pending.ssh_dropped += 1;
+                    pending.ssh_dropped_at = now;
+                }
+                pending
+                    .ssh_removed
+                    .push((detail.unwrap_or_default().to_string(), now));
+            }
+            _ => {
+                if pending.one_shot.len() >= PENDING_ONE_SHOT_LIMIT {
+                    let dropped = pending.one_shot.remove(0);
+                    pending.one_shot_dropped += 1;
+                    pending.one_shot_dropped_at = now;
+                    if pending.one_shot_dropped_event.is_none() {
+                        pending.one_shot_dropped_event = Some(dropped.0);
+                    }
+                }
+                pending
+                    .one_shot
+                    .push((event, detail.map(|value| value.to_string()), now));
+            }
+        }
+        let dropped = pending.ssh_dropped + pending.one_shot_dropped;
+        log::warn!(
+            "Audit event '{}' recorded while locked (pending dropped so far: {})",
+            event,
+            dropped
+        );
     }
 
-    /// 双写审计：已解锁时同时写 DB 与 JSONL，未解锁时只写 JSONL。
-    ///
-    /// 恢复通道（无连接）用 [`Self::audit_jsonl`]，不要走这里。
-    /// 返回 `()`：审计失败只 `warn`，不阻断业务（规格 §4）。
-    pub fn audit_dual(&self, event: AuditEvent, detail: Option<&str>) {
-        let writer = self.audit_writer();
+    /// 连接可用时直接写库，否则退回 pending（生物识别登记/撤销等双态事件用）。
+    pub fn audit_or_pending(&self, event: AuditEvent, detail: Option<&str>) {
         let guard = self.get_conn().ok();
-        let conn = guard.as_ref().and_then(|guard| guard.as_ref());
-        log_dual(conn, Some(&writer), event, detail)
-    }
-
-    /// 只写 JSONL：库不可用（恢复通道、重置后）的审计落点。
-    ///
-    /// 返回 `()`：审计失败只 `warn`，不阻断业务（规格 §4）。
-    pub fn audit_jsonl(&self, event: AuditEvent, detail: Option<&str>) {
-        let writer = self.audit_writer();
-        log_dual(None, Some(&writer), event, detail)
-    }
-
-    /// 解锁后补录 JSONL 中「库不可用期间」产生的事件。
-    ///
-    /// 去重键 `jsonl-{at}-{event}-{文件名}:{行号}` 保证重复解锁不重复插入；失败只 `warn`，不阻断解锁。
-    fn backfill_jsonl_audit(&self, conn: &Connection) {
-        if let Err(e) = self.try_backfill_jsonl_audit(conn) {
-            log::warn!("Audit jsonl backfill failed: {}", e);
+        match guard.as_ref().and_then(|guard| guard.as_ref()) {
+            Some(conn) => log(conn, event, detail),
+            None => self.record_locked_event(event, detail),
         }
     }
 
-    fn try_backfill_jsonl_audit(&self, conn: &Connection) -> Result<(), VaultError> {
-        let stored = meta::get_meta(conn, JSONL_SYNC_KEY)
-            .map_err(VaultError::Database)?
-            .and_then(|value| value.parse::<i64>().ok())
-            .unwrap_or(0);
-        // 游标在未来 = 时钟回拨或元数据损坏：按损坏处理，本次全量扫描一次（去重键挡重复），
-        // 否则「回拨期间写入」的记录会因早于游标而永久漏补。补录结束后游标被改写成实际 max(at)，
-        // 下一轮自动回到增量路径。
-        let now = crate::types::now_millis();
-        let since_ms = if stored > now { 0 } else { stored };
-        let records = self.audit_writer().read_since(since_ms)?;
-        let max_at = records.iter().map(|record| record.at).max();
+    /// 解锁成功后把 pending 审计一次性落库（单事务），并执行保留期清扫。
+    ///
+    /// 单事务语义：要么全部入库并清空 pending，要么全部回滚、pending 原样保留；
+    /// 禁止逐条 `INSERT`，否则中途失败会留下「部分已入库、pending 未清空」的重复写入。
+    fn flush_pending_audit(&self, conn: &Connection) {
+        if let Err(e) = self.try_flush_pending_audit(conn) {
+            log::warn!(
+                "Audit pending flush failed, kept {} pending: {}",
+                self.pending_len(),
+                e
+            );
+        }
+    }
+
+    fn pending_len(&self) -> usize {
+        let pending = self.pending_audit.lock().unwrap_or_else(|e| e.into_inner());
+        let unlock = usize::try_from(pending.unlock_failures).unwrap_or(usize::MAX);
+        unlock
+            + pending.biometric_failures.len()
+            + pending.ssh_removed.len()
+            + pending.one_shot.len()
+            + usize::from(pending.ssh_dropped > 0)
+            + usize::from(pending.one_shot_dropped > 0)
+    }
+
+    fn try_flush_pending_audit(&self, conn: &Connection) -> Result<(), VaultError> {
+        let mut pending = self.pending_audit.lock().unwrap_or_else(|e| e.into_inner());
+        if pending.is_empty() {
+            return Ok(());
+        }
+
+        let mut rows: Vec<(AuditEvent, Option<String>, i64)> = Vec::new();
+        if pending.unlock_failures > 0 {
+            rows.push((
+                AuditEvent::VaultUnlockFailed,
+                Some(format!("wrong_password:{}", pending.unlock_failures)),
+                pending.unlock_last_at,
+            ));
+        }
+        for (reason, (count, last_at)) in pending.biometric_failures.iter() {
+            rows.push((
+                AuditEvent::BiometricFailed,
+                Some(format!("{reason}:{count}")),
+                *last_at,
+            ));
+        }
+        for (fingerprint, occurred_at) in pending.ssh_removed.iter() {
+            rows.push((
+                AuditEvent::SshKeyRemoved,
+                Some(fingerprint.clone()),
+                *occurred_at,
+            ));
+        }
+        for (event, detail, occurred_at) in pending.one_shot.iter() {
+            rows.push((*event, detail.clone(), *occurred_at));
+        }
+        // 丢弃计数显式落库，禁止静默丢弃（I80 §4.3）。
+        if pending.ssh_dropped > 0 {
+            rows.push((
+                AuditEvent::SshKeyRemoved,
+                Some(format!("dropped:{}", pending.ssh_dropped)),
+                pending.ssh_dropped_at,
+            ));
+        }
+        if pending.one_shot_dropped > 0 {
+            if let Some(event) = pending.one_shot_dropped_event {
+                rows.push((
+                    event,
+                    Some(format!("dropped:{}", pending.one_shot_dropped)),
+                    pending.one_shot_dropped_at,
+                ));
+            }
+        }
 
         let tx = conn
             .unchecked_transaction()
             .map_err(|e| VaultError::Database(e.to_string()))?;
-
-        for record in records
-            .iter()
-            .filter(|record| BACKFILL_EVENTS.contains(&record.event.as_str()))
-        {
-            // 自回响防护：既双写又在白名单内的事件（`dek_rotated` / `local_db_rebuilt`）在
-            // 原生行里已存在，按原生键跳过。只认非 `jsonl-` 行，否则同毫秒的补录行会互相
-            // 挡掉（那正是 V2.3 要解决的场景）。
-            let native_exists: bool = tx
-                .query_row(
-                    "SELECT 1 FROM security_audit_log \
-                     WHERE event_type = ?1 AND timestamp = ?2 AND id NOT LIKE 'jsonl-%' \
-                     LIMIT 1",
-                    rusqlite::params![record.event, record.at],
-                    |_| Ok(true),
-                )
-                .optional()
-                .map_err(|e| VaultError::Database(e.to_string()))?
-                .unwrap_or(false);
-            if native_exists {
-                continue;
-            }
-
-            // 去重键必须能区分同毫秒多条记录：`(文件名, 行号)` 是记录在文件里的稳定身份，
-            // 且历史行无需迁移（读入时现算）。前提是审计文件只追加、不重写/不压缩。
-            let origin = record.origin.as_deref().unwrap_or("unknown:0");
-            let id = format!("jsonl-{}-{}-{}", record.at, record.event, origin);
-            tx.execute(
-                "INSERT OR IGNORE INTO security_audit_log (id, event_type, detail, timestamp) \
-                 VALUES (?1, ?2, ?3, ?4)",
-                rusqlite::params![id, record.event, record.detail, record.at],
-            )
-            .map_err(|e| VaultError::Database(e.to_string()))?;
-        }
-
-        // 游标推进到「已处理的最大 at」：若用 now()，则本批尚未写入的记录会因时间更早而永久漏补。
-        // 无记录时保持原游标不动。
-        if let Some(max_at) = max_at {
-            meta::set_meta(&tx, JSONL_SYNC_KEY, &max_at.to_string())
-                .map_err(VaultError::Database)?;
+        for (event, detail, timestamp) in rows.iter() {
+            crate::audit::write_db_at(&tx, *event, detail.as_deref(), *timestamp)
+                .map_err(|e| VaultError::Database(e.to_string()))?;
         }
         tx.commit()
             .map_err(|e| VaultError::Database(e.to_string()))?;
 
-        // 保留清理（规格 §5 G12）：补录成功后才谈得上「文件已被补录」，判据用刚推进的
-        // 游标，**禁止用 `now`** —— 用 `now` 会把尚未补录的历史文件一起判为「可删」。
-        // 无记录时游标不动，也不清理（缺少「已补录到哪」的判据）。
-        if let Some(max_at) = max_at {
-            let report = self
-                .audit_writer()
-                .prune_before(max_at, self.audit_retention_days());
-            if report.removed > 0 || report.failed > 0 {
-                log::info!(
-                    "Audit jsonl prune before cursor {}: removed {} file(s), {} failure(s)",
-                    max_at,
-                    report.removed,
-                    report.failed
-                );
+        *pending = PendingAudit::default();
+        Ok(())
+    }
+
+    /// 保留期清扫：只删 `security_audit_log` 里超过保留天数的行。
+    fn sweep_audit(&self, conn: &Connection) {
+        let days = self.audit_retention_days();
+        match crate::audit::sweep_audit_retention(conn, crate::types::now_millis(), days) {
+            Ok(0) => {}
+            Ok(removed) => info!("Audit retention sweep removed {} row(s)", removed),
+            Err(e) => log::warn!("Audit retention sweep failed: {}", e),
+        }
+    }
+
+    /// 升级迁移（I80 §4.5 D8）：一次性、不可逆。
+    ///
+    /// 两件事：删掉遗留的 `security/audit` 明文目录；删掉由明文补录而来、带 `jsonl-` 前缀的
+    /// 历史行（它们不满足「每行都由持有 `db_key` 的连接写入」，留着就把明文血统带进权威表）。
+    /// 幂等：目录不存在、无匹配行时什么都不做；失败只 `warn`，不阻断解锁。
+    fn migrate_legacy_audit(&self, conn: &Connection) {
+        let legacy_dir = Path::new(&self.db_path)
+            .parent()
+            .map(|parent| parent.join("audit"));
+        if let Some(dir) = legacy_dir {
+            if dir.exists() {
+                match std::fs::remove_dir_all(&dir) {
+                    Ok(()) => info!("Removed legacy audit dir {}", dir.display()),
+                    Err(e) => log::warn!("Failed to remove legacy audit dir: {}", e),
+                }
             }
         }
-        Ok(())
+        match conn.execute("DELETE FROM security_audit_log WHERE id LIKE 'jsonl-%'", []) {
+            Ok(0) => {}
+            Ok(removed) => info!("Removed {} legacy jsonl- audit row(s)", removed),
+            Err(e) => log::warn!("Failed to purge legacy jsonl- audit rows: {}", e),
+        }
     }
 
     pub fn init(
@@ -222,6 +324,10 @@ impl SecurityDbState {
         meta::set_vault_id(&conn, vault_id).map_err(VaultError::Database)?;
         meta::set_anchor(&conn, anchor).map_err(VaultError::Database)?;
 
+        // 新建库同样要消费 pending：重置仓库后的事件只能在此时落库（I80 §4.5）。
+        self.flush_pending_audit(&conn);
+        self.sweep_audit(&conn);
+
         let epoch = self.epoch.load(Ordering::SeqCst);
         let mut session = VaultSession::new(conn, dek, db_key, dek_version);
         session.kek = kek;
@@ -254,24 +360,18 @@ impl SecurityDbState {
         let anchor = meta::get_anchor(&session.conn).map_err(VaultError::Database)?;
         let anchor = anchor.ok_or(VaultError::VaultRollbackDetected)?;
         if anchor.meta_hash != expected.meta_hash || anchor.dek_version != expected.dek_version {
-            let writer = self.audit_writer();
-            log_dual(
-                Some(&session.conn),
-                Some(&writer),
+            log(
+                &session.conn,
                 AuditEvent::AnchorRollbackRejected,
                 Some("meta_or_dek_version"),
             );
             return Err(VaultError::VaultRollbackDetected);
         }
 
-        let writer = self.audit_writer();
-        log_dual(
-            Some(&session.conn),
-            Some(&writer),
-            AuditEvent::VaultUnlock,
-            None,
-        );
-        self.backfill_jsonl_audit(&session.conn);
+        log(&session.conn, AuditEvent::VaultUnlock, None);
+        self.migrate_legacy_audit(&session.conn);
+        self.flush_pending_audit(&session.conn);
+        self.sweep_audit(&session.conn);
 
         let epoch = self.epoch.load(Ordering::SeqCst);
         let mut session = session;
@@ -305,13 +405,7 @@ impl SecurityDbState {
             return Ok(());
         };
 
-        let writer = self.audit_writer();
-        log_dual(
-            Some(&session.conn),
-            Some(&writer),
-            AuditEvent::VaultLock,
-            Some(reason.as_str()),
-        );
+        log(&session.conn, AuditEvent::VaultLock, Some(reason.as_str()));
 
         let VaultSession {
             conn,
@@ -610,22 +704,6 @@ impl SecurityDbState {
         let backup_dir = Self::backup_dir_for(Path::new(&self.db_path))
             .map_err(|error| std::io::Error::other(error.to_string()))?;
         storage_stats::dir_stats(&backup_dir, is_backup_file)
-    }
-
-    /// `E11`：审计 JSONL 目录观测；口径与 `prune_before` 一致（只认 `audit-*.jsonl`）。
-    pub fn audit_stats(&self) -> std::io::Result<DirStats> {
-        self.audit_writer().stats()
-    }
-
-    /// `E11` 的策略自述：保留天数 + 策略生效时刻（秒）。
-    ///
-    /// 恒为 `Some`：`SecurityDbState` 一定持有一份「当前生效」的策略快照，
-    /// 取不到状态的场景由 provider 层返回 `None`（`policy` 两数字填 `null`）。
-    pub fn audit_policy(&self) -> Option<(u32, i64)> {
-        Some((
-            self.audit_retention_days(),
-            self.audit_effective_since.load(Ordering::SeqCst),
-        ))
     }
 }
 

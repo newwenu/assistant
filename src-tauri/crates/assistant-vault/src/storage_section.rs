@@ -1,4 +1,4 @@
-//! 安全域分区自述（I61 §3.10「可选功能分区自注册」/ §3.1.1）：`E7`–`E11` / `E16` 的条目清单、
+//! 安全域分区自述（I61 §3.10「可选功能分区自注册」/ §3.1.1）：`E7`–`E10` / `E16` 的条目清单、
 //! 策略、资格判据与回收入口。
 //!
 //! 只用本 crate 的自有普通类型：不依赖 app crate，也不依赖 `assistant-protocol`
@@ -20,7 +20,6 @@ const KEY_DB: &str = "security/security.db";
 const KEY_BACKUPS: &str = "security/backups";
 const KEY_REPO: &str = "security/vault";
 const KEY_RECOVERY: &str = "security/recovery";
-const KEY_AUDIT: &str = "security/audit";
 /// `E16` 条目 key：与 `segments` 的拼接值同形（单测守两者一致）。
 const KEY_CONF: &str = "security/vault-config.json";
 
@@ -254,29 +253,6 @@ const ENTRIES: &[VaultStorageEntry] = &[
         },
     },
     VaultStorageEntry {
-        entry: "E11",
-        key: KEY_AUDIT,
-        segments: &[SEGMENT, "audit"],
-        scope: VaultScope::Data,
-        coverage: VaultCoverage::RecursiveTree,
-        stats_mode: VaultStatsMode::Inline,
-        owner: "SecurityDb",
-        inventory: true,
-        decl: VaultEntryDecl {
-            action: VaultAction::SweepExpired,
-            eligibility: VaultEligibility::OwnerManaged,
-            reason: VaultReason::Expired,
-            policy: VaultPolicy::Config {
-                retention_days: None,
-                effective_since: None,
-            },
-            auto_active: true,
-            counts_self_logs: false,
-            risk: VaultRisk::Medium,
-            note: None,
-        },
-    },
-    VaultStorageEntry {
         entry: "E16",
         key: KEY_CONF,
         segments: &[SEGMENT, CONF_FILE],
@@ -348,11 +324,6 @@ impl VaultStorageSection {
             KEY_RECOVERY => storage_stats::tree_stats(&self.recovery_dir)
                 .map(VaultStats::from)
                 .map_err(|_| VaultSectionError::Unreadable),
-            KEY_AUDIT => self
-                .state
-                .audit_stats()
-                .map(VaultStats::from)
-                .map_err(|_| VaultSectionError::Unreadable),
             // `E16`：配置文件只读 `metadata`，与 core 侧同形（不存在 → 全零，非错误）。
             KEY_CONF => storage_stats::file_stats(&self.conf_path)
                 .map(VaultStats::from)
@@ -396,9 +367,8 @@ impl VaultStorageSection {
                     (VaultEligibility::NotEligible, VaultReason::UserData)
                 }
             }
-            // `E10` / `E11` 本期静态自述：清扫由 owner 自动路径负责，不给手动入口。
+            // `E10` 本期静态自述：清扫由 owner 自动路径负责，不给手动入口。
             KEY_RECOVERY => (VaultEligibility::OwnerManaged, VaultReason::Transient),
-            KEY_AUDIT => (VaultEligibility::OwnerManaged, VaultReason::Expired),
             // `E16`：配置文件承载用户设置，恒不可回收；观测失败只是「不知道」，仍是业务数据。
             KEY_CONF => match sample {
                 Some(_) => (VaultEligibility::NotEligible, VaultReason::BusinessData),
@@ -409,24 +379,17 @@ impl VaultStorageSection {
         Some(judged)
     }
 
-    /// 运行期策略：`E8` 自述 owner 常量份数，`E11` 自述当前生效的保留天数与生效时刻。
+    /// 运行期策略：`E8` 自述 owner 常量份数。
     pub fn policy(&self, key: &str) -> Option<VaultPolicy> {
         match key {
             KEY_BACKUPS => Some(VaultPolicy::Constant {
                 keep_count: Some(MAX_BACKUPS),
             }),
-            KEY_AUDIT => self
-                .state
-                .audit_policy()
-                .map(|(days, since)| VaultPolicy::Config {
-                    retention_days: Some(days),
-                    effective_since: Some(since),
-                }),
             _ => None,
         }
     }
 
-    /// 手动入口只含 `E8` 的 `PruneToLimit`：`E10` / `E11` 的 `SweepExpired` 是 owner 自动路径。
+    /// 手动入口只含 `E8` 的 `PruneToLimit`：`E10` 的 `SweepExpired` 是 owner 自动路径。
     pub fn reclaim_actions(&self) -> &'static [VaultAction] {
         &[VaultAction::PruneToLimit]
     }
@@ -474,7 +437,7 @@ mod tests {
 
     #[test]
     fn entries_are_well_formed() {
-        assert_eq!(ENTRIES.len(), 6);
+        assert_eq!(ENTRIES.len(), 5);
         assert_eq!(KEY_CONF, format!("{SEGMENT}/{CONF_FILE}"));
         for entry in ENTRIES {
             assert_eq!(entry.segments.join("/"), entry.key, "{}", entry.entry);
@@ -513,25 +476,13 @@ mod tests {
         let clone = section.clone();
         clone.state.set_audit_retention_days(7);
         assert_eq!(section.state.audit_retention_days(), 7);
-        let cloned = clone.policy(KEY_AUDIT).expect("E11 自述策略");
-        assert_eq!(cloned, section.policy(KEY_AUDIT).expect("E11 自述策略"));
-        match cloned {
-            VaultPolicy::Config {
-                retention_days,
-                effective_since,
-            } => {
-                assert_eq!(retention_days, Some(7));
-                assert!(effective_since.is_some());
-            }
-            other => panic!("unexpected policy: {other:?}"),
-        }
+        assert_eq!(clone.policy(KEY_BACKUPS), section.policy(KEY_BACKUPS));
     }
 
     #[test]
     fn missing_entries_are_zero_stats_and_locked_repo_is_still_observed() {
         let (section, _dir) = section();
         assert_eq!(section.stats(KEY_RECOVERY), Some(Ok(VaultStats::default())));
-        assert_eq!(section.stats(KEY_AUDIT), Some(Ok(VaultStats::default())));
         assert_eq!(section.stats(KEY_DB), Some(Ok(VaultStats::default())));
         assert_eq!(section.stats(KEY_CONF), Some(Ok(VaultStats::default())));
         // 锁定不构成观测豁免：`tree_stats` 只读 metadata，仓库仍须上报大小（I67 §3.8）。

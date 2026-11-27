@@ -7,9 +7,7 @@ use assistant_crypto::error::VaultError;
 
 pub use crate::dto::audit::AuditLogEntry;
 
-pub mod jsonl;
-
-pub use jsonl::{log_dual, AuditJsonlWriter, JsonlRecord, PruneReport};
+const MILLIS_PER_DAY: i64 = 86_400_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuditEvent {
@@ -118,11 +116,11 @@ impl fmt::Display for AuditEvent {
     }
 }
 
-/// 仅写 `security.db` 的审计入口（现有调用点的别名）。
+/// 审计唯一入口：写 `security_audit_log`。
 ///
 /// 返回 `()`：审计失败只 `warn`，从类型上消除调用方用 `?` 传播的可能（规格 §4）。
 pub fn log(conn: &Connection, event: AuditEvent, detail: Option<&str>) {
-    log_dual(Some(conn), None, event, detail)
+    let _ = write_db_at(conn, event, detail, crate::types::now_millis());
 }
 
 pub(crate) fn write_db_at(
@@ -144,6 +142,32 @@ pub(crate) fn write_db_at(
     })?;
 
     Ok(())
+}
+
+/// `security_audit_log` 的保留期清扫（I80 §4.6）。
+///
+/// `retention_days == 0` 不删任何行；否则只删 `timestamp < now - days * 86_400_000` 的行，
+/// 边界行（`timestamp == cutoff`）保留。**禁止**引入「策略生效时刻」下界：
+/// 该值每次启动都被重盖章为当前时刻，拿它当下界会让清扫永远空转。
+///
+/// `now_millis` 由调用方注入，便于单测确定性验证边界。
+pub fn sweep_audit_retention(
+    conn: &Connection,
+    now_millis: i64,
+    retention_days: u32,
+) -> Result<usize, VaultError> {
+    if retention_days == 0 {
+        return Ok(0);
+    }
+    let cutoff = now_millis.saturating_sub(i64::from(retention_days) * MILLIS_PER_DAY);
+    conn.execute(
+        "DELETE FROM security_audit_log WHERE timestamp < ?1",
+        params![cutoff],
+    )
+    .map_err(|e| {
+        warn!("Audit retention sweep failed: {}", e);
+        VaultError::Database(e.to_string())
+    })
 }
 
 pub fn path_digest(path: &str) -> String {
@@ -231,6 +255,11 @@ pub enum ParsedDetail {
     },
     EntryCount {
         entry_id: Option<String>,
+        count: i64,
+    },
+    /// `{label}:{n}`：首段是标签而非 UUID（锁库期聚合计数的 detail 形态，I80 §4.4）。
+    LabelCount {
+        label: String,
         count: i64,
     },
     Export {
@@ -330,9 +359,15 @@ pub fn parse_detail(detail: &str) -> ParsedDetail {
 
     if segments.len() == 2 {
         if let Some(count) = parse_count(segments[1]) {
-            return ParsedDetail::EntryCount {
-                entry_id: uuid_id(first),
-                count,
+            return match uuid_id(first) {
+                Some(id) => ParsedDetail::EntryCount {
+                    entry_id: Some(id),
+                    count,
+                },
+                None => ParsedDetail::LabelCount {
+                    label: first.to_string(),
+                    count,
+                },
             };
         }
     }

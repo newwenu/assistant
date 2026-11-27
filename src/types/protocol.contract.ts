@@ -46,7 +46,7 @@ export type AppConfDto = { theme: ThemeModeDto, language: string, hotkey: string
  */
 resultRetentionDays: number, 
 /**
- * 审计 JSONL 日文件保留天数；`0` 表示禁用清理（I50 §5 G12）。
+ * 审计表保留天数；`0` 表示禁用清理（I80 §4.6）。
  */
 auditRetentionDays: number, };
 export type ApprovalContextDto = { tier: ToolTierDto, behavior: ToolBehaviorDto, reasons: Array<ApprovalReasonDto>, preview: ApprovalPreviewDto | null, extensions: Array<ApprovalExtensionDto>, };

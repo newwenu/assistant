@@ -22,12 +22,12 @@ fn entry(title: &str) -> VaultEntryCreate {
 }
 
 fn audit_details(db: &SecurityDbState, event: &str) -> Vec<Option<String>> {
-    db.audit_writer()
-        .read_since(0)
+    let guard = db.get_conn().unwrap();
+    let conn = guard.as_ref().unwrap();
+    assistant_vault::audit::query_log(conn, 1000, None, Some(&[event.to_string()]))
         .unwrap()
         .into_iter()
-        .filter(|record| record.event == event)
-        .map(|record| record.detail)
+        .map(|entry| entry.detail)
         .collect()
 }
 
@@ -136,6 +136,7 @@ fn t_r8_screen_lock_writes_audit_with_reason() {
     db.lock_session(LockReason::ScreenLock).unwrap();
 
     assert!(db.is_locked());
+    unlock_at(&db, STRONG_PW).unwrap();
     let details = audit_details(&db, "vault_lock");
     assert!(
         details.iter().any(|d| d.as_deref() == Some("screen_lock")),
@@ -155,6 +156,7 @@ fn t_r9_app_exit_writes_audit_with_reason() {
     db.lock_session(LockReason::AppExit).unwrap();
 
     assert!(db.is_locked());
+    unlock_at(&db, STRONG_PW).unwrap();
     let details = audit_details(&db, "vault_lock");
     assert!(
         details.iter().any(|d| d.as_deref() == Some("app_exit")),

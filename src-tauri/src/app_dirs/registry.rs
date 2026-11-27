@@ -4,7 +4,7 @@
 // 不做路径拼接（拼接在 `roots.rs`）、不读配置、不访问磁盘。
 // 新增受管目录 = 加一个 `dir_name` 常量且加一条登记；只做前者由 V19 单测直接判红。
 //
-// 可选功能条目（`E7`–`E11` / `E16`）**不在这里**：它们由功能 crate 自述（见
+// 可选功能条目（`E7`–`E10` / `E16`）**不在这里**：它们由功能 crate 自述（见
 // `cmd::storage::section`），core 只保留首段事实 [`OPTIONAL_SEGMENTS`]（G16 / G19）。
 
 use assistant_config::conf_group::ConfGroup;

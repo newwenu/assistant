@@ -1,4 +1,4 @@
-//! 安全域受管目录的观测快照（I61 §3.10）：条目 `E7` / `E8` / `E11` 共用同一口径。
+//! 安全域受管目录的观测快照（I61 §3.10）：条目 `E7` / `E8` 共用同一口径。
 //!
 //! 只读、幂等、不持锁：管理器在 `spawn_blocking` 里调用，超时后线程仍会跑完，
 //! 因此这里不碰 `SecurityDbState::session` 锁，也不做任何写入。
@@ -37,7 +37,7 @@ pub fn file_stats(path: &Path) -> std::io::Result<DirStats> {
     Ok(stats)
 }
 
-/// 目录观测（`E8` / `E11`）：只统计 `accept` 认可的文件名，口径与各自的清理函数一致。
+/// 目录观测（`E8`）：只统计 `accept` 认可的文件名，口径与各自的清理函数一致。
 ///
 /// 目录不存在是正常空态，返回全零而不是错误；符号链接与非常规文件跳过、不降级。
 pub fn dir_stats<F>(dir: &Path, accept: F) -> std::io::Result<DirStats>
@@ -183,13 +183,13 @@ mod tests {
     fn dir_stats_counts_only_accepted_regular_files() {
         let dir = unique_dir("dir");
         std::fs::create_dir_all(&dir).expect("临时目录应可创建");
-        std::fs::write(dir.join("audit-20250101.jsonl"), b"1234").expect("写入应成功");
+        std::fs::write(dir.join("kept-20250101.log"), b"1234").expect("写入应成功");
         std::fs::write(dir.join("other.txt"), b"12").expect("写入应成功");
 
         let stats = dir_stats(&dir, |path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.ends_with(".jsonl"))
+                .is_some_and(|name| name.ends_with(".log"))
         })
         .expect("扫描应成功");
         assert_eq!(stats.count, 1);
