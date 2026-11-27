@@ -416,7 +416,7 @@ retryable 错误**不做自动重试**——重试由用户点击触发（`retry
 
 > **架构决策**：Rust 后端择优参考 BongoCat 的 workspace 多 crate 架构（编译隔离 + API 边界强制 + 独立测试）；ChatGPT 的 core 模块组织（cmd / conf / constant / setup / window）融入 `assistant-app` 根包。Tauri 2 CLI 要求二进制包位于 `src-tauri/` 根目录（`Cargo.toml` 同时含 `[package]` 与 `[workspace]`），因此 `assistant-app` 是根包而非子 crate。
 >
-> **目录事实不在此维护**（易过期）：顶层布局见 `CODE-STRUCTURE.md` §1；crate 依赖图、分层与边界见 `CODE-STRUCTURE.md` §4.5；逐文件路径 / 角色 / 导出 / 行数见 `CODE-INDEX.md`（脚本生成，勿手改）。
+> **目录事实不在此维护**（易过期）：顶层布局见 `CODE-STRUCTURE.md` §1；crate 依赖图、分层与边界见 `CODE-STRUCTURE.md` §4.5；逐文件路径 / 角色 / 导出 / 行数由 `npm run docs:index` 现生成到 `docs/CODE-INDEX.md`（产物不入库）。
 
 ---
 

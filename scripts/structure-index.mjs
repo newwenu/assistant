@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // 结构索引生成：把 src/ 与 src-tauri/ 的逐文件事实整体写成 docs/CODE-INDEX.md
 // 只做机械提取（路径 → 领域 / 角色 / 关键导出 / 行数），不含语义判断。
-// docs/CODE-INDEX.md 全文由本脚本产出，不含手写内容；
-// 手写语义（分层、边界、改动路由）留在 docs/CODE-STRUCTURE.md。
+// docs/CODE-INDEX.md **不入库**（见 .gitignore），每次按需现生成，因此不存在
+// 「入库版本是不是手改的」这个问题；手写语义（分层、边界、依赖方向、改动路由）留在
+// docs/CODE-STRUCTURE.md。
 //
-// 用法：
+// 用法（推荐 `npm run docs:index`）：
 //   node scripts/structure-index.mjs                   生成 docs/CODE-INDEX.md（全量）
 //   node scripts/structure-index.mjs frontend          仅前端 src/
 //   node scripts/structure-index.mjs rust              仅后端 src-tauri/
@@ -425,8 +426,8 @@ function main() {
   const head = [
     "# 代码结构索引（脚本生成）",
     "",
-    "> 全文由 `node scripts/structure-index.mjs` 生成，**请勿手改**；代码变动后重跑即刷新。",
-    `> 生成时间：${new Date().toISOString()}｜范围：${opts.scope}｜单文件导出名上限：${opts.maxExports}`,
+    "> 本文件**不入库**：运行 `npm run docs:index` 现生成，读到的永远是当前源码的事实。",
+    `> 范围：${opts.scope}｜单文件导出名上限：${opts.maxExports}`,
     "> 口径：只做机械提取（路径 → 领域 / 角色 / 关键导出 / 行数）；跳过测试、生成物与 `*.module.css`；测试替身单列，不计入生产合计。",
     "> 语义（分层、边界、依赖方向、改动路由）见 `docs/CODE-STRUCTURE.md`。",
     "",

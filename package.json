@@ -17,6 +17,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -b tsconfig.node.json",
     "check": "node scripts/check.mjs",
     "check:full": "node scripts/check.mjs --full",
+    "docs:index": "node scripts/structure-index.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "contract:gen": "npm run contract:gen:vault && npm run contract:gen:protocol && npm run contract:gen:shortcuts && npm run contract:gen:windows",

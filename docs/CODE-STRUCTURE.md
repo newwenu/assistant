@@ -1,9 +1,9 @@
 # 代码结构（语义层）
 
 > 性质：只写**索引生成不了的语义**——分层、边界、依赖方向、改动路由；不写逐文件清单与模块枚举（这类内容易过期）。
-> 逐文件事实（路径 / 领域 / 角色 / 关键导出 / 行数）见 `CODE-INDEX.md`：全文由 `node scripts/structure-index.mjs` 生成，勿手改，代码变动后重跑即刷新。
+> 逐文件事实（路径 / 领域 / 角色 / 关键导出 / 行数）**不入库**：运行 `npm run docs:index` 现生成到 `docs/CODE-INDEX.md`，读到的永远是当前源码事实，不存在手改版本。
 > 更新日期：2026-11-20。
-> 读法：找具体文件 → `CODE-INDEX.md`（Ctrl+F 路径或导出名）；找「改什么去哪」→ §8；找层与依赖方向 → §2 / §4.5。
+> 读法：找具体文件 → 先 `npm run docs:index`，再在 `docs/CODE-INDEX.md` 里 Ctrl+F 路径或导出名；找「改什么去哪」→ §8；找层与依赖方向 → §2 / §4.5。
 > 相关文档：`ARCHITECTURE.md`（组件职责与交互语义）、`FRONTEND.md`（UI 设计与参考项目）、`docs/store/crate-architecture.md`（后端 crate 规模与编译归属实测）、`docs/principle/CODE-SPLIT-PRINCIPLE.md`（文件拆分判据）、`vault-optional-build.md`（已归档，vault 可选构建）。
 
 ---
@@ -19,7 +19,7 @@
 | `src-tauri/capabilities/` | 权限清单 | 插件与窗口能力声明（vault 命令权限在 `vault.json`） |
 | `src-tauri/tauri.conf.json` / `Cargo.toml` | 应用配置 | 窗口定义、打包、feature 声明（`default = ["vault"]`） |
 | `config/features.json` | 功能清单 | 可选功能唯一事实源；前端 Vite define 与后端 Cargo feature 都据此派生 |
-| `scripts/` | 构建与维护脚本 | 构建前处理、契约校验、统一检查入口、规模探测、结构索引生成（`structure-index.mjs` → `docs/CODE-INDEX.md`）、可选功能构建校验、工具聚类、字体与图标生成 |
+| `scripts/` | 构建与维护脚本 | 构建前处理、契约校验、统一检查入口、规模探测、结构索引生成（`structure-index.mjs` → `npm run docs:index`，产物不入库）、可选功能构建校验、工具聚类、字体与图标生成 |
 | `docs/` | 文档 | `archived/`（按域分目录，冻结）、`store/`（活跃设计）、`analysis/`（预分析）、`principle/`（规范）、`achievement/`（待归档） |
 | `references/` | 参考源码 | 参考项目已分组；gitignored、不参与构建；引用写「项目名 + 相对其仓库根的路径」 |
 | `temp-backup/` | 临时区 | 备份与临时脚本产物，不参与构建 |
@@ -95,7 +95,7 @@
 
 ### 3.3 逐文件索引
 
-见 `CODE-INDEX.md` §1（脚本生成）。
+见 `docs/CODE-INDEX.md` §1（运行 `npm run docs:index` 现生成）。
 
 ### 3.4 可选功能的前端挂载
 
@@ -179,7 +179,7 @@ assistant-app (根包, src-tauri/src)
 
 ### 4.6 逐文件索引
 
-见 `CODE-INDEX.md` §2（脚本生成）。
+见 `docs/CODE-INDEX.md` §2（运行 `npm run docs:index` 现生成）。
 
 ### 4.7 可选功能的后端挂载
 
