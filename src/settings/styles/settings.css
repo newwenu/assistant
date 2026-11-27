@@ -527,7 +527,7 @@
 
 .storage-cleanup-mismatch {
   font-size: 11px;
-  color: var(--color-error, #ff4d4f);
+  color: var(--color-error);
 }
 
 .storage-residual {
@@ -580,7 +580,7 @@
 }
 
 .storage-residual-row:hover {
-  background: var(--color-border-secondary);
+  background: var(--color-bg-hover);
 }
 
 .storage-residual-row.is-over {
@@ -642,7 +642,7 @@
 }
 
 .storage-residual-over-icon {
-  color: var(--color-error, #ff4d4f);
+  color: var(--color-error);
 }
 
 .storage-residual-children-wrap {
@@ -685,7 +685,7 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 11px;
-  color: var(--color-text-quaternary);
+  color: var(--color-text-tertiary);
 }
 
 .storage-residual-child-name {
@@ -734,11 +734,11 @@
 }
 
 .storage-residual-status.is-warning {
-  color: var(--color-warning, #faad14);
+  color: var(--color-warning);
 }
 
 .storage-residual-status.is-error {
-  color: var(--color-error, #ff4d4f);
+  color: var(--color-error);
 }
 
 .storage-entry-col.is-num,

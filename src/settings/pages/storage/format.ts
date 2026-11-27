@@ -1,21 +1,20 @@
 import { translateKey } from "@/i18n";
 import { formatBytes } from "@/utils/formatBytes";
 
-export type TagTone = "neutral" | "success" | "warning" | "error" | "info";
+export type TagTone =
+  "neutral" | "hint" | "info" | "success" | "warning" | "error";
+
+const TAG_COLORS = {
+  neutral: "default",
+  hint: "cyan",
+  info: "processing",
+  success: "success",
+  warning: "warning",
+  error: "error",
+} as const satisfies Record<TagTone, string>;
 
 export function tagColor(tone: TagTone): string {
-  switch (tone) {
-    case "success":
-      return "success";
-    case "warning":
-      return "warning";
-    case "error":
-      return "error";
-    case "info":
-      return "processing";
-    default:
-      return "default";
-  }
+  return TAG_COLORS[tone];
 }
 
 export function formatTimestamp(ts: number): string {

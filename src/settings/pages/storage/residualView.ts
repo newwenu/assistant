@@ -64,10 +64,10 @@ const CLASS_ORDER = [
 
 const CLASS_TONES = {
   unregistered: "warning",
-  optionalNotMounted: "info",
+  optionalNotMounted: "hint",
   companion: "neutral",
   ignored: "neutral",
-  declared: "success",
+  declared: "info",
 } as const satisfies Record<string, TagTone>;
 
 const CHILD_LIMIT = 20;

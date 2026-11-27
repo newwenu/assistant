@@ -20,7 +20,7 @@ import {
   buildBlocks,
 } from "./entryColumns";
 import { entryDetailView, type EntryRowView } from "./entryView";
-import { bytesOrDash, countText } from "./format";
+import { bytesOrDash, countText, type TagTone } from "./format";
 import { groupNameText } from "./lexicon";
 import { EntryDetail } from "./EntryDetail";
 
@@ -252,14 +252,12 @@ export const EntryTable: React.FC<EntryTableProps> = ({
   );
 };
 
-function badgeColor(
-  tone: "neutral" | "success" | "warning" | "error" | "info",
-) {
+function badgeColor(tone: TagTone) {
   switch (tone) {
     case "warning":
-      return "var(--ant-color-warning)";
+      return "var(--color-warning)";
     case "error":
-      return "var(--ant-color-error)";
+      return "var(--color-error)";
     default:
       return "var(--color-text-tertiary)";
   }
