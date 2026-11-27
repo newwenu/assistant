@@ -920,13 +920,32 @@
       "add_custom_title": "添加自定义 {{format}} Provider",
       "custom_format": "自定义 {{format}}",
       "custom_format_detail": "任意 {{format}} 端点",
+      "empty_search": "没有匹配「{{query}}」的 Provider",
+      "clear_search": "清除搜索",
+      "select_search_placeholder": "搜索 Provider 或端点",
+      "select_empty_search": "没有匹配「{{query}}」的选项",
+      "saved": "Provider 已保存",
+      "save_failed": "保存失败：{{error}}",
+      "delete_failed": "删除失败：{{error}}",
+      "row": {
+        "key_configured": "密钥已配置",
+        "key_missing": "未配置密钥",
+        "models_count": "{{count}} 个模型"
+      },
+      "unsaved": {
+        "title": "放弃未保存的修改？",
+        "content": "关闭后当前修改将丢失。",
+        "badge": "未保存",
+        "ok": "放弃"
+      },
+      "section": {
+        "advanced": "高级"
+      },
       "description": {
-        "local": "输入端点地址，确保服务已在本地运行。",
-        "edit": "修改后保存即可生效。留空 API Key 则保留原密钥。",
-        "add": "输入 API Key，密钥将加密存储。"
+        "local": "输入端点地址，确保服务已在本地运行。"
       },
       "confirm_delete": {
-        "title": "确认删除此 Provider？",
+        "title": "删除 {{name}}？",
         "content": "删除后，使用此 Provider 的对话将保留，但需要重新选择 Provider 才能继续对话"
       },
       "format": {
@@ -965,30 +984,30 @@
         "type": {
           "label": "Provider ID",
           "placeholder": "小写英文，如 my-gateway",
-          "default_hint": "留空则使用当前格式的默认值 {{type}}",
-          "required": "请输入 ID"
+          "default_hint": "留空则使用当前格式的默认值 {{type}}"
         },
         "api_key": {
           "label": "API Key",
-          "keep": "保留原密钥",
+          "change": "更换密钥",
+          "missing": "未配置",
           "required": "请输入 API Key",
           "required_first": "请先输入 API Key",
-          "encrypted_hint": "密钥仅以本机混淆形式保存，同机进程可读取，并非保密存储",
-          "keep_hint": "留空则保留原密钥"
+          "encrypted_hint": "密钥仅以本机混淆形式保存，同机进程可读取，并非保密存储"
         },
         "base_url": { "label": "Base URL", "required": "请输入 Base URL" },
         "default_model": {
           "label": "默认模型",
-          "placeholder": "获取模型后选择或手动输入"
+          "placeholder": "获取模型后选择"
         },
         "fetch_models": "获取模型",
         "models_fetched": "获取到 {{count}} 个模型",
         "models_fetch_failed": "获取模型列表失败: {{error}}",
         "models_more": "还有 {{count}} 个模型...",
-        "attachment_support": {
-          "supported": "支持附件",
-          "unsupported": "不支持附件",
-          "unknown": "未知"
+        "models_empty": "尚未获取模型，点击「获取模型」",
+        "capability": {
+          "vision": "视觉",
+          "pdf": "PDF",
+          "attachment": "附件"
         }
       }
     },

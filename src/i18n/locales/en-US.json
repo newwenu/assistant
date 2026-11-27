@@ -944,13 +944,32 @@
       "add_custom_title": "Add Custom {{format}} Provider",
       "custom_format": "Custom {{format}}",
       "custom_format_detail": "Any {{format}} endpoint",
+      "empty_search": "No providers match \"{{query}}\"",
+      "clear_search": "Clear search",
+      "select_search_placeholder": "Search providers or endpoints",
+      "select_empty_search": "No options match \"{{query}}\"",
+      "saved": "Provider saved",
+      "save_failed": "Save failed: {{error}}",
+      "delete_failed": "Delete failed: {{error}}",
+      "row": {
+        "key_configured": "Key configured",
+        "key_missing": "No key",
+        "models_count": "{{count}} models"
+      },
+      "unsaved": {
+        "title": "Discard unsaved changes?",
+        "content": "Closing now will lose your edits.",
+        "badge": "Unsaved",
+        "ok": "Discard"
+      },
+      "section": {
+        "advanced": "Advanced"
+      },
       "description": {
-        "local": "Enter endpoint URL, make sure the service is running locally.",
-        "edit": "Save changes to apply. Leave API Key empty to keep the original key.",
-        "add": "Enter API Key, it will be stored encrypted."
+        "local": "Enter endpoint URL, make sure the service is running locally."
       },
       "confirm_delete": {
-        "title": "Delete this Provider?",
+        "title": "Delete {{name}}?",
         "content": "After deletion, conversations using this Provider will be preserved, but you need to select a new Provider to continue"
       },
       "format": {
@@ -989,16 +1008,15 @@
         "type": {
           "label": "Provider ID",
           "placeholder": "lowercase, e.g. my-gateway",
-          "default_hint": "Leave empty to use the default for this format: {{type}}",
-          "required": "Please enter an ID"
+          "default_hint": "Leave empty to use the default for this format: {{type}}"
         },
         "api_key": {
           "label": "API Key",
-          "keep": "Keep original key",
+          "change": "Change key",
+          "missing": "Not configured",
           "required": "Please enter API Key",
           "required_first": "Please enter API Key first",
-          "encrypted_hint": "Stored locally in obfuscated form only; other local processes can read it, so this is not confidential storage",
-          "keep_hint": "Leave empty to keep the original key"
+          "encrypted_hint": "Stored locally in obfuscated form only; other local processes can read it, so this is not confidential storage"
         },
         "base_url": {
           "label": "Base URL",
@@ -1006,16 +1024,17 @@
         },
         "default_model": {
           "label": "Default Model",
-          "placeholder": "Fetch models or enter manually"
+          "placeholder": "Pick one after fetching models"
         },
         "fetch_models": "Fetch Models",
         "models_fetched": "Fetched {{count}} models",
         "models_fetch_failed": "Failed to fetch models: {{error}}",
         "models_more": "{{count}} more models...",
-        "attachment_support": {
-          "supported": "Attachments",
-          "unsupported": "No attachments",
-          "unknown": "Unknown"
+        "models_empty": "No models yet — click Fetch Models",
+        "capability": {
+          "vision": "Vision",
+          "pdf": "PDF",
+          "attachment": "Attachments"
         }
       }
     },
