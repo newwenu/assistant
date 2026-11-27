@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import zhCN from "@/i18n/locales/zh-CN.json";
-import enUS from "@/i18n/locales/en-US.json";
+import { enUS, zhCN } from "@/i18n/locales/index.generated";
 import i18n from "@/i18n";
 import {
   actionText,
@@ -31,26 +30,6 @@ const ENTRY_KEYS = [
   "config.json",
   "orb-config.json",
   "mascot-config.json",
-] as const;
-
-const ENTRY_NAME_PATHS = [
-  "attachments",
-  "attachments_derived",
-  "tool_results",
-  "tool_index",
-  "tool_scratch",
-  "mascot_assets",
-  "assistant_db",
-  "security_security_db",
-  "security_backups",
-  "security_vault",
-  "security_recovery",
-  "logs",
-  "crashes",
-  "EBWebView",
-  "config_json",
-  "orb_config_json",
-  "mascot_config_json",
 ] as const;
 
 function localeHas(locale: unknown, key: string): boolean {
@@ -85,16 +64,6 @@ describe("存储词表", () => {
       expect(name.length).toBeGreaterThan(0);
       expect(name).not.toBe(key);
     }
-  });
-
-  it("条目名称键在 zh-CN 与 en-US 都存在", () => {
-    const missing: string[] = [];
-    for (const name of ENTRY_NAME_PATHS) {
-      const path = `settings.storage.entries.names.${name}`;
-      if (!localeHas(zhCN, path)) missing.push(`zh-CN:${path}`);
-      if (!localeHas(enUS, path)) missing.push(`en-US:${path}`);
-    }
-    expect(missing).toEqual([]);
   });
 
   it("分组名命中覆盖表时本地化，未命中静默回退原文", () => {
@@ -250,13 +219,6 @@ describe("存储条目统计文案", () => {
   });
 
   it("noReportYet 表达「统计中」，与 staleReport「已过期」区分", () => {
-    expect(
-      localeHas(zhCN, "settings.storage.entries.availability.noReportYet"),
-    ).toBe(true);
-    expect(
-      localeHas(enUS, "settings.storage.entries.availability.noReportYet"),
-    ).toBe(true);
-
     expect(availabilityText("noReportYet")).toContain("统计中");
     expect(availabilityText("staleReport")).toContain("过期");
     expect(availabilityText("noReportYet")).not.toBe(

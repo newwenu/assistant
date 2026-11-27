@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import zhCN from "@/i18n/locales/zh-CN.json";
-import enUS from "@/i18n/locales/en-US.json";
+import { zhCN } from "@/i18n/locales/index.generated";
 import { readRepoFile } from "@/test-utils/paths";
 import {
   PERMISSION_AUDIT_OUTCOMES,
@@ -31,12 +30,11 @@ describe("permission 审计结果词表", () => {
     expect(new Set(backend)).toEqual(new Set(PERMISSION_AUDIT_OUTCOMES));
   });
 
-  it("每个 outcome 在 zh-CN 与 en-US 都有文案", () => {
+  it("每个 outcome 在 zh-CN 都有按命名约定拼出的文案键", () => {
     const missing: string[] = [];
     for (const outcome of PERMISSION_AUDIT_OUTCOMES) {
       const key = `settings.agent_mode.audit.outcome.${outcome}`;
-      if (!localeHas(zhCN, key)) missing.push(`zh-CN:${key}`);
-      if (!localeHas(enUS, key)) missing.push(`en-US:${key}`);
+      if (!localeHas(zhCN, key)) missing.push(key);
     }
     expect(missing).toEqual([]);
   });

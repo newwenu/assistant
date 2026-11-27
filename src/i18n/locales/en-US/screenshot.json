@@ -1,0 +1,16 @@
+{
+  "select_hint": "Drag to select (captures the monitor under the cursor). Enter to confirm, Esc to cancel",
+  "permission_guide": "Open System Settings → Privacy & Security → Screen Recording, grant access, then retry",
+  "err": {
+    "no_session": "The screenshot session expired; take another screenshot",
+    "token_invalid": "The screenshot session expired; take another screenshot",
+    "no_monitor": "No usable monitor found",
+    "capture_failed": "Screenshot failed",
+    "too_small": "Selection is too small",
+    "encode_failed": "Failed to process the screenshot",
+    "too_large": "Screenshot is too large; select a smaller area",
+    "archive_failed": "Failed to save the screenshot",
+    "permission_denied": "Screen Recording permission is required",
+    "cancel_failed": "Failed to cancel the screenshot"
+  }
+}

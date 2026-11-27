@@ -1,0 +1,125 @@
+{
+  "navigation": {
+    "general": { "title": "General" },
+    "appearance": { "title": "Appearance" },
+    "shortcuts": { "title": "Shortcuts" },
+    "providers": { "title": "Provider Management" },
+    "agents": { "title": "Agent Modes" },
+    "mcp": { "title": "MCP Servers" },
+    "resource": { "title": "Resource Monitor" },
+    "about": { "title": "About" },
+    "vault": "Password Vault",
+    "vault_settings": { "title": "Vault Settings" },
+    "chat_history": "Chat History",
+    "agent_observation": "Agent Observation",
+    "agent_orchestration": "Agent Orchestration",
+    "settings": "Settings",
+    "category": {
+      "general": "General",
+      "provider": "Provider",
+      "vault": "Security",
+      "about": "About"
+    }
+  },
+  "actions": {
+    "saved": "Saved",
+    "save_failed": "Save failed",
+    "save_failed_desc": "Settings could not be saved: {{error}}",
+    "save": "Save",
+    "cancel": "Cancel",
+    "more": "More",
+    "edit": "Edit",
+    "delete": "Delete",
+    "loading": "Loading...",
+    "confirm": "Confirm",
+    "retry": "Retry",
+    "refresh": "Refresh",
+    "export": "Export",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copy_failed": "Copy failed, check clipboard permission",
+    "rename": "Rename",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "duplicate": "Duplicate",
+    "browse": "Browse",
+    "close": "Close",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "settings": "Settings",
+    "go_settings": "Go to Settings",
+    "collapse": "Collapse"
+  },
+  "or": "or",
+  "next": "Next",
+  "done": "Done",
+  "back": "Back",
+  "approval_rules": {
+    "title": "Approval rules",
+    "hint": "Rules apply in order and the later one wins; they can relax or tighten the level, but never override hard-protected paths.",
+    "empty": "No rules yet; the approval level alone decides.",
+    "row_index": "#{{index}}",
+    "order_hint": "Later rules win",
+    "none": "No rules",
+    "count": "{{count}} rule(s)",
+    "edit_in_settings": "Edit in settings",
+    "action_label": "Action",
+    "resource_label": "Resource",
+    "effect_label": "Effect",
+    "add": "Add rule",
+    "remove": "Remove",
+    "action_placeholder": "Pick or type an action",
+    "resource_placeholder": "Path / command / mcp:{server}:{tool} / *",
+    "resource_placeholder_path": "Absolute path; * means everything",
+    "delete_purge_hint": "A \"delete\" rule excludes permanent deletion (purge); add its own rule.",
+    "shortcuts": {
+      "execute": "Skip: commands",
+      "edit": "Skip: writes",
+      "read": "Confirm reads",
+      "mcp": "Confirm MCP",
+      "readOutput": "Confirm output",
+      "readScratch": "Confirm scratch"
+    },
+    "effect": {
+      "allow": "Run automatically",
+      "ask": "Ask every time",
+      "deny": "Always deny"
+    },
+    "errors": {
+      "tooMany": "At most {{limit}} rules; currently {{len}}",
+      "actionLength": "Rule #{{index}} action must be 1–{{limit}} characters",
+      "resourceLength": "Rule #{{index}} resource must be 1–{{limit}} characters",
+      "allowBottomLine": "Rule #{{index}} cannot run \"{{action}}\" automatically: it always needs approval",
+      "reservedTier": "Rule #{{index}} resource must not start with tier:; use the tier setting above instead"
+    }
+  },
+  "time": {
+    "just_now": "just now",
+    "minutes_ago": "{{count}} min ago",
+    "hours_ago": "{{count}} hr ago",
+    "yesterday": "Yesterday",
+    "today": "Today",
+    "last_7_days": "Last 7 Days",
+    "last_30_days": "Last 30 Days",
+    "earlier": "Earlier",
+    "pinned": "Pinned"
+  },
+  "window": {
+    "shortcut_register_failed": "Shortcut registration failed",
+    "shortcut_occupied": "{{id}} ({{binding}}) may be occupied by another app"
+  },
+  "theme": {
+    "system": "Follow System",
+    "light": "Light Mode",
+    "dark": "Dark Mode",
+    "switch_to": "Switch to {{label}}"
+  },
+  "errors": {
+    "reload": "Reload",
+    "technicalDetails": "Technical Details",
+    "featureCrashed": "{{feature}} encountered an error",
+    "retry": "Retry",
+    "moduleLoadFailed": "Module failed to load"
+  }
+}

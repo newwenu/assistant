@@ -1,0 +1,98 @@
+{
+  "viewport": "Canvas",
+  "zoom_in": "Zoom in",
+  "zoom_out": "Zoom out",
+  "zoom_reset": "Reset view",
+  "zoom_level": "Zoom",
+  "phase": {
+    "settle": "Admit & snapshot",
+    "decide": "Context & model",
+    "commit": "Persist & branch",
+    "tools": "Tool chain",
+    "wrap": "Iteration wrap"
+  },
+  "edge": {
+    "label": "Connector",
+    "untaken": "Not taken",
+    "idle": "Idle",
+    "passed": "Passed",
+    "active": "Active"
+  },
+  "exit": {
+    "failed": "Failed exit",
+    "cancelled": "Cancelled exit",
+    "stopped": "Stopped exit"
+  },
+  "legend": {
+    "edge_phase": "Edge phase",
+    "exit": "Exit"
+  },
+  "preset": {
+    "badge_builtin": "Built-in",
+    "badge_example": "Example data",
+    "readonly_hint": "Editable: applies to this view only; layout resets on reload",
+    "builtin_agent": {
+      "name": "Agent turn",
+      "description": "Built-in preset presenting a single agent turn orchestration"
+    },
+    "zone": {
+      "main_lane": "Main lane",
+      "branch_lane": "Branch lane: entered only when needed"
+    }
+  },
+  "card": {
+    "badge_example": "Example",
+    "category": {
+      "execution": "Execution card",
+      "container": "Container card"
+    },
+    "form": {
+      "turn": "Turn",
+      "tool": "Tool call",
+      "conversation": "Conversation",
+      "hitl": "Human-in-the-loop"
+    },
+    "name": {
+      "turn": "Turn card",
+      "tool": "Tool call card",
+      "conversation": "Conversation card",
+      "hitl": "Human-in-the-loop card",
+      "container": "Conversation container card"
+    },
+    "summary": {
+      "turn": "A model turn with its stage track",
+      "tool": "One tool call with its output",
+      "conversation": "Reading and writing conversation messages",
+      "hitl": "A question waiting for a human answer",
+      "container": "Holds a subgraph"
+    },
+    "stages": "Stage track",
+    "reference": "Ref",
+    "param": {
+      "model": "Model",
+      "budget": "Budget",
+      "toolset": "Tool set",
+      "command": "Command",
+      "timeout": "Timeout",
+      "sandbox": "Sandbox",
+      "session_key": "Session key",
+      "retain": "Retain",
+      "messages": "Messages",
+      "question": "Question",
+      "options": "Options",
+      "wait": "Wait limit",
+      "subgraph_nodes": "Subgraph nodes",
+      "iteration_limit": "Iteration limit",
+      "level": "Level"
+    },
+    "body": {
+      "output": "Output preview",
+      "messages": "Message stream",
+      "question": "Question text",
+      "subgraph": "Subgraph thumbnail"
+    }
+  },
+  "palette": {
+    "title": "Card palette"
+  }
+}

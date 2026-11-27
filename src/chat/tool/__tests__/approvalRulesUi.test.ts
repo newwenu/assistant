@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import zhCN from "@/i18n/locales/zh-CN.json";
-import enUS from "@/i18n/locales/en-US.json";
+import { enUS, zhCN } from "@/i18n/locales/index.generated";
 import { readRepoFile } from "@/test-utils/paths";
 
 const CARD_FILE = "src/chat/tool/ApprovalCard.tsx";

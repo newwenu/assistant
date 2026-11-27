@@ -1,0 +1,24 @@
+{
+  "search_placeholder": "搜索工具、页面、操作...",
+  "no_match": "没有匹配的命令",
+  "category": {
+    "tools": "工具",
+    "navigation": "导航",
+    "actions": "操作",
+    "external": "外部"
+  },
+  "action": {
+    "toggle_theme": "切换主题",
+    "toggle_theme_desc": "循环切换 亮色 → 暗色 → 跟随系统",
+    "random_tool": "随机工具",
+    "random_tool_desc": "随机打开一个工具",
+    "github_repo": "GitHub 仓库",
+    "github_repo_desc": "查看源代码",
+    "bug_report": "报告问题",
+    "bug_report_desc": "提交 Bug 或功能建议",
+    "setting_item": "设置项 · {{key}}",
+    "setting_page": "{{label}}设置",
+    "chat_history": "消息历史",
+    "chat_history_desc": "查看对话历史记录"
+  }
+}

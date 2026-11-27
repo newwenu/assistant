@@ -1,0 +1,467 @@
+{
+  "error": {
+    "ApiKeyMissing": "API Key Not Configured",
+    "AuthFailed": "Authentication Failed",
+    "RateLimited": "Rate Limited",
+    "ModelNotFound": "Model Unavailable",
+    "ContextOverflow": "Context Too Long",
+    "NetworkError": "Network Error",
+    "Timeout": "Request Timeout",
+    "ServerError": "Server Error",
+    "RequestRejected": "Request Rejected",
+    "ParseError": "Parse Error",
+    "Cancelled": "Cancelled",
+    "StreamError": "Stream Error",
+    "InternalError": "Internal Error",
+    "SessionBusy": "Session Busy",
+    "ConversationNotFound": "Conversation Not Found",
+    "ProviderNotFound": "Provider Not Found",
+    "Validation": "Invalid Request",
+    "StorageFailure": "Storage Failure",
+    "NoPendingInteraction": "Nothing to Submit",
+    "unknown_error": "Unknown error",
+    "retry_after_seconds": "Retry after {{count}}s",
+    "retry_after_minutes": "Retry after ~{{count}}min",
+    "category_network_message": "Unable to connect to the service. Please check your network and retry",
+    "category_auth_message": "API Key is invalid or expired. Please check your settings",
+    "category_rate_limit_message": "Too many requests. Please retry after a short wait",
+    "category_context_overflow_message": "The conversation exceeds the model's context window. Compress the context, start a new chat, or switch to a model with a larger context window, then retry.",
+    "category_timeout_message": "Service is taking too long to respond. Please retry",
+    "category_provider_quota_message": "Provider account quota is exhausted. Check your account or switch provider",
+    "category_provider_unavailable_message": "Provider service is temporarily unavailable. Please retry later",
+    "category_invalid_request_message": "The request format is invalid. Please check your input",
+    "category_content_policy_message": "Content violated safety policy. Please modify and retry",
+    "category_model_error_message": "The model encountered an error. Please retry or switch models",
+    "category_cancelled_message": "The request was cancelled",
+    "category_busy_message": "The session is still generating a reply. Please wait for it to finish, then retry",
+    "category_storage_message": "Local storage failed. Retrying will not help; copy the diagnostics and report this issue",
+    "category_unknown_message": "An unknown error occurred. Please retry or check diagnostics",
+    "action_wait_and_retry": "Wait & Retry",
+    "action_switch_model": "Switch Model",
+    "action_compress_context": "Compress Context",
+    "action_start_new_chat": "New Chat",
+    "action_copy_diagnostics": "Copy Diagnostics"
+  },
+  "context": {
+    "used": "Input",
+    "output": "Output",
+    "cache_read": "Cache Hit",
+    "cache_write": "Cache Write",
+    "reasoning": "Reasoning",
+    "cumulative": "Cumulative",
+    "source": "Source",
+    "source_provider": "Reported by provider",
+    "source_estimate_record": "Local estimate (provider did not report input tokens)",
+    "source_estimate_projection": "Local estimate (provider did not report usage)",
+    "no_messages": "No messages yet"
+  },
+  "errors": {
+    "renameFailed": {
+      "title": "Rename Failed",
+      "description": "Conversation rename was unsuccessful, please try again later"
+    },
+    "updateModelFailed": {
+      "title": "Model Switch Failed",
+      "description": "Model switch was unsuccessful, please try again later"
+    },
+    "updateModeFailed": {
+      "title": "Mode Switch Failed",
+      "description": "Mode switch was unsuccessful, please try again later"
+    },
+    "updateToolConfigFailed": {
+      "title": "Save Tool Config Failed",
+      "description": "The tool configuration was not saved; it has been rolled back"
+    },
+    "updateWorkspaceFailed": {
+      "title": "Switch Workspace Failed",
+      "description": "The workspace switch was unsuccessful; the previous value was kept"
+    },
+    "deleteMessageFailed": {
+      "title": "Delete Message Failed",
+      "description": "Message deletion was unsuccessful, please try again later"
+    },
+    "switchBranchFailed": {
+      "title": "Switch Branch Failed",
+      "description": "Branch switch was unsuccessful, please try again later"
+    },
+    "compactFailed": {
+      "title": "Compact Failed",
+      "description": "Conversation compaction was unsuccessful, please try again later"
+    }
+  },
+  "input": {
+    "placeholder": "Type a message...",
+    "placeholder_no_provider": "Please configure an AI Provider first",
+    "placeholder_full": "Conversation terminated — generate a handoff summary or start a new chat",
+    "placeholder_streaming": "Type next message, Enter will send after reply finishes...",
+    "send": "Send message",
+    "stop": "Stop generating",
+    "attach": "Attach",
+    "screenshot": "Screenshot",
+    "model_no_vision": "Current model does not support images",
+    "model_vision_unknown": "Cannot confirm whether this model supports images. Attachment kept; it will be treated as text if unsupported",
+    "too_many_images": "Maximum {{max}} images allowed",
+    "image_too_large": "Image size cannot exceed {{max}} MB",
+    "invalid_image_type": "Unsupported image format. Only PNG, JPEG, WebP, GIF, BMP, TIFF are supported",
+    "image_load_failed": "Image failed to load",
+    "image_retry": "Retry",
+    "image_offloaded": "Image offloaded",
+    "image_not_found": "Image not found",
+    "too_many_files": "Maximum {{max}} files allowed",
+    "file_too_large": "File size cannot exceed {{max}} MB",
+    "invalid_file_type": "Unsupported file type",
+    "import_failed": "Failed to import attachment, please retry"
+  },
+  "attachment": {
+    "missing_title": "Attachment file no longer exists",
+    "missing_description": "The file may have been cleaned up or deleted manually",
+    "open_failed_title": "Failed to open attachment",
+    "open_failed_description": "Check whether an application is associated with this file type"
+  },
+  "view": {
+    "no_provider_title": "Please configure an AI Provider first",
+    "no_provider_content": "Add an AI Provider in Settings to start chatting",
+    "no_provider_hint": "Configure an AI Provider to start chatting",
+    "provider_deleted_error": "The Provider for this conversation has been deleted. Please select a new Provider to continue",
+    "create_failed": "Failed to create conversation: {{error}}",
+    "provider_required": "Please configure an AI Provider first (add in Settings)"
+  },
+  "message": {
+    "loading_more": "Loading…",
+    "load_earlier": "Load earlier messages",
+    "scroll_to_bottom": "Back to bottom",
+    "edit": "Edit",
+    "regenerate": "Regenerate",
+    "fork": "Fork to new chat",
+    "confirm_delete_message": "Delete this message?",
+    "confirm_delete_subtree": "Will delete {{count}} message(s)",
+    "confirm_delete_subtree_desc": "This action cannot be undone",
+    "message_deleted": "Message deleted",
+    "delete_failed": "Delete failed",
+    "interrupted": "Interrupted",
+    "group": {
+      "process": "Process",
+      "steps": "{{count}} steps",
+      "thought": "Thinking",
+      "thoughts": "{{count}} thinking",
+      "failed": "{{count}} failed"
+    },
+    "identity": {
+      "unknown_mode": "Unknown mode",
+      "separator": "·",
+      "avatar": {
+        "builtin_chat": "Chat bubble",
+        "builtin_agent": "Robot",
+        "builtin_translate": "Translate",
+        "builtin_default": "Default"
+      }
+    }
+  },
+  "branch": {
+    "previous": "Previous version",
+    "next": "Next version",
+    "nearLimitHint": "Approaching branch limit ({{max}})",
+    "forkTitle": "Fork to new chat",
+    "forkMessage": "Copy the conversation up to this point into a new chat, so you can explore different directions from here.",
+    "forkHint": "The original conversation is unaffected and remains available.",
+    "forkAction": "Fork to new chat",
+    "atLimitDisableEdit": "Cannot edit — branch limit reached. Fork instead.",
+    "atLimitDisableRegenerate": "Cannot regenerate — branch limit reached. Fork instead.",
+    "streamingDisableEdit": "Wait for the response to finish before editing",
+    "streamingDisableRegenerate": "Wait for the response to finish before regenerating",
+    "streamingDisableFork": "Wait for the response to finish before forking"
+  },
+  "provider": {
+    "select_placeholder": "Select Provider"
+  },
+  "model": {
+    "placeholder": "Model",
+    "select_placeholder": "Select Model"
+  },
+  "mode": {
+    "placeholder": "Mode",
+    "select_placeholder": "Select Mode",
+    "group_chat": "Chat modes",
+    "group_agent": "Agent modes",
+    "switch_disabled_tooltip": "A reply is being generated; switching modes is unavailable"
+  },
+  "reasoning": {
+    "expand": "Show thinking",
+    "collapse": "Hide thinking",
+    "thinking": "Thinking…"
+  },
+  "tool": {
+    "status": {
+      "preparing": "Preparing",
+      "running": "Running",
+      "success": "Done",
+      "error": "Failed",
+      "awaiting_user": "Awaiting approval",
+      "cancelled": "Cancelled",
+      "missing": "Result missing"
+    },
+    "active_bar": {
+      "preparing": "Preparing {{name}} · {{time}}",
+      "preparing_anonymous": "Preparing tool · {{time}}",
+      "running": "Running {{name}} · {{time}}",
+      "running_anonymous": "Running tool · {{time}}"
+    },
+    "result_persisted": "Output saved to",
+    "result_size": "{{lines}} lines · {{size}}",
+    "result_truncated": "Truncated · {{scale}}",
+    "doc_jump": "Jump to line {{line}}",
+    "unit": {
+      "lines": "lines",
+      "items": "items",
+      "bytes": "bytes",
+      "unknown": "units"
+    },
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "no_result": "No output",
+    "approval": {
+      "title": "Approval required",
+      "remaining": "{{time}} left",
+      "expired": "Timed out",
+      "expired_decision": "Timed out; treated as denied",
+      "preview": "Expected",
+      "resources": "Scope",
+      "impact": "Impact",
+      "detection": "Detected",
+      "reasons": "Why",
+      "read_only": "A read-only operation requested confirmation (configuration issue)",
+      "destructive": "Irreversible · destructive",
+      "open_world": "Accesses outside the workspace",
+      "estimated": "Estimate based on arguments; may change at execution",
+      "approve": "Approve",
+      "deny": "Deny",
+      "session_allow": "Allow in this conversation",
+      "always": "Always allow",
+      "always_confirm": "No more prompts in any conversation; allows {{intents}} · revoke here. Continue?",
+      "deny_reason_open": "Add a reason",
+      "deny_reason_close": "Collapse",
+      "deny_reason_placeholder": "Optional: why deny (e.g. \"this directory must stay\", \"back up first\")",
+      "deny_reason_hint": "The model will see this · leaving it empty is the same as not filling it",
+      "tier": {
+        "sandbox": "Sandbox",
+        "os": "OS",
+        "external": "External"
+      },
+      "level": {
+        "none": "Run directly",
+        "workspace_write": "Workspace write",
+        "dangerous_only": "Cautious",
+        "all_os_tools": "Manual approval"
+      },
+      "level_hint": {
+        "none": "All automatic (except tool output reads)",
+        "workspace_write": "Reads and workspace writes run freely; .env*, .git/** and commands/deletions ask",
+        "dangerous_only": "Reads run freely; writes, commands and deletions ask",
+        "all_os_tools": "Every tool call asks"
+      },
+      "reason": {
+        "default_policy": "Default policy: {{rule}}",
+        "approval_level": "Approval level: {{level}}",
+        "project_rule": "Project rule: {{action}} {{resource}}",
+        "user_rule": "Approval rule: {{action}} {{resource}}",
+        "tier_ceiling": "Tier ceiling: {{tier}}",
+        "advisor": "AI advisor: {{rationale}}"
+      },
+      "verb": {
+        "call": "Call",
+        "mkdir": "Create directory",
+        "move": "Move",
+        "delete": "Delete",
+        "delete_dir": "Delete directory",
+        "delete_permanent": "Permanently delete",
+        "delete_dir_permanent": "Permanently delete directory",
+        "append": "Append to",
+        "create": "Create",
+        "overwrite": "Overwrite",
+        "create_or_overwrite": "Create or overwrite"
+      },
+      "consequence": {
+        "shell_read_only": "Read-only command",
+        "shell_network": "Network command",
+        "shell_destructive": "Destructive command",
+        "shell_unknown": "Impact undetermined",
+        "unrecoverable": "Skips the trash; unrecoverable",
+        "recoverable": "Moves to the trash; recoverable",
+        "link_only": "Removes the link only; target untouched",
+        "append_keep": "Existing content preserved",
+        "overwritten": "Existing content replaced",
+        "overwrite_if_exists": "Replaces the target only if it already exists",
+        "no_overwrite": "Will not overwrite an existing target"
+      },
+      "scale": {
+        "statements": "{{count}} chained statements",
+        "redirect": "Writes to {{target}}",
+        "lines_transition": "{{from}} lines → {{to}} lines",
+        "range_transition": "Lines {{from}}–{{to}} → {{lines}} lines",
+        "new_lines": "{{count}} new lines",
+        "lines_bytes": "{{lines}} lines · {{bytes}}",
+        "lines": "{{count}} lines",
+        "bytes": "{{bytes}}",
+        "entries": "{{count}} entries"
+      },
+      "boundary": {
+        "shell_inside": "Changes limited to the workspace",
+        "shell_outside": "Can write outside the workspace"
+      },
+      "object": {
+        "echo": "{{tool}} {{summary}}",
+        "pair": "{{source}} → {{target}}"
+      },
+      "intent": {
+        "unrecognized": "Unrecognized: {{action}}",
+        "action": {
+          "read": "Read",
+          "readToolOutput": "Read tool output",
+          "readScratch": "Read scratch",
+          "edit": "Edit",
+          "delete": "Delete",
+          "purge": "Permanently delete",
+          "execute": "Run command",
+          "mcp": "Call external tool"
+        }
+      },
+      "extension": {
+        "workspace": {
+          "inside": "Target inside the workspace",
+          "outside": "Target outside the workspace",
+          "partial": "Some targets outside the workspace"
+        },
+        "sandbox": {
+          "enforcement": {
+            "full": "Sandbox fully enforced",
+            "partial": "Sandbox partially enforced"
+          }
+        }
+      },
+      "scope": {
+        "session": "No more prompts for \"{{action}} {{object}}\" in this conversation; expires when the conversation ends · revoke here",
+        "always": "No more prompts in any conversation; allows {{intents}} · revoke here",
+        "intent_separator": ", "
+      },
+      "fold": {
+        "why": "Why ask",
+        "scope": "Granted scope",
+        "evidence": "Supporting evidence",
+        "arguments": "Full arguments",
+        "diagnostics": "Diagnostics",
+        "deny_consequence": "Denying means this operation will not run; the model receives the rejection and may try another approach",
+        "deny_consequence_label": "If you deny"
+      },
+      "diagnostic": {
+        "preview_truncated": "Preview truncated",
+        "preview_estimated": "Estimated from arguments",
+        "preview_source": "Backend preview",
+        "preview_unavailable": "Preview unavailable (whether the target exists is unknown)"
+      },
+      "evidence": {
+        "omitted": "{{count}} more lines omitted",
+        "truncated": "Truncated"
+      }
+    },
+    "question": {
+      "title": "Waiting for your input",
+      "remaining": "{{time}} left",
+      "expired": "Timed out",
+      "other": "Other",
+      "other_placeholder": "Type your answer…",
+      "submit": "Submit",
+      "submitting": "Submitting…",
+      "hint": "Answer every question to submit",
+      "multi_hint": "Multiple choice"
+    },
+    "toolbar": {
+      "summary": "{{enabled}}/{{total}} tools · up to {{tier}}",
+      "hint": "Conversation tool assembly · Approval level: {{level}} ({{hint}})"
+    },
+    "notice": {
+      "enabled": "Enabled {{names}}",
+      "disabled": "Disabled {{names}}",
+      "tier": "Tier ceiling set to {{tier}}",
+      "level": "Approval level set to {{level}}",
+      "rules": "Approval rules updated",
+      "separator": "; "
+    },
+    "startup": {
+      "pending": "Tools are getting ready; they will be available shortly",
+      "failed": "Tools unavailable: {{reason}}",
+      "unknown_reason": "unknown reason",
+      "retry": "Retry"
+    },
+    "panel": {
+      "title": "Tool assembly",
+      "enabled_count": "{{count}} enabled",
+      "tier_label": "Tier ceiling",
+      "level_label": "Approval level",
+      "set_default": "Set as mode default",
+      "set_default_hint": "Writes the current configuration back to the mode's initial value for new conversations",
+      "out_of_tier": "Beyond the ceiling, ignored",
+      "companion_of": "Available with {{base}}; the model enables it on demand",
+      "companion_blocked": "Enable {{base}} first",
+      "meta_badge": "Escalation",
+      "tool_desc": {
+        "read": "Read a text file with line numbers, paged by range",
+        "ls": "List a directory as an indented tree",
+        "glob": "Find files by name pattern",
+        "grep": "Search file contents by regex",
+        "write": "Create or overwrite a text file",
+        "edit": "Replace an exact fragment of a file",
+        "mkdir": "Create a directory (parents included)",
+        "move": "Move or rename a file or directory",
+        "delete": "Delete files or directories (moved to the recycle bin by default)",
+        "ask_user": "Ask you questions mid-run and wait for answers",
+        "super_read": "Read by line index: any range, in-line position, exact total lines",
+        "super_edit": "Replace a text range by line/column address; duplicates do not matter",
+        "request_tool": "List this turn's tools and request extra tools on demand",
+        "shell": "Run one command in the sandbox; returns the exit code and an output file path"
+      },
+      "set_default_done_title": "Default updated",
+      "set_default_done_desc": "New conversations with this mode start from the current tool configuration.",
+      "set_default_failed_title": "Failed to set default",
+      "set_default_failed_desc": "The mode's initial tool configuration was not updated."
+    }
+  },
+  "reasoning_depth": {
+    "label": "Thinking depth",
+    "default": "Default",
+    "off": "Off",
+    "on": "On",
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "minimal": "Minimal",
+    "xhigh": "Extra high",
+    "max": "Max",
+    "from_mode": "From mode: {{value}}",
+    "overridden": "Overridden for this conversation",
+    "unsupported": "Not supported by this endpoint: {{value}}"
+  },
+  "compact": {
+    "banner_title": "Conversation reached context limit",
+    "new_conversation": "New conversation",
+    "unlock": "Unlock conversation",
+    "unlock_confirm": "Unlocking may cause the conversation to reach the limit again. Continue?",
+    "generate_summary": "Generate handoff summary",
+    "generate_confirm": "This will generate a handoff summary and terminate the conversation. Continue?",
+    "error_title": "Summary generation failed",
+    "retry": "Retry",
+    "conversation_full": "Conversation is full, cannot send",
+    "summary_label": "Handoff Summary"
+  },
+  "retry": {
+    "retrying": "Retrying ({{attempt}}/{{max}})",
+    "countdown": "in {{seconds}}s…"
+  },
+  "orb": {
+    "conversation_list": "Conversation list",
+    "search_conversation": "Search conversations",
+    "view_all_in_main": "View all conversations in main window",
+    "search_more_in_main": "Search more results in main window",
+    "keep_expanded": "Keep expanded",
+    "stop_keep_expanded": "Stop keeping expanded"
+  }
+}

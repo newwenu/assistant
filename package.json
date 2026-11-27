@@ -17,6 +17,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -b tsconfig.node.json",
     "check": "node scripts/check.mjs",
     "check:full": "node scripts/check.mjs --full",
+    "i18n:index": "node scripts/gen-i18n-index.mjs",
+    "i18n:index:check": "node scripts/gen-i18n-index.mjs --check",
     "docs:index": "node scripts/structure-index.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

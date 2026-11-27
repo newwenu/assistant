@@ -1,0 +1,6 @@
+{
+  "toggle_to_mini": "Switch to mini window",
+  "toggle_to_normal": "Expand to full window",
+  "page_unsupported": "This page does not support mini mode",
+  "page_unsupported_desc": "This page needs the full window width; the current mode is kept."
+}

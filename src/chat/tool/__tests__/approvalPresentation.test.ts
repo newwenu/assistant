@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import zhCN from "@/i18n/locales/zh-CN.json";
+import { zhCN } from "@/i18n/locales/index.generated";
 import { repoPath } from "@/test-utils/paths";
 import type { ToolApprovalRequest } from "@/chat/core/chatTypes";
 import {

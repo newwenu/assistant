@@ -3,7 +3,7 @@ import { defineProviderPreset } from "./providerPresetRegistry";
 
 defineProviderFormat({
   id: "openai",
-  label: "settings.provider.format.openai",
+  label: "settings.provider.format.openai.label",
   description: "settings.provider.format.openai.description",
   needsApiKey: true,
   keyPlaceholder: "sk-...",
@@ -13,7 +13,7 @@ defineProviderFormat({
 
 defineProviderFormat({
   id: "responses",
-  label: "settings.provider.format.responses",
+  label: "settings.provider.format.responses.label",
   description: "settings.provider.format.responses.description",
   needsApiKey: true,
   keyPlaceholder: "sk-...",
@@ -23,7 +23,7 @@ defineProviderFormat({
 
 defineProviderFormat({
   id: "anthropic",
-  label: "settings.provider.format.anthropic",
+  label: "settings.provider.format.anthropic.label",
   description: "settings.provider.format.anthropic.description",
   needsApiKey: true,
   keyPlaceholder: "sk-ant-...",
@@ -33,7 +33,7 @@ defineProviderFormat({
 
 defineProviderFormat({
   id: "gemini",
-  label: "settings.provider.format.gemini",
+  label: "settings.provider.format.gemini.label",
   description: "settings.provider.format.gemini.description",
   needsApiKey: true,
   keyPlaceholder: "AIza...",
@@ -43,7 +43,7 @@ defineProviderFormat({
 
 defineProviderFormat({
   id: "local",
-  label: "settings.provider.format.local",
+  label: "settings.provider.format.local.label",
   description: "settings.provider.format.local.description",
   needsApiKey: false,
   color: "var(--color-success)",

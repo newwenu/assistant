@@ -1,0 +1,24 @@
+{
+  "search_placeholder": "Search tools, pages, actions...",
+  "no_match": "No matching commands",
+  "category": {
+    "tools": "Tools",
+    "navigation": "Navigation",
+    "actions": "Actions",
+    "external": "External"
+  },
+  "action": {
+    "toggle_theme": "Toggle Theme",
+    "toggle_theme_desc": "Cycle Light → Dark → Follow System",
+    "random_tool": "Random Tool",
+    "random_tool_desc": "Open a random tool",
+    "github_repo": "GitHub Repository",
+    "github_repo_desc": "View source code",
+    "bug_report": "Report Issue",
+    "bug_report_desc": "Submit a bug or feature request",
+    "setting_item": "Setting · {{key}}",
+    "setting_page": "{{label}} Settings",
+    "chat_history": "Chat History",
+    "chat_history_desc": "View conversation history"
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "title": "Agent 轮次观测",
+  "subtitle": "只读副本，不参与控制",
+  "instances": "观测实例",
+  "turn": {
+    "label": "第 {{index}} 轮",
+    "unnamed": "未编号轮次",
+    "background": "后台",
+    "active": "当前",
+    "evicted": "已淘汰（仅保留状态摘要）"
+  },
+  "graph": {
+    "exit": "出口",
+    "iteration": "圈数 {{iteration}}",
+    "active_edge": "活动边",
+    "forward": "正向",
+    "loop": "回边",
+    "unfinished": "未完成",
+    "now": "当前",
+    "iteration_band": "第 {{iteration}} 圈",
+    "loop_back": "本圈走完后回到「{{from}}」，开始下一圈"
+  },
+  "state": {
+    "pending": "未开始",
+    "running": "进行中",
+    "waiting": "等待中",
+    "finished": "已完成",
+    "error": "出错",
+    "skipped": "已跳过",
+    "cancelled": "已取消"
+  },
+  "status": {
+    "running": "进行中",
+    "completed": "完成",
+    "stopped": "停止",
+    "halted_by_budget": "预算耗尽",
+    "wrap_up": "收尾",
+    "cancelled": "取消",
+    "failed": "失败"
+  },
+  "source": {
+    "observed": "实测",
+    "derived": "推导",
+    "assumed": "补拉",
+    "observed_hint": "来自真实事件",
+    "derived_hint": "由静态模板推导",
+    "assumed_hint": "由补拉恢复，起点是猜的"
+  },
+  "node": {
+    "admit": "准入",
+    "prepare": "快照 + 投影",
+    "brake": "刹车",
+    "ladder": "上下文阶梯",
+    "model": "模型调用",
+    "persist-assistant": "assistant 行落库",
+    "branch": "判定",
+    "budget-split": "预算切分",
+    "pipeline": "工具流水线",
+    "after-tool": "工具后中间件",
+    "persist-tools": "工具结果落库",
+    "after-iteration": "迭代尾"
+  },
+  "short": {
+    "admit": "准入",
+    "prepare": "快照",
+    "brake": "刹车",
+    "ladder": "阶梯",
+    "model": "模型",
+    "persist-assistant": "助手行",
+    "branch": "判定",
+    "budget-split": "预算",
+    "pipeline": "工具",
+    "after-tool": "工具后",
+    "persist-tools": "结果行",
+    "after-iteration": "迭代尾"
+  },
+  "role": {
+    "admit": "校验本轮请求能否进入编排",
+    "prepare": "冻结输入并生成上下文投影",
+    "brake": "检查停止与预算信号，决定是否中断",
+    "ladder": "按预算裁剪上下文层级",
+    "model": "调用模型生成 assistant 回复",
+    "persist-assistant": "把 assistant 消息写入会话记录",
+    "branch": "判定继续、收尾还是转入工具",
+    "budget-split": "按剩余预算分配本轮额度",
+    "pipeline": "执行工具调用并回收结果",
+    "after-tool": "加工工具结果，决定是否回注上下文",
+    "persist-tools": "把工具结果写入会话记录",
+    "after-iteration": "收束本轮，决定是否进入下一圈"
+  },
+  "inspector": {
+    "summary": "汇总",
+    "timeline": "时间线",
+    "iteration": "迭代",
+    "measured": "已测得耗时",
+    "budget": "预算余量",
+    "assumed_cells": "补拉格子",
+    "transition": "状态迁移",
+    "process": "过程事实",
+    "derived_value": "推导值",
+    "no_facts": "暂无事实",
+    "detail": "细节",
+    "seconds": "{{value}} 秒",
+    "milliseconds": "{{value}} 毫秒",
+    "budget_none": "本轮未给出预算余量",
+    "budget_iterations": "剩余迭代",
+    "budget_tools": "剩余工具调用",
+    "budget_wall_time": "剩余时长"
+  }
+}

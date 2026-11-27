@@ -1,0 +1,982 @@
+{
+  "not_found": {
+    "title": "Page Not Found",
+    "description": "Settings page \"{{pageId}}\" was not found; it may belong to a disabled feature.",
+    "back": "Back to Settings Overview"
+  },
+  "load_conf_failed": "Failed to load settings; try again",
+  "overview": {
+    "title": "Settings Overview",
+    "subtitle": "View current configuration, click to open detailed settings",
+    "open_detail": "Details",
+    "on": "On",
+    "off": "Off",
+    "more_items": "{{count}} more…"
+  },
+  "general": {
+    "main": {
+      "title": "General Settings"
+    },
+    "language": { "label": "Language" },
+    "launch_at_login": {
+      "label": "Launch at Login",
+      "save_message": "Launch at login updated"
+    },
+    "close_to_tray": {
+      "label": "Close to Tray",
+      "extra": "Minimize to tray instead of quitting when closing the main window"
+    },
+    "stay_on_top": {
+      "label": "Stay on Top",
+      "save_message": "Stay on top updated"
+    },
+    "compact": {
+      "auto_compact": { "label": "Auto-terminate on context limit" },
+      "compact_threshold_percent_of_budget": {
+        "label": "Termination threshold (of usable budget)"
+      },
+      "compact_summary_prompt": {
+        "label": "Custom summary prompt",
+        "placeholder": "Leave empty to use default template"
+      },
+      "compact_summary_max_tokens": { "label": "Max summary length" }
+    },
+    "agent_tools": {
+      "title": "Agent Tools",
+      "description": "Approval behavior for tool execution",
+      "approval_timeout_secs": {
+        "label": "Approval Timeout (seconds)",
+        "description": "Longest time to wait for user confirmation; timing out counts as a denial. Leave empty for the default 120 seconds",
+        "placeholder": "Default 120"
+      },
+      "user_question_timeout_secs": {
+        "label": "Question Timeout (seconds)",
+        "description": "Longest time ask_user waits for an answer; timing out counts as unanswered and the turn continues. Use 0 for no limit, leave empty for the default 180 seconds",
+        "placeholder": "Default 180"
+      }
+    }
+  },
+  "appearance": {
+    "theme": {
+      "title": "Theme",
+      "label": "Theme Mode",
+      "save_message": "Theme switched",
+      "options": {
+        "system": "Follow System",
+        "light": "Light",
+        "dark": "Dark"
+      }
+    },
+    "orb_ball": {
+      "title": "Orb Ball",
+      "description": "Mascot rendering, colors, opacity, scale, etc."
+    },
+    "orb_panel": {
+      "title": "Orb Panel"
+    }
+  },
+  "orb": {
+    "opacity_percent": { "label": "Hover Opacity" },
+    "idle_opacity_percent": { "label": "Idle Opacity" },
+    "click_through": {
+      "label": "Click Through",
+      "extra": "When enabled, clicks pass through the orb to content below"
+    },
+    "hide_on_pointer_hover": { "label": "Hide on Hover" },
+    "hover_delay_ms": {
+      "label": "Hover Fade Duration (ms)",
+      "extra": "How long the orb takes to fade out on hover and fade back in after leaving; 0 switches instantly"
+    },
+    "always_on_top": { "label": "Always on Top" }
+  },
+  "mascot": {
+    "scene_group": {
+      "runtime": "Runtime state",
+      "ack": "Tone at reply end"
+    },
+    "scene": {
+      "idle": {
+        "label": "Idle",
+        "hint": "Default state when no chat is active"
+      },
+      "listening": {
+        "label": "Listening",
+        "hint": "Shown briefly when voice input is detected"
+      },
+      "stream_start_reasoning": {
+        "label": "Start reasoning",
+        "hint": "Stream starts and reasoning comes first"
+      },
+      "stream_start_tool_call": {
+        "label": "Start tool call",
+        "hint": "Stream starts and this turn already has a tool call"
+      },
+      "stream_start": {
+        "label": "Start reply",
+        "hint": "Stream starts and content is written directly"
+      },
+      "reasoning_end_tool_call": {
+        "label": "Reasoning end, to tool",
+        "hint": "Reasoning stream ends and a tool call follows"
+      },
+      "reasoning_end": {
+        "label": "Reasoning end, to content",
+        "hint": "Reasoning stream ends and content starts"
+      },
+      "stream_end": {
+        "label": "Stream end",
+        "hint": "Stream ends without matching any tone rule below"
+      },
+      "error": {
+        "label": "Error",
+        "hint": "Assistant message carries an error"
+      },
+      "ack_error": {
+        "label": "Error tone",
+        "hint": "Reply contains words like failed or unable"
+      },
+      "ack_warning": {
+        "label": "Warning tone",
+        "hint": "Reply contains words like caution or warning"
+      },
+      "ack_praise": {
+        "label": "Praise tone",
+        "hint": "Reply contains words like congratulations or awesome"
+      },
+      "ack_done_tool": {
+        "label": "Tool done tone",
+        "hint": "Reply contains words like done or success and a tool was used"
+      },
+      "ack_done": {
+        "label": "Done tone",
+        "hint": "Reply contains words like done or success"
+      },
+      "ack_writing": {
+        "label": "Writing tone",
+        "hint": "Reply mentions writing, creating or editing files"
+      },
+      "ack_reading": {
+        "label": "Reading tone",
+        "hint": "Reply mentions reading, finding or searching"
+      }
+    },
+    "renderer": {
+      "label": "Renderer",
+      "description": "Choose the mascot rendering method",
+      "svg": { "label": "SVG", "animated": "SVG Animation" },
+      "rive": {
+        "label": "Rive",
+        "idle_pose_rotation": "Idle Pose Rotation",
+        "custom_rive": {
+          "label": "Custom Rive File",
+          "extra": "Supports .riv files, replaces built-in mascot",
+          "save_message": "Rive file updated"
+        }
+      },
+      "gif": {
+        "label": "GIF",
+        "limitations": "In GIF mode, the assistant will not respond to chat state changes",
+        "border_radius": {
+          "label": "Border Radius",
+          "extra": "0 = square, 50 = circle"
+        },
+        "gif_src": {
+          "label": "GIF Source",
+          "extra": "Supports GIF/PNG/WebP file upload, or URL, local path, data URI",
+          "save_message": "GIF source updated"
+        }
+      }
+    },
+    "color": {
+      "primary": "Primary",
+      "secondary": "Secondary",
+      "apply": "Apply",
+      "reset": "Reset",
+      "applied": "Colors applied",
+      "apply_failed": "Apply failed: {{error}}"
+    }
+  },
+  "shortcuts": {
+    "main": {
+      "title": "Shortcuts"
+    },
+    "group": { "global": "Global Shortcuts", "main": "Main Window" },
+    "toggle_orb": "Show/Hide Orb",
+    "toggle_main": "Show/Hide Main Window",
+    "new_chat": "New Chat",
+    "command_palette": "Command Palette",
+    "capture_screenshot": "Screenshot",
+    "not_set": "Not Set",
+    "recording": "Press shortcut...",
+    "modified": "Modified",
+    "conflict": {
+      "same_group": "Same-group shortcut conflict",
+      "cross_group": "Cross-group shortcut conflict"
+    },
+    "save_message": "Shortcuts updated",
+    "reset_success": "Shortcuts reset to defaults",
+    "reset_default": "Reset to Defaults",
+    "search_placeholder": "Search shortcuts..."
+  },
+  "asset_picker": {
+    "pick_file": "Choose File",
+    "reset_default": "Reset to Default",
+    "url_placeholder": "Or enter URL / local path / data URI",
+    "installed": "File installed ({{size}} KB)",
+    "install_failed": "Install failed: {{error}}",
+    "reset_success": "Reset to default",
+    "reset_failed": "Reset failed: {{error}}",
+    "manifest": {
+      "open": "Edit manifest",
+      "title": "Custom Rive manifest",
+      "hint": "The manifest sits next to the asset and only carries intent that runtime introspection cannot infer. Omitted fields fall back to introspection and built-in defaults.",
+      "clear": "Clear manifest",
+      "saved": "Manifest saved",
+      "cleared": "Manifest cleared",
+      "save_failed": "Save failed: {{error}}",
+      "load_failed": "Load failed: {{error}}",
+      "state_machine": "State machine",
+      "state_machine_hint": "Omitted selects automatically",
+      "state_machine_placeholder": "State machine name",
+      "properties": "ViewModel property names",
+      "properties_hint": "Omitted uses introspection",
+      "property_pose": "Pose",
+      "property_viseme": "Viseme",
+      "property_primary_color": "Primary",
+      "property_secondary_color": "Secondary",
+      "poses": "Pose enum values",
+      "poses_hint": "Omitted uses introspection",
+      "visemes": "Viseme enum values",
+      "visemes_hint": "Omitted uses introspection",
+      "tags_placeholder": "Type and press Enter",
+      "scene_to_pose": "Scene to pose",
+      "scene_to_pose_hint": "Scenes are the real runtime triggers; omitted falls back to the default expression",
+      "scene_placeholder": "Auto match",
+      "legacy_face_to_pose": "Legacy expression mapping (disabled)",
+      "legacy_face_to_pose_hint": "Only used when a scene mapping is missing; migrate then clear",
+      "legacy_face_to_pose_count": "{{count}} entries left",
+      "legacy_migrate": "Migrate to scenes",
+      "legacy_clear": "Clear legacy",
+      "face_to_pose": "Expression to pose",
+      "face_to_pose_hint": "Omitted expressions match by name",
+      "face_to_pose_placeholder": "Auto match",
+      "idle_pose_cycle": "Idle pose cycle",
+      "idle_pose_cycle_hint": "Omitted uses all poses except idle"
+    }
+  },
+  "entity_list": {
+    "search_placeholder": "Search {{title}}"
+  },
+  "resource": {
+    "tab": {
+      "storage": "Storage",
+      "processTree": "Process Tree"
+    },
+    "column": {
+      "process": "Process",
+      "role": "Role",
+      "cpu": "CPU",
+      "memory": "Memory"
+    },
+    "summary": {
+      "self": "Self",
+      "subtree": "Whole tree",
+      "hostThreads": "Host threads",
+      "relation": "Self ⊆ whole tree; never added together",
+      "cpuNote": "Sum of single-core percentages; may exceed 100",
+      "memoryApprox": "≈ physical footprint",
+      "memoryNotDoubleCounted": "Excludes double-counted shared pages",
+      "pidCount": "{{count}} processes",
+      "sampledAt": "Measured at {{time}}"
+    },
+    "role": {
+      "host": "Host",
+      "webviewBrowser": "WebView browser",
+      "webviewRenderer": "WebView renderer",
+      "webviewGpu": "WebView GPU",
+      "webviewUtility": "WebView utility",
+      "webviewUnknown": "WebView process (type unknown)",
+      "otherChild": "Other child process"
+    },
+    "status": {
+      "notImplemented": "Process resource monitoring is not available on this platform",
+      "unreadable": "Failed to read process information",
+      "memoryUnavailable": "No additive memory basis on this platform",
+      "truncated": "This scan is incomplete (depth or entry limit reached)",
+      "cpuFirstSample": "No baseline in this sample",
+      "coverageSubtreeOnly": "Covers this process subtree only; processes that left the parent chain are invisible",
+      "coveragePlatformManaged": "WebView child processes are managed by the system and are not in this app's subtree",
+      "capabilitiesLoadFailed": "Failed to read capability declarations; process data is not shown"
+    },
+    "caliber": {
+      "winPrivate": "Private working set",
+      "linuxWorkingSet": "Working set (shared pages counted more than once)",
+      "macFootprint": "Physical footprint"
+    }
+  },
+  "storage": {
+    "title": "Storage Manager",
+    "toolbar": {
+      "refresh": "Refresh",
+      "sampled_at": "Snapshot at {{time}}",
+      "byte_basis": "Measured as file size",
+      "refresh_failed": "Refresh failed; showing the previous data"
+    },
+    "common": {
+      "load_failed": "Failed to load storage information",
+      "retry": "Retry",
+      "bytes_unknown": "—",
+      "count_value": "{{count}} items",
+      "time_unknown": "Unknown"
+    },
+    "attachments": {
+      "title": "Attachments",
+      "hint": "Grouped by conversation; deleting removes only the files you selected",
+      "delete_selected": "Delete selected ({{count}})",
+      "confirm_delete": {
+        "title": "Delete the selected attachments?",
+        "content": "This cannot be undone; the files are deleted permanently."
+      },
+      "deleted": "Removed {{count}} attachments, freed {{size}}",
+      "delete_failed": "Deletion failed; please retry",
+      "empty": "No attachments",
+      "size_warning": "Attachments take a lot of space; consider cleaning up",
+      "ledger": {
+        "total": "{{count}} attachments, {{size}}",
+        "shared": "{{size}} shared across conversations"
+      },
+      "orphan_group": "Attachments without a conversation"
+    },
+    "entries": {
+      "title": "Cleanup by storage item",
+      "hint": "Each item is measured by the module that owns it. Select Manage to view details, open the folder, or clean up; Cleanup only removes files that can be safely deleted within that item. To delete specific attachments, select them in Attachments above",
+      "cleanup_button": "Cleanup",
+      "manage_button": "Manage",
+      "open_dir_button": "Open folder",
+      "open_dir_unavailable": "This folder is missing or can't be opened",
+      "open_dir_failed": "Couldn't open folder: {{error}}",
+      "open_dir_failed_generic": "Couldn't open folder",
+      "columns": {
+        "name": "Item",
+        "size": "Size / items",
+        "policy": "Cleanup rule",
+        "cleanup": "Action"
+      },
+      "names": {
+        "attachments": "Attachment files",
+        "attachments_derived": "Attachment extraction cache",
+        "tool_results": "Tool result files",
+        "tool_index": "Tool index cache",
+        "tool_scratch": "Shell scratch files",
+        "mascot_assets": "Mascot assets",
+        "assistant_db": "Main database",
+        "security_security_db": "Security database",
+        "security_backups": "Security database backups",
+        "security_vault": "Vault",
+        "security_recovery": "Vault recovery temp files",
+        "logs": "Runtime logs",
+        "crashes": "Crash reports",
+        "EBWebView": "WebView settings and cache",
+        "config_json": "App config",
+        "vault_config_json": "Vault config",
+        "orb_config_json": "Orb config",
+        "mascot_config_json": "Mascot config"
+      },
+      "groups": {
+        "security": "Security-related"
+      },
+      "availability": {
+        "available": "Normal",
+        "missing": "Not found",
+        "locked": "Locked",
+        "unreadable": "Cannot read",
+        "unavailable": "Temporarily unavailable",
+        "notImplemented": "Not supported yet",
+        "noReportYet": "Measuring…",
+        "staleReport": "Data is out of date"
+      },
+      "eligibility": {
+        "eligible": "Can be cleaned up",
+        "notEligible": "Cannot be cleaned up",
+        "locked": "Locked",
+        "ownerManaged": "Managed by its module",
+        "notImplemented": "Cleanup not supported yet"
+      },
+      "reason": {
+        "orphan": "No longer referenced anywhere",
+        "expired": "Past the retention period",
+        "overLimit": "Above the item limit",
+        "derivedCache": "Cache that can be regenerated",
+        "transient": "Temporary file",
+        "referenced": "Still in use",
+        "userData": "Your personal data",
+        "businessData": "Application data",
+        "replayRisk": "History may not be restorable after deletion",
+        "locked": "File is in use or protected",
+        "noStats": "Size cannot be measured right now",
+        "noReclaimApi": "One-click cleanup not supported yet",
+        "externalOwner": "Managed by its module",
+        "policyDisabled": "Automatic cleanup is off",
+        "unknown": "Reason unknown"
+      },
+      "action": {
+        "none": "No cleanup action",
+        "deleteOrphans": "Remove unreferenced files",
+        "deleteSelected": "Delete selected",
+        "sweepExpired": "Remove expired files",
+        "pruneToLimit": "Remove old files above the limit",
+        "rebuildCache": "Clear cache",
+        "rotate": "Rotate old files automatically",
+        "clearAll": "Clear all temp files"
+      },
+      "policy": {
+        "source": {
+          "config": "Follows settings",
+          "constant": "Fixed rule",
+          "owner": "Owned by its module (not configurable)",
+          "none": "No automatic cleanup rule"
+        },
+        "retention": "Keep for {{days}} days",
+        "retention_disabled": "No retention limit",
+        "keep_count": "Keep at most {{count}}",
+        "max_bytes": "At most {{size}}",
+        "auto_active": "Automatic cleanup on"
+      },
+      "facts": {
+        "key": "Key",
+        "owner": "Measured by",
+        "layer": "Location",
+        "time_range": "Time range",
+        "oldest": "Oldest {{time}}",
+        "newest": "Newest {{time}}",
+        "observed_at": "Measured at",
+        "reclaimable": "Cleanable",
+        "reclaimable_value": "{{count}} items / {{size}}",
+        "cleanup_rule": "Cleanup rule",
+        "effective_since": "Rule active since {{time}}",
+        "mutable": "Can be changed",
+        "includes_derived": "Includes cache that can be regenerated",
+        "counts_self_logs": "Includes logs from this app",
+        "note": "Additional note"
+      },
+      "layer": {
+        "data": "Data directory",
+        "local": "Local directory"
+      }
+    },
+    "cleanup": {
+      "planning": "Preparing cleanup…",
+      "executing": "Cleaning up…",
+      "ok": "Run cleanup",
+      "cancel": "Cancel",
+      "dialog": {
+        "title": "Clean up \"{{entry}}\"?",
+        "body": "Will run: {{action}}; about {{count}} items, {{size}}.",
+        "key_hint": "Identifier: {{key}}",
+        "irreversible": "This cannot be undone."
+      },
+      "strong": {
+        "title": "Clean up high-risk storage item \"{{entry}}\"?",
+        "body": "Will run: {{action}}; about {{count}} items, {{size}}. Type \"{{key}}\" to confirm.",
+        "placeholder": "Type {{key}}",
+        "mismatch": "Input does not match; cannot continue"
+      },
+      "error": {
+        "busy": "Another cleanup is running; try again later",
+        "plan_expired": "Cleanup details expired; please start again",
+        "plan_not_found": "Cleanup details are no longer valid; please start again",
+        "not_allowed": "This storage item cannot be cleaned up right now",
+        "confirmation_required": "Please confirm before cleaning up",
+        "plan_failed": "Could not get cleanup details; please retry",
+        "execute_failed": "Cleanup failed: {{error}}"
+      },
+      "error_code": {
+        "permissionDenied": "Permission denied",
+        "io": "Read/write failed",
+        "ownerUnavailable": "The module responsible is unavailable",
+        "policyDisabled": "Automatic cleanup is off",
+        "locked": "File is in use or protected",
+        "unknown": "Unknown reason"
+      },
+      "result": {
+        "done": "Cleaned up {{count}} items, freed {{size}}",
+        "partial": "Partly done: cleaned {{count}} items, freed {{size}}, {{failed}} failed",
+        "failed": "Cleanup failed",
+        "skipped": "Nothing to clean up (it may have been used again)",
+        "scheduled": "Cleanup request registered; it will run on the next start"
+      }
+    },
+    "residual": {
+      "title": "Unregistered usage",
+      "read_only": "Read-only",
+      "hint": "Parts of the managed folders that are not yet counted by the list above, including small amounts inside registered folders that were not counted; not included in the total above",
+      "scan": "Scan",
+      "scanning": "Scanning…",
+      "rescan": "Scan again",
+      "retry_scan": "Retry scan",
+      "status": {
+        "neverRun": "Not scanned yet",
+        "running": "Scanning…",
+        "fresh": "Last scan: {{time}}",
+        "stale": "Last scan: {{time}} (may be out of date)",
+        "failed": "Last scan failed ({{time}})"
+      },
+      "notice": {
+        "failed_keep_last": "Scan failed; the numbers below are from the last successful scan",
+        "partial": "Only part of the folders was scanned; the numbers below may be lower than reality",
+        "truncated_more": "{{count}} more folders were not scanned",
+        "over_registered": "The recorded size is larger than the actual usage; the two measurements may disagree",
+        "empty": "Nothing unregistered to show",
+        "scan_failed": "Scan failed: {{error}}"
+      },
+      "columns": {
+        "name": "Name",
+        "class": "Type",
+        "scope": "Location",
+        "scan": "Scanned size",
+        "declared": "Recorded",
+        "residual": "Not counted"
+      },
+      "class": {
+        "declared": "Registered · not counted",
+        "optionalNotMounted": "Optional feature not enabled",
+        "companion": "Companion files",
+        "ignored": "Ignored",
+        "unregistered": "Unregistered"
+      },
+      "totals": {
+        "total": "Managed total: {{size}}",
+        "residual": "Of which unaccounted: {{size}}",
+        "unregistered": "Of which unregistered: {{count}}, {{size}}",
+        "unnameable": "{{count}} more cannot be named and are included in the total only",
+        "hint": "Total is everything scanned under the managed roots",
+        "lower_bound": "Some folders were not fully scanned; ≥ means at least this much"
+      },
+      "children": {
+        "more": "{{count}} more not shown"
+      }
+    }
+  },
+  "agent_mode": {
+    "title": "Agent Mode Management",
+    "add": "New Mode",
+    "edit": "Edit Mode",
+    "empty": "No agent modes",
+    "section": { "builtin": "Built-in Modes", "custom": "Custom Modes" },
+    "kind": {
+      "chat": "Chat",
+      "agent": "Agent"
+    },
+    "avatar": { "none": "Not set" },
+    "field": {
+      "name": {
+        "label": "Name",
+        "placeholder": "Mode name",
+        "required": "Please enter a mode name"
+      },
+      "description": {
+        "label": "Description",
+        "placeholder": "Mode description"
+      },
+      "avatar": {
+        "label": "Avatar",
+        "description": "Built-in avatars only; custom image upload is not supported yet"
+      },
+      "kind": { "label": "Type" },
+      "prompt": {
+        "label": "System Prompt",
+        "placeholder": "Leave empty to skip system prompt injection"
+      },
+      "model": { "label": "Model", "placeholder": "Follow chat model" },
+      "temperature": { "label": "Temperature" },
+      "max_tokens": { "label": "Max Tokens", "placeholder": "Default 4096" },
+      "reasoning_enabled": { "label": "Reasoning" },
+      "reasoning_effort": {
+        "label": "Reasoning Effort",
+        "placeholder": "Select reasoning effort",
+        "options": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      },
+      "max_tool_tier": {
+        "options": {
+          "sandbox": "Sandbox",
+          "os": "System",
+          "external": "External"
+        }
+      },
+      "approval_level": {
+        "options": {
+          "none": "Run directly",
+          "workspace_write": "Workspace write",
+          "dangerous_only": "Cautious",
+          "all_os_tools": "Manual approval"
+        }
+      }
+    },
+    "tool_assembly": {
+      "title": "Tool assembly",
+      "summary": "{{tier}} · {{level}} · {{count}} tools",
+      "enabled_count": "{{count}} enabled",
+      "tier_label": "Max tier",
+      "level_label": "Approval level",
+      "out_of_tier": "Above max tier, ignored",
+      "group_empty": "No tools in this tier",
+      "companion_of": "Available with {{base}}; the model enables it on demand",
+      "companion_blocked": "Enable {{base}} first",
+      "meta_badge": "Escalation",
+      "meta_hint": "When enabled, the model may request super tools; when off, it cannot escalate",
+      "load_failed": "Failed to load tools. Try again later.",
+      "hint": "Only affects conversations created later; adjust existing conversations inside the chat."
+    },
+    "grants": {
+      "title": "Authorized actions",
+      "description": "These operations are set to \"Always allow\" and no longer prompt. Revoking makes similar operations ask again.",
+      "empty": "No grants yet",
+      "revoke": "Revoke",
+      "revoked": "Grant revoked",
+      "revoke_failed": "Revoke failed: {{error}}",
+      "clear": "Clear all",
+      "clear_confirm": "Clear all grants? Operations set to \"Always allow\" will prompt again.",
+      "cleared": "All grants cleared",
+      "clear_failed": "Clear failed: {{error}}",
+      "load_failed": "Failed to load grants: {{error}}",
+      "scope": {
+        "session": "Session",
+        "global": "Global"
+      },
+      "set_global": "Make global",
+      "set_global_confirm": "This operation will no longer prompt in any conversation. Continue?",
+      "set_session": "Make session-only",
+      "set_session_title": "Make session-only",
+      "set_session_desc": "Choose the conversation this grant applies to; other conversations will prompt again.",
+      "set_session_placeholder": "Select a conversation",
+      "scope_changed": "Grant scope updated",
+      "scope_failed": "Failed to update scope: {{error}}"
+    },
+    "project_rules": {
+      "title": "Project rules",
+      "description": "Project rules live in .assistant/permissions.json in the workspace and use the same editor and validation as mode-level approval rules; saving creates the file when it does not exist. Project rules can only tighten approvals: the strictest result wins, so allow never loosens anything.",
+      "refresh": "Reload",
+      "save": "Save",
+      "revert": "Revert",
+      "unsaved": "Unsaved",
+      "save_ok_title": "Project rules saved",
+      "save_ok_desc": "Written to .assistant/permissions.json; it takes effect on the next turn.",
+      "save_failed_title": "Failed to save project rules",
+      "save_failed_desc": "Nothing was written. Check the rule contents and that the workspace is still writable.",
+      "content_empty": "(No file content read)",
+      "no_workspace": "No workspace registered yet; project rules only apply to conversations bound to a workspace.",
+      "workspace_placeholder": "Pick a workspace",
+      "path_unknown": "(path not available)",
+      "load_failed": "Failed to read project rules. Try again later.",
+      "state": {
+        "unbound": "No workspace",
+        "missing": "File missing",
+        "valid": "Active",
+        "invalid": "Invalid content"
+      },
+      "note": {
+        "unbound": "There are no project rules without a bound workspace.",
+        "missing": "This workspace has no project rules file yet; saving the rules below creates it.",
+        "valid": "Project rules are active: they only tighten approvals and never loosen the level or the mode's approval rules.",
+        "invalid": "The file exists but cannot be parsed; tool calls in this workspace will all be denied until it is fixed. The raw text below helps you locate the problem — save to overwrite it."
+      },
+      "overwrite_invalid": {
+        "title": "Overwrite the unparsable project rules file?",
+        "content": "The file cannot be parsed, so tool calls in this workspace are all denied. Saving overwrites the whole file with the current editor contents; the original cannot be recovered."
+      }
+    },
+    "audit": {
+      "title": "Permission decision history",
+      "description": "Read-only history of tool permission gateway decisions, newest first. Each filter change refetches the whole range; nothing is cached locally.",
+      "range": {
+        "all": "All time",
+        "24h": "Last 24 hours",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days"
+      },
+      "limit_value": "{{count}} per page",
+      "refresh": "Refresh",
+      "rows_count": "Showing {{count}} rows",
+      "page_prev": "Previous",
+      "page_next": "Next",
+      "page_info": "Page {{page}}",
+      "more_hint": "Earlier records exist — use the pager to continue",
+      "columns": {
+        "time": "Time",
+        "turn": "Conversation / turn",
+        "tool": "Tool",
+        "action": "Action",
+        "resource": "Resource",
+        "outcome": "Outcome"
+      },
+      "load_failed": "Failed to load permission decisions",
+      "empty": "No permission decisions in the selected range",
+      "column_resize": "Drag the divider to resize the column; double-click to restore the default width",
+      "turn": {
+        "conversation": "Conversation",
+        "conversation_id": "Conversation ID",
+        "turn_id": "Turn ID",
+        "iteration": "Iteration",
+        "iteration_value": "iteration {{count}}",
+        "unattributed_hint": "This row has no conversation attribution: grant management, workspace switches and ToolBox direct calls do not belong to a conversation turn; rows written before the migration are left unattributed."
+      },
+      "stats": {
+        "decisions": "{{count}} gateway decisions",
+        "deny_rate": "Deny rate",
+        "approve_rate": "Approval rate",
+        "deny_detail": "{{denied}} / {{total}} policy-evaluated rows",
+        "approve_detail": "{{approved}} / {{asked}} approval requests",
+        "excluded_hint": "Stats count gateway decision rows only: workspace switches, grant management and ToolBox direct calls are excluded; validation rejections and intent errors are not counted in the deny-rate denominator."
+      },
+      "outcome": {
+        "allowed": "Allowed by policy",
+        "grantHit": "Allowed by grant",
+        "denied": "Denied by policy",
+        "approved": "Approved once",
+        "sessionApproved": "Approved for session",
+        "alwaysApproved": "Always approved",
+        "rejected": "Rejected by user",
+        "timedOut": "Approval timed out",
+        "validateRejected": "Rejected by validation",
+        "intentError": "Intent evaluation failed",
+        "bypassed": "No permission intent"
+      }
+    },
+    "confirm_delete": {
+      "title": "Delete this mode?",
+      "content": "This action cannot be undone"
+    },
+    "confirm_reset": {
+      "title": "Reset to defaults?",
+      "content": "Reset prompt, temperature, max_tokens etc. of \"{{name}}\" to built-in defaults"
+    },
+    "deleted": "Deleted",
+    "delete_failed": "Delete failed: {{error}}",
+    "reset_success": "Reset to defaults",
+    "reset_failed": "Reset failed: {{error}}",
+    "saved": "Changes saved",
+    "created": "Mode created",
+    "save_failed": "Save failed: {{error}}"
+  },
+  "mcp": {
+    "add": "Add MCP Server",
+    "edit": "Edit MCP Server",
+    "empty": "No MCP servers configured",
+    "search_placeholder": "Search MCP servers",
+    "saved": "Saved",
+    "created": "MCP server created",
+    "save_failed": "Save failed: {{error}}",
+    "toggle_failed": "Failed to toggle: {{error}}",
+    "delete_failed": "Delete failed: {{error}}",
+    "section": {
+      "enabled": "Enabled",
+      "disabled": "Disabled"
+    },
+    "status": {
+      "stopped": "Stopped",
+      "starting": "Starting",
+      "ready": "Ready",
+      "error": "Error"
+    },
+    "isolation_notice": "Isolation boundary: MCP servers run locally with your user privileges. This page only gates them by tool name + approval key; it is not an OS sandbox.",
+    "env_masked_notice": "This server has {{count}} environment variable(s); values are never echoed back, so re-enter them when changing the launch config.",
+    "env_refill_required": "This server has {{count}} environment variable(s). Changing the launch config requires re-entering their values (values are never echoed back).",
+    "env_invalid": "These lines are not in KEY=VALUE form: {{lines}}",
+    "field": {
+      "id": "ID (read-only after creation)",
+      "name": "Name",
+      "name_placeholder": "e.g. filesystem",
+      "name_required": "Name is required",
+      "command": "Command",
+      "command_extra": "Executable or command name, not resolved through a shell",
+      "command_required": "Command is required",
+      "args": "Arguments",
+      "args_extra": "One argument per line",
+      "cwd": "Working directory",
+      "cwd_extra": "Leave empty to inherit the current process directory",
+      "env": "Environment variables",
+      "env_extra": "One KEY=VALUE per line; values are not echoed back, re-enter them when editing"
+    },
+    "confirm_delete": {
+      "title": "Delete MCP server \"{{name}}\"?",
+      "content": "Its tools will be removed from the tool list and in-flight calls will be terminated."
+    }
+  },
+  "provider": {
+    "title": "AI Provider settings",
+    "add": "Add provider",
+    "add_title": "Add provider",
+    "empty": "No providers configured",
+    "load_failed": "Failed to load providers; try again",
+    "connect": "Connect",
+    "edit_title": "Edit {{name}}",
+    "connect_title": "Connect {{name}}",
+    "add_custom_title": "Add Custom {{format}} Provider",
+    "custom_format": "Custom {{format}}",
+    "custom_format_detail": "Any {{format}} endpoint",
+    "empty_search": "No providers match \"{{query}}\"",
+    "clear_search": "Clear search",
+    "select_search_placeholder": "Search providers or endpoints",
+    "select_empty_search": "No options match \"{{query}}\"",
+    "saved": "Provider saved",
+    "save_failed": "Save failed: {{error}}",
+    "delete_failed": "Delete failed: {{error}}",
+    "row": {
+      "key_configured": "Key configured",
+      "key_missing": "No key",
+      "models_count": "{{count}} models"
+    },
+    "unsaved": {
+      "title": "Discard unsaved changes?",
+      "content": "Closing now will lose your edits.",
+      "badge": "Unsaved",
+      "ok": "Discard"
+    },
+    "section": {
+      "advanced": "Advanced"
+    },
+    "description": {
+      "local": "Enter endpoint URL, make sure the service is running locally."
+    },
+    "confirm_delete": {
+      "title": "Delete {{name}}?",
+      "content": "After deletion, conversations using this Provider will be preserved, but you need to select a new Provider to continue"
+    },
+    "format": {
+      "openai": {
+        "label": "OpenAI Compatible",
+        "description": "Chat Completions /v1 endpoint"
+      },
+      "responses": {
+        "label": "OpenAI Responses",
+        "description": "Responses /v1/responses endpoint"
+      },
+      "anthropic": {
+        "label": "Anthropic Compatible",
+        "description": "Messages /v1 endpoint"
+      },
+      "gemini": {
+        "label": "Google Gemini",
+        "description": "generateContent v1beta endpoint"
+      },
+      "local": {
+        "label": "Local Runtime",
+        "description": "Ollama / LM Studio and other local services"
+      }
+    },
+    "preset": {
+      "openai": "OpenAI",
+      "openairesponses": "OpenAI Responses",
+      "deepseek": "DeepSeek",
+      "groq": "Groq",
+      "openrouter": "OpenRouter",
+      "mistral": "Mistral",
+      "zhipu": "Zhipu GLM",
+      "qwen": "Qwen",
+      "anthropic": "Anthropic",
+      "gemini": "Google Gemini",
+      "geminicodeassist": "Gemini Code Assist",
+      "ollama": "Ollama",
+      "lmstudio": "LM Studio"
+    },
+    "field": {
+      "name": {
+        "label": "Name",
+        "placeholder": "e.g. My Gateway",
+        "required": "Please enter a name"
+      },
+      "type": {
+        "label": "Provider ID",
+        "placeholder": "lowercase, e.g. my-gateway",
+        "default_hint": "Leave empty to use the default for this format: {{type}}"
+      },
+      "api_key": {
+        "label": "API Key",
+        "change": "Change key",
+        "missing": "Not configured",
+        "required": "Please enter API Key",
+        "required_first": "Please enter API Key first",
+        "encrypted_hint": "Stored locally in obfuscated form only; other local processes can read it, so this is not confidential storage"
+      },
+      "base_url": {
+        "label": "Base URL",
+        "required": "Please enter Base URL"
+      },
+      "default_model": {
+        "label": "Default Model",
+        "placeholder": "Pick one after fetching models"
+      },
+      "fetch_models": "Fetch Models",
+      "models_fetched": "Fetched {{count}} models",
+      "models_fetch_failed": "Failed to fetch models: {{error}}",
+      "models_more": "{{count}} more models...",
+      "models_empty": "No models yet — click Fetch Models",
+      "capability": {
+        "vision": "Vision",
+        "pdf": "PDF",
+        "attachment": "Attachments"
+      }
+    }
+  },
+  "about": {
+    "main": {
+      "title": "About"
+    },
+    "field": {
+      "app_name": { "label": "App Name" },
+      "version": { "label": "Version" },
+      "build_date": { "label": "Build Date" },
+      "rust_toolchain": { "label": "Rust Toolchain" },
+      "tech_stack": { "label": "Tech Stack" },
+      "license": { "label": "License" }
+    },
+    "tech_stack_value": "Tauri 2 + React 19 + Ant Design",
+    "license_value": "MIT",
+    "app_name_value": "Assistant",
+    "check_update": "Check for Updates (Coming Soon)"
+  },
+  "vault": {
+    "general": {
+      "title": "Vault Settings"
+    },
+    "ssh": {
+      "title": "SSH Agent Preferences",
+      "agent_location_hint": "Key list and runtime status are available in the vault under \"Manage → SSH Agent\"."
+    },
+    "auto_lock_minutes": { "label": "Auto Lock Time (minutes)" },
+    "lock_on_screen_lock": { "label": "Lock Vault on Screen Lock" },
+    "clipboard_clear_seconds": {
+      "label": "Clipboard Clear Time (seconds)",
+      "confirm_zero_title": "Disable clipboard auto-clear?",
+      "confirm_zero_content": "Setting 0 keeps copied plaintext in the clipboard until you overwrite it or lock the vault. Continue?"
+    },
+    "cipher_algorithm": {
+      "label": "Cipher Algorithm",
+      "description": "Only affects new or updated entries and key rotation; existing entries keep their original algorithm and still decrypt normally"
+    },
+    "biometric_enabled": {
+      "label": "Biometric Unlock",
+      "description": "Enabling requires two authentications",
+      "enroll_step_hint": "Please verify again to complete enrollment",
+      "save_message": "Biometric status updated"
+    },
+    "ssh_auto_add": { "label": "Auto Add SSH Keys to Agent on Unlock" },
+    "ssh_use_pageant": {
+      "label": "Use Pageant (PuTTY)",
+      "description": "When disabled, the OpenSSH Agent is used instead (Windows)"
+    },
+    "ssh_auth_sock_override": {
+      "label": "SSH_AUTH_SOCK Path Override",
+      "placeholder": "Leave empty for default"
+    },
+    "not_initialized": {
+      "title": "Vault Not Created",
+      "description": "Please create a vault first, then you can configure vault settings here.",
+      "go_create": "Go to Create Vault"
+    }
+  }
+}

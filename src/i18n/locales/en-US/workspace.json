@@ -1,0 +1,24 @@
+{
+  "chip": {
+    "select": "Select workspace",
+    "missing": "Missing"
+  },
+  "action": {
+    "choose": "Choose folder…",
+    "clear": "Clear binding (unconfigured)",
+    "open": "Open in File Explorer"
+  },
+  "error": {
+    "invalid": {
+      "title": "Invalid Workspace Path",
+      "description": "The selected folder could not be registered as a workspace; please choose again"
+    },
+    "open": {
+      "title": "Cannot Open Workspace",
+      "description": "The workspace is unbound or the folder no longer exists; please choose again"
+    },
+    "busy": "The conversation is generating a reply; the workspace cannot be changed right now"
+  },
+  "switch_ok": "Workspace switched",
+  "switch_cleared_session_grants": "Session-level grants were cleared; global grants remain in effect"
+}

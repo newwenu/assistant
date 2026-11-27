@@ -1,0 +1,16 @@
+{
+  "select_hint": "拖动框选（只截光标所在屏幕），Enter 确认，Esc 取消",
+  "permission_guide": "前往【系统设置 → 隐私与安全性 → 屏幕录制】授权后重试",
+  "err": {
+    "no_session": "截图会话已过期，请重新截图",
+    "token_invalid": "截图会话已过期，请重新截图",
+    "no_monitor": "未找到可用显示器",
+    "capture_failed": "截屏失败",
+    "too_small": "选区太小",
+    "encode_failed": "截图处理失败",
+    "too_large": "截图过大，请缩小选区",
+    "archive_failed": "截图保存失败",
+    "permission_denied": "需要【屏幕录制】权限",
+    "cancel_failed": "取消截图失败"
+  }
+}

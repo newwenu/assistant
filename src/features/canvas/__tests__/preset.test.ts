@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import enUS from "@/i18n/locales/en-US.json";
-import zhCN from "@/i18n/locales/zh-CN.json";
+import { enUS, zhCN } from "@/i18n/locales/index.generated";
 import { layoutTemplate } from "@/features/canvas/layout";
 import { CARD_METRICS } from "@/features/canvas/presets/metrics";
 import { CARD_KINDS, CARD_KIND_IDS } from "@/features/canvas/presets/cardKinds";
@@ -14,27 +13,6 @@ import {
 } from "@/features/canvas/presets/placement";
 
 const L2_WORDS = ["接线", "参数表单", "执行单元"];
-
-const UI_KEYS = [
-  "canvas.preset.badge_builtin",
-  "canvas.preset.badge_example",
-  "canvas.preset.readonly_hint",
-  "canvas.palette.title",
-  "canvas.card.badge_example",
-  "canvas.card.category.execution",
-  "canvas.card.category.container",
-  "canvas.card.stages",
-  "canvas.phase.settle",
-  "canvas.phase.decide",
-  "canvas.phase.commit",
-  "canvas.phase.tools",
-  "canvas.phase.wrap",
-  "canvas.card.reference",
-  "canvas.card.body.output",
-  "canvas.card.body.messages",
-  "canvas.card.body.question",
-  "canvas.card.body.subgraph",
-];
 
 function textAtPath(locale: object, path: string): string | undefined {
   let cursor: unknown = locale;
@@ -165,31 +143,6 @@ describe("built-in agent preset", () => {
     );
     for (const column of branchLane.labelColumns ?? []) {
       expect(cardColumns.has(column)).toBe(false);
-    }
-  });
-
-  it("keeps preset identifiers resolvable in both locales", () => {
-    const keys = [
-      BUILTIN_AGENT_PRESET.titleKey,
-      BUILTIN_AGENT_PRESET.descriptionKey,
-      ...BUILTIN_AGENT_PRESET.zones.flatMap((zone) =>
-        zone.labelKey === null ? [] : [zone.labelKey],
-      ),
-      ...CARD_KIND_IDS.flatMap((kind) => {
-        const spec = CARD_KINDS[kind];
-        return [
-          spec.nameKey,
-          spec.summaryKey,
-          ...(spec.formKey === null ? [] : [spec.formKey]),
-          ...spec.params.map((param) => param.labelKey),
-        ];
-      }),
-      ...UI_KEYS,
-    ];
-
-    for (const key of keys) {
-      expect(textAtPath(zhCN, key), `zh-CN ${key}`).toBeTruthy();
-      expect(textAtPath(enUS, key), `en-US ${key}`).toBeTruthy();
     }
   });
 

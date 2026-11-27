@@ -1,0 +1,955 @@
+{
+  "not_found": {
+    "title": "页面不存在",
+    "description": "找不到设置页面【{{pageId}}】，它可能属于未启用的特性。",
+    "back": "返回设置总览"
+  },
+  "load_conf_failed": "设置加载失败，请重试",
+  "overview": {
+    "title": "设置总览",
+    "subtitle": "查看当前配置状态，点击进入详细设置",
+    "open_detail": "详细设置",
+    "on": "开",
+    "off": "关",
+    "more_items": "还有 {{count}} 项…"
+  },
+  "general": {
+    "main": {
+      "title": "通用设置"
+    },
+    "language": { "label": "语言" },
+    "launch_at_login": {
+      "label": "开机自启",
+      "save_message": "开机自启已更新"
+    },
+    "close_to_tray": {
+      "label": "关闭到托盘",
+      "extra": "关闭主窗口时最小化到托盘而非退出"
+    },
+    "stay_on_top": {
+      "label": "置顶主窗口",
+      "save_message": "置顶状态已更新"
+    },
+    "compact": {
+      "auto_compact": { "label": "上下文上限自动终止" },
+      "compact_threshold_percent_of_budget": { "label": "可用预算终止阈值" },
+      "compact_summary_prompt": {
+        "label": "自定义摘要提示词",
+        "placeholder": "留空使用默认模板"
+      },
+      "compact_summary_max_tokens": { "label": "摘要最大长度" }
+    },
+    "agent_tools": {
+      "title": "Agent 工具",
+      "description": "工具执行的审批等待行为",
+      "approval_timeout_secs": {
+        "label": "审批等待上限（秒）",
+        "description": "等待用户确认的最长时间，超时按拒绝处理；留空使用默认 120 秒",
+        "placeholder": "默认 120"
+      },
+      "user_question_timeout_secs": {
+        "label": "提问等待上限（秒）",
+        "description": "ask_user 等待用户作答的最长时间，超时视为未回答并继续；填 0 表示不限时，留空使用默认 180 秒",
+        "placeholder": "默认 180"
+      }
+    }
+  },
+  "appearance": {
+    "theme": {
+      "title": "主题",
+      "label": "主题模式",
+      "save_message": "主题已切换",
+      "options": { "system": "跟随系统", "light": "亮色", "dark": "暗色" }
+    },
+    "orb_ball": {
+      "title": "悬浮球",
+      "description": "助手形象渲染、颜色，以及透明度、缩放等"
+    },
+    "orb_panel": {
+      "title": "悬浮窗"
+    }
+  },
+  "orb": {
+    "opacity_percent": { "label": "悬停透明度" },
+    "idle_opacity_percent": { "label": "空闲透明度" },
+    "click_through": {
+      "label": "鼠标穿透",
+      "extra": "开启后鼠标可穿透悬浮球点击下方内容"
+    },
+    "hide_on_pointer_hover": { "label": "悬停隐藏" },
+    "hover_delay_ms": {
+      "label": "悬停淡入淡出时长 (ms)",
+      "extra": "悬浮球悬停隐藏时淡出、移出后淡入所用的时长，0 为瞬间切换"
+    },
+    "always_on_top": { "label": "始终置顶" }
+  },
+  "mascot": {
+    "scene_group": {
+      "runtime": "运行时状态",
+      "ack": "回复结束时的语气"
+    },
+    "scene": {
+      "idle": { "label": "空闲", "hint": "无对话时的默认状态" },
+      "listening": {
+        "label": "聆听",
+        "hint": "识别到用户语音输入时短暂出现"
+      },
+      "stream_start_reasoning": {
+        "label": "开始推理",
+        "hint": "对话流开始，且先输出推理内容"
+      },
+      "stream_start_tool_call": {
+        "label": "开始调用工具",
+        "hint": "对话流开始，本轮已出现工具调用"
+      },
+      "stream_start": {
+        "label": "开始回复",
+        "hint": "对话流开始，直接输出正文"
+      },
+      "reasoning_end_tool_call": {
+        "label": "推理结束·转工具",
+        "hint": "推理流结束，接下来调用工具"
+      },
+      "reasoning_end": {
+        "label": "推理结束·转正文",
+        "hint": "推理流结束，开始输出正文"
+      },
+      "stream_end": {
+        "label": "流结束",
+        "hint": "对话流结束，且未命中下方语气规则"
+      },
+      "error": { "label": "出错", "hint": "助手消息带错误" },
+      "ack_error": { "label": "报错语气", "hint": "回复含失败、无法等字样" },
+      "ack_warning": {
+        "label": "提醒语气",
+        "hint": "回复含注意、警告等字样"
+      },
+      "ack_praise": {
+        "label": "夸赞语气",
+        "hint": "回复含恭喜、太棒了等字样"
+      },
+      "ack_done_tool": {
+        "label": "工具完成语气",
+        "hint": "回复含完成、成功等字样，且本轮用过工具"
+      },
+      "ack_done": { "label": "完成语气", "hint": "回复含完成、成功等字样" },
+      "ack_writing": {
+        "label": "写作语气",
+        "hint": "回复含写入、创建、修改等字样"
+      },
+      "ack_reading": {
+        "label": "阅读语气",
+        "hint": "回复含读取、查找、搜索等字样"
+      }
+    },
+    "renderer": {
+      "label": "渲染方式",
+      "description": "选择吉祥物的渲染方式",
+      "svg": { "label": "SVG", "animated": "SVG 动画" },
+      "rive": {
+        "label": "Rive",
+        "idle_pose_rotation": "空闲轮转动画",
+        "custom_rive": {
+          "label": "自定义 Rive 文件",
+          "extra": "支持 .riv 文件，替换内置 mascot",
+          "save_message": "Rive 文件已更新"
+        }
+      },
+      "gif": {
+        "label": "GIF",
+        "limitations": "GIF 模式下助手不会响应对话状态变化",
+        "border_radius": { "label": "圆角", "extra": "0 = 方形，50 = 圆形" },
+        "gif_src": {
+          "label": "GIF 来源",
+          "extra": "支持 GIF/PNG/WebP 文件上传，或 URL、本地路径、data URI",
+          "save_message": "GIF 来源已更新"
+        }
+      }
+    },
+    "color": {
+      "primary": "主色",
+      "secondary": "辅色",
+      "apply": "应用",
+      "reset": "重置",
+      "applied": "颜色已应用",
+      "apply_failed": "应用失败: {{error}}"
+    }
+  },
+  "shortcuts": {
+    "main": {
+      "title": "快捷键"
+    },
+    "group": { "global": "全局快捷键", "main": "主窗口" },
+    "toggle_orb": "显示/隐藏悬浮球",
+    "toggle_main": "显示/隐藏主窗口",
+    "new_chat": "新建对话",
+    "command_palette": "命令面板",
+    "capture_screenshot": "截图提问",
+    "not_set": "未设置",
+    "recording": "请按下快捷键...",
+    "modified": "已修改",
+    "conflict": {
+      "same_group": "同组快捷键冲突",
+      "cross_group": "跨组快捷键冲突"
+    },
+    "save_message": "快捷键已更新",
+    "reset_success": "已恢复默认快捷键",
+    "reset_default": "恢复默认",
+    "search_placeholder": "搜索快捷键..."
+  },
+  "asset_picker": {
+    "pick_file": "选择文件",
+    "reset_default": "重置为默认",
+    "url_placeholder": "或输入 URL / 本地路径 / data URI",
+    "installed": "已安装文件 ({{size}} KB)",
+    "install_failed": "安装失败: {{error}}",
+    "reset_success": "已重置为默认",
+    "reset_failed": "重置失败: {{error}}",
+    "manifest": {
+      "open": "编辑伴生声明",
+      "title": "自定义 Rive 声明",
+      "hint": "声明与素材同目录，只写运行时自省推不出的意图。留空的字段按自省结果与内置兜底表处理。",
+      "clear": "清除声明",
+      "saved": "声明已保存",
+      "cleared": "声明已清除",
+      "save_failed": "保存失败: {{error}}",
+      "load_failed": "读取失败: {{error}}",
+      "state_machine": "状态机",
+      "state_machine_hint": "留空则自动选择",
+      "state_machine_placeholder": "状态机名称",
+      "properties": "ViewModel 属性名",
+      "properties_hint": "留空按自省推导",
+      "property_pose": "表情",
+      "property_viseme": "口型",
+      "property_primary_color": "主色",
+      "property_secondary_color": "辅色",
+      "poses": "pose 枚举值",
+      "poses_hint": "留空则取自省结果",
+      "visemes": "viseme 枚举值",
+      "visemes_hint": "留空则取自省结果",
+      "tags_placeholder": "输入后回车添加",
+      "scene_to_pose": "场景 → pose 映射",
+      "scene_to_pose_hint": "场景是运行时的实际触发点，留空按默认表情自动匹配",
+      "scene_placeholder": "留空自动匹配",
+      "legacy_face_to_pose": "旧表情映射（已停用）",
+      "legacy_face_to_pose_hint": "仅在场景映射缺失时兜底，建议迁移后清除",
+      "legacy_face_to_pose_count": "剩余 {{count}} 条",
+      "legacy_migrate": "迁移到场景",
+      "legacy_clear": "清除旧映射",
+      "face_to_pose": "表情 → pose 映射",
+      "face_to_pose_hint": "留空的表情按名称自动匹配",
+      "face_to_pose_placeholder": "留空自动匹配",
+      "idle_pose_cycle": "空闲轮转 pose",
+      "idle_pose_cycle_hint": "留空则取 pose 全集去掉当前 idle"
+    }
+  },
+  "entity_list": {
+    "search_placeholder": "搜索{{title}}"
+  },
+  "resource": {
+    "tab": {
+      "storage": "存储",
+      "processTree": "进程树"
+    },
+    "column": {
+      "process": "进程",
+      "role": "角色",
+      "cpu": "CPU",
+      "memory": "内存"
+    },
+    "summary": {
+      "self": "自身",
+      "subtree": "全树",
+      "hostThreads": "宿主线程",
+      "relation": "自身 ⊆ 全树，两者不相加",
+      "cpuNote": "单核百分比之和，可超过 100",
+      "memoryApprox": "≈ 物理占用",
+      "memoryNotDoubleCounted": "不含共享页重复计数",
+      "pidCount": "{{count}} 个进程",
+      "sampledAt": "统计时间：{{time}}"
+    },
+    "role": {
+      "host": "宿主",
+      "webviewBrowser": "WebView 主进程",
+      "webviewRenderer": "WebView 渲染进程",
+      "webviewGpu": "WebView GPU 进程",
+      "webviewUtility": "WebView 工具进程",
+      "webviewUnknown": "WebView 进程（类型未知）",
+      "otherChild": "其他子进程"
+    },
+    "status": {
+      "notImplemented": "当前平台暂不支持进程资源监视",
+      "unreadable": "读取进程信息失败",
+      "memoryUnavailable": "本平台无可求和内存口径",
+      "truncated": "本次扫描不完整（已达深度/条数上限）",
+      "cpuFirstSample": "本拍无基准",
+      "coverageSubtreeOnly": "只覆盖本进程子树；主动脱离父子链的进程不可见",
+      "coveragePlatformManaged": "WebView 子进程由系统托管，不在本应用子树内",
+      "capabilitiesLoadFailed": "能力声明读取失败，暂不显示进程数据"
+    },
+    "caliber": {
+      "winPrivate": "私有工作集",
+      "linuxWorkingSet": "工作集（含共享页重复计数）",
+      "macFootprint": "物理占用"
+    }
+  },
+  "storage": {
+    "title": "存储管理器",
+    "toolbar": {
+      "refresh": "刷新",
+      "sampled_at": "快照于 {{time}}",
+      "byte_basis": "统计方式：按文件大小",
+      "refresh_failed": "刷新失败，以下显示上次的数据"
+    },
+    "common": {
+      "load_failed": "加载存储信息失败",
+      "retry": "重试",
+      "bytes_unknown": "—",
+      "count_value": "{{count}} 项",
+      "time_unknown": "未知"
+    },
+    "attachments": {
+      "title": "附件明细",
+      "hint": "按对话分组；删除只移除你勾选的文件",
+      "delete_selected": "删除选中（{{count}}）",
+      "confirm_delete": {
+        "title": "删除选中的附件？",
+        "content": "此操作不可逆，文件将被永久删除。"
+      },
+      "deleted": "已删除 {{count}} 个附件，释放 {{size}}",
+      "delete_failed": "删除失败，请重试",
+      "empty": "暂无附件",
+      "size_warning": "附件占用较大，建议清理以释放磁盘空间",
+      "ledger": {
+        "total": "共 {{count}} 个附件，占用 {{size}}",
+        "shared": "其中跨会话共享 {{size}}"
+      },
+      "orphan_group": "无关联对话的附件"
+    },
+    "entries": {
+      "title": "按存储项清理",
+      "hint": "每一项占用都由负责它的模块统计。点击【管理】可查看详情、打开所在目录或清理；【清理】只删除这一项里可以安全移除的文件。要删除具体附件，请在上方【附件明细】中勾选",
+      "cleanup_button": "清理",
+      "manage_button": "管理",
+      "open_dir_button": "打开目录",
+      "open_dir_unavailable": "该条目的目录不存在或不可打开",
+      "open_dir_failed": "打开目录失败：{{error}}",
+      "open_dir_failed_generic": "打开目录失败",
+      "columns": {
+        "name": "存储项",
+        "size": "占用 / 数量",
+        "policy": "清理规则",
+        "cleanup": "操作"
+      },
+      "names": {
+        "attachments": "附件文件",
+        "attachments_derived": "附件抽取缓存",
+        "tool_results": "工具结果文件",
+        "tool_index": "工具索引缓存",
+        "tool_scratch": "Shell 临时文件",
+        "mascot_assets": "形象素材",
+        "assistant_db": "主数据库",
+        "security_security_db": "安全数据库",
+        "security_backups": "安全数据库备份",
+        "security_vault": "保险库",
+        "security_recovery": "保险库恢复临时文件",
+        "logs": "运行日志",
+        "crashes": "崩溃报告",
+        "EBWebView": "WebView 配置与缓存",
+        "config_json": "应用配置",
+        "vault_config_json": "保险库配置",
+        "orb_config_json": "悬浮球配置",
+        "mascot_config_json": "吉祥物配置"
+      },
+      "groups": {
+        "security": "安全相关"
+      },
+      "availability": {
+        "available": "正常",
+        "missing": "不存在",
+        "locked": "已锁定",
+        "unreadable": "无法读取",
+        "unavailable": "暂时不可用",
+        "notImplemented": "暂不支持",
+        "noReportYet": "统计中",
+        "staleReport": "数据已过期"
+      },
+      "eligibility": {
+        "eligible": "可清理",
+        "notEligible": "不可清理",
+        "locked": "已锁定",
+        "ownerManaged": "由所属模块自动管理",
+        "notImplemented": "暂不支持清理"
+      },
+      "reason": {
+        "orphan": "已不再被任何记录引用",
+        "expired": "已超过保留期限",
+        "overLimit": "已超出数量上限",
+        "derivedCache": "可以重新生成的缓存",
+        "transient": "临时文件",
+        "referenced": "仍在使用中",
+        "userData": "你的个人数据",
+        "businessData": "应用业务数据",
+        "replayRisk": "删除后历史记录可能无法还原",
+        "locked": "文件被占用或受保护",
+        "noStats": "暂时无法统计大小",
+        "noReclaimApi": "暂不支持一键清理",
+        "externalOwner": "由所属模块自动管理",
+        "policyDisabled": "自动清理已关闭",
+        "unknown": "无法判断原因"
+      },
+      "action": {
+        "none": "无清理动作",
+        "deleteOrphans": "清理无引用的文件",
+        "deleteSelected": "删除选中项",
+        "sweepExpired": "清理过期文件",
+        "pruneToLimit": "清理超出上限的旧文件",
+        "rebuildCache": "清空缓存",
+        "rotate": "自动轮换旧文件",
+        "clearAll": "清空临时文件"
+      },
+      "policy": {
+        "source": {
+          "config": "按设置",
+          "constant": "固定规则",
+          "owner": "所属模块自持规则（不可配置）",
+          "none": "无自动清理规则"
+        },
+        "retention": "保留 {{days}} 天",
+        "retention_disabled": "不设保留期限",
+        "keep_count": "最多保留 {{count}} 份",
+        "max_bytes": "最多占用 {{size}}",
+        "auto_active": "自动清理已开启"
+      },
+      "facts": {
+        "key": "标识",
+        "owner": "统计来源",
+        "layer": "所在位置",
+        "time_range": "时间范围",
+        "oldest": "最早 {{time}}",
+        "newest": "最近 {{time}}",
+        "observed_at": "统计时刻",
+        "reclaimable": "可清理",
+        "reclaimable_value": "{{count}} 项 / {{size}}",
+        "cleanup_rule": "清理规则",
+        "effective_since": "规则生效于 {{time}}",
+        "mutable": "可手动修改",
+        "includes_derived": "包含可重新生成的缓存",
+        "counts_self_logs": "包含当前程序的日志",
+        "note": "补充说明"
+      },
+      "layer": {
+        "data": "数据目录",
+        "local": "本地目录"
+      }
+    },
+    "cleanup": {
+      "planning": "正在准备清理…",
+      "executing": "正在清理…",
+      "ok": "执行清理",
+      "cancel": "取消",
+      "dialog": {
+        "title": "清理【{{entry}}】？",
+        "body": "将执行：{{action}}；预计处理 {{count}} 项，{{size}}。",
+        "key_hint": "识别码：{{key}}",
+        "irreversible": "此操作无法撤销。"
+      },
+      "strong": {
+        "title": "清理高风险存储项【{{entry}}】？",
+        "body": "将执行：{{action}}；预计处理 {{count}} 项，{{size}}。请输入【{{key}}】以确认。",
+        "placeholder": "输入 {{key}}",
+        "mismatch": "输入不一致，无法继续"
+      },
+      "error": {
+        "busy": "另一项清理正在进行，请稍后再试",
+        "plan_expired": "清理信息已过期，请重新开始",
+        "plan_not_found": "清理信息已失效，请重新开始",
+        "not_allowed": "该存储项当前不能清理",
+        "confirmation_required": "需要确认后才能清理",
+        "plan_failed": "无法获取清理信息，请重试",
+        "execute_failed": "清理失败：{{error}}"
+      },
+      "error_code": {
+        "permissionDenied": "没有权限",
+        "io": "读写失败",
+        "ownerUnavailable": "负责该项的模块暂时不可用",
+        "policyDisabled": "自动清理已关闭",
+        "locked": "文件被占用或受保护",
+        "unknown": "未知原因"
+      },
+      "result": {
+        "done": "已清理 {{count}} 项，释放 {{size}}",
+        "partial": "部分完成：已清理 {{count}} 项，释放 {{size}}，失败 {{failed}} 项",
+        "failed": "清理失败",
+        "skipped": "没有可清理的内容（可能刚被重新使用）",
+        "scheduled": "已登记清理请求，将在下次启动时执行"
+      }
+    },
+    "residual": {
+      "title": "未登记占用",
+      "read_only": "只读",
+      "hint": "受管目录中还没被上方存储项统计的部分，含已登记目录里未计入的少量文件；不计入上方合计",
+      "scan": "扫描",
+      "scanning": "正在扫描",
+      "rescan": "重新扫描",
+      "retry_scan": "重试扫描",
+      "status": {
+        "neverRun": "尚未扫描",
+        "running": "正在扫描",
+        "fresh": "上次扫描：{{time}}",
+        "stale": "上次扫描：{{time}}（可能已过期）",
+        "failed": "上次扫描失败（{{time}}）"
+      },
+      "notice": {
+        "failed_keep_last": "扫描失败，下面显示的是上次成功扫描的数据",
+        "partial": "只扫描了一部分目录，下面显示的数字可能偏小",
+        "truncated_more": "还有 {{count}} 个目录没有扫描",
+        "over_registered": "记录的大小比实际占用还大，可能是统计方式不一致",
+        "empty": "没有需要显示的未登记占用",
+        "scan_failed": "扫描失败：{{error}}"
+      },
+      "columns": {
+        "name": "名称",
+        "class": "类别",
+        "scope": "所在位置",
+        "scan": "扫描大小",
+        "declared": "已记录",
+        "residual": "未计入"
+      },
+      "class": {
+        "declared": "已登记·未计入",
+        "optionalNotMounted": "可选功能未启用",
+        "companion": "附属文件",
+        "ignored": "已忽略",
+        "unregistered": "未登记"
+      },
+      "totals": {
+        "total": "受管目录合计：{{size}}",
+        "residual": "其中未计入：{{size}}",
+        "unregistered": "其中未登记：{{count}}，{{size}}",
+        "unnameable": "另有 {{count}} 无法命名，仅计入合计",
+        "hint": "合计为受管目录扫描到的全部占用",
+        "lower_bound": "有目录未扫描完，≥ 表示至少这么多"
+      },
+      "children": {
+        "more": "还有 {{count}} 项未展开"
+      }
+    }
+  },
+  "agent_mode": {
+    "title": "Agent 模式管理",
+    "add": "新建模式",
+    "edit": "编辑模式",
+    "empty": "暂无 Agent 模式",
+    "section": { "builtin": "内置模式", "custom": "自定义模式" },
+    "kind": {
+      "chat": "对话",
+      "agent": "Agent"
+    },
+    "avatar": { "none": "未设置" },
+    "field": {
+      "name": {
+        "label": "名称",
+        "placeholder": "模式名称",
+        "required": "请输入模式名称"
+      },
+      "description": { "label": "描述", "placeholder": "模式描述" },
+      "avatar": {
+        "label": "头像",
+        "description": "内置头像；暂不支持上传自定义图片"
+      },
+      "kind": { "label": "类型" },
+      "prompt": {
+        "label": "系统提示词",
+        "placeholder": "留空则不注入 system prompt"
+      },
+      "model": { "label": "指定模型", "placeholder": "跟随对话模型" },
+      "temperature": { "label": "温度" },
+      "max_tokens": { "label": "最大令牌数", "placeholder": "默认 4096" },
+      "reasoning_enabled": { "label": "推理" },
+      "reasoning_effort": {
+        "label": "推理强度",
+        "placeholder": "选择推理强度",
+        "options": {
+          "low": "低",
+          "medium": "中",
+          "high": "高"
+        }
+      },
+      "max_tool_tier": {
+        "options": {
+          "sandbox": "沙箱",
+          "os": "系统",
+          "external": "外部"
+        }
+      },
+      "approval_level": {
+        "options": {
+          "none": "直接运行",
+          "workspace_write": "工作区写入",
+          "dangerous_only": "谨慎",
+          "all_os_tools": "手动审批"
+        }
+      }
+    },
+    "tool_assembly": {
+      "title": "工具装配",
+      "summary": "{{tier}} · {{level}} · {{count}} 个工具",
+      "enabled_count": "已启用 {{count}} 个",
+      "tier_label": "层级上限",
+      "level_label": "审批级别",
+      "out_of_tier": "超出上限，不生效",
+      "group_empty": "该层级暂无工具",
+      "companion_of": "跟随 {{base}} 可用，模型按需启用",
+      "companion_blocked": "需先启用 {{base}}",
+      "meta_badge": "申请入口",
+      "meta_hint": "勾选后模型可据此申请启用超级工具；取消则模型无法升级",
+      "load_failed": "加载工具清单失败，请稍后重试。",
+      "hint": "仅影响之后新建的会话；已有会话请在对话内调整。"
+    },
+    "grants": {
+      "title": "已授权操作",
+      "description": "这些操作被设为【始终允许】，调用时不再询问。撤销后同类操作会重新确认。",
+      "empty": "暂无授权",
+      "revoke": "撤销",
+      "revoked": "已撤销该授权",
+      "revoke_failed": "撤销失败: {{error}}",
+      "clear": "全部清除",
+      "clear_confirm": "清除全部授权？清除后所有【始终允许】的操作会重新询问。",
+      "cleared": "已清除全部授权",
+      "clear_failed": "清除失败: {{error}}",
+      "load_failed": "加载授权列表失败: {{error}}",
+      "scope": {
+        "session": "会话级",
+        "global": "全局"
+      },
+      "set_global": "设为全局",
+      "set_global_confirm": "该操作将在所有会话中不再询问，确认？",
+      "set_session": "改为会话级",
+      "set_session_title": "改为会话级",
+      "set_session_desc": "选择该授权生效的会话，其余会话将重新询问。",
+      "set_session_placeholder": "选择会话",
+      "scope_changed": "已更新授权作用域",
+      "scope_failed": "更新作用域失败: {{error}}"
+    },
+    "project_rules": {
+      "title": "项目规则",
+      "description": "项目规则保存在工作区内的 .assistant/permissions.json，与模式级审批规则共用同一套编辑器和校验；文件不存在时保存会自动创建。项目规则只能收紧审批：合并时取最严，allow 不会放宽任何调用。",
+      "refresh": "重新读取",
+      "save": "保存",
+      "revert": "撤销修改",
+      "unsaved": "未保存",
+      "save_ok_title": "项目规则已保存",
+      "save_ok_desc": "已写入 .assistant/permissions.json，下一轮对话立即生效。",
+      "save_failed_title": "保存项目规则失败",
+      "save_failed_desc": "规则未写入磁盘，请检查规则内容与工作区是否仍可写。",
+      "content_empty": "（未读取到文件内容）",
+      "no_workspace": "还没有登记工作区，项目规则只在绑定工作区的会话里生效。",
+      "workspace_placeholder": "选择工作区",
+      "path_unknown": "（未读取到路径）",
+      "load_failed": "读取项目规则失败，请稍后重试。",
+      "state": {
+        "unbound": "未绑定工作区",
+        "missing": "文件不存在",
+        "valid": "已生效",
+        "invalid": "内容非法"
+      },
+      "note": {
+        "unbound": "未绑定工作区时不存在项目规则。",
+        "missing": "该工作区还没有项目规则文件，编辑后点「保存」即会创建。",
+        "valid": "项目规则已生效：它只会收紧审批，不会放宽档位或模式里的审批规则。",
+        "invalid": "文件存在但无法解析，运行时会把该工作区的工具调用全部拒绝；下方原文供定位，改好后点「保存」覆盖。"
+      },
+      "overwrite_invalid": {
+        "title": "覆盖无法解析的项目规则文件？",
+        "content": "原文件无法解析，运行时会把该工作区的工具调用全部拒绝。保存会用当前编辑内容整体覆盖原文件，覆盖后无法恢复原内容。"
+      }
+    },
+    "audit": {
+      "title": "权限决策追溯",
+      "description": "只读展示工具权限网关的历史决策，按时间倒序。每次筛选整体重新拉取，不做本地缓存。",
+      "range": {
+        "all": "全部时间",
+        "24h": "最近 24 小时",
+        "7d": "最近 7 天",
+        "30d": "最近 30 天"
+      },
+      "limit_value": "每页 {{count}} 条",
+      "refresh": "刷新",
+      "rows_count": "当前显示 {{count}} 条",
+      "page_prev": "上一页",
+      "page_next": "下一页",
+      "page_info": "第 {{page}} 页",
+      "more_hint": "还有更早记录，可翻页继续查看",
+      "columns": {
+        "time": "时间",
+        "turn": "会话 / 轮次",
+        "tool": "工具",
+        "action": "动作",
+        "resource": "资源",
+        "outcome": "结果"
+      },
+      "load_failed": "加载权限决策记录失败",
+      "empty": "所选范围内没有权限决策记录",
+      "column_resize": "拖动分隔线调整列宽，双击恢复默认宽度",
+      "turn": {
+        "conversation": "会话",
+        "conversation_id": "会话 ID",
+        "turn_id": "轮次 ID",
+        "iteration": "迭代",
+        "iteration_value": "迭代 {{count}}",
+        "unattributed_hint": "该行没有会话归属：授权管理、工作区切换与 ToolBox 直调不来自某个对话轮次；迁移前的历史行不回填归属。"
+      },
+      "stats": {
+        "decisions": "网关决策行 {{count}} 条",
+        "deny_rate": "拒绝率",
+        "approve_rate": "审批率",
+        "deny_detail": "{{denied}} / {{total}} 条策略求值行",
+        "approve_detail": "{{approved}} / {{asked}} 条审批请求",
+        "excluded_hint": "统计只取网关决策行，排除工作区切换、授权管理与 ToolBox 直调；参数校验拒绝与意图求值失败不计入拒绝率分母。"
+      },
+      "outcome": {
+        "allowed": "直接放行",
+        "grantHit": "已授权放行",
+        "denied": "策略拒绝",
+        "approved": "单次批准",
+        "sessionApproved": "本会话批准",
+        "alwaysApproved": "始终批准",
+        "rejected": "用户拒绝",
+        "timedOut": "审批超时",
+        "validateRejected": "参数校验拒绝",
+        "intentError": "权限意图求值失败",
+        "bypassed": "未声明权限意图"
+      }
+    },
+    "confirm_delete": {
+      "title": "确认删除此模式？",
+      "content": "删除后不可恢复"
+    },
+    "confirm_reset": {
+      "title": "恢复默认参数？",
+      "content": "将\"{{name}}\"的 prompt、temperature、max_tokens 等恢复为内置默认值"
+    },
+    "deleted": "已删除",
+    "delete_failed": "删除失败: {{error}}",
+    "reset_success": "已恢复默认",
+    "reset_failed": "恢复失败: {{error}}",
+    "saved": "已保存修改",
+    "created": "已创建模式",
+    "save_failed": "保存失败: {{error}}"
+  },
+  "mcp": {
+    "add": "新建 MCP 服务",
+    "edit": "编辑 MCP 服务",
+    "empty": "暂无 MCP 服务",
+    "search_placeholder": "搜索 MCP 服务",
+    "saved": "已保存",
+    "created": "已创建 MCP 服务",
+    "save_failed": "保存失败: {{error}}",
+    "toggle_failed": "启停失败: {{error}}",
+    "delete_failed": "删除失败: {{error}}",
+    "section": {
+      "enabled": "已启用",
+      "disabled": "未启用"
+    },
+    "status": {
+      "stopped": "已停止",
+      "starting": "启动中",
+      "ready": "就绪",
+      "error": "错误"
+    },
+    "isolation_notice": "隔离边界: MCP server 以当前用户权限在本机运行, 这里只按【工具名 + 审批键】做准入控制, 不是操作系统沙箱。",
+    "env_masked_notice": "该服务已有 {{count}} 个环境变量, 其值不回显; 修改启动配置时需重新填写完整值。",
+    "env_refill_required": "该服务已有 {{count}} 个环境变量, 修改启动配置需重新填写它们的值 (值不回显)。",
+    "env_invalid": "以下行不符合 KEY=VALUE 格式: {{lines}}",
+    "field": {
+      "id": "ID (创建后不可修改)",
+      "name": "名称",
+      "name_placeholder": "例如 filesystem",
+      "name_required": "请填写名称",
+      "command": "命令",
+      "command_extra": "可执行文件或命令名, 不经过 shell 解析",
+      "command_required": "请填写命令",
+      "args": "参数",
+      "args_extra": "每行一个参数",
+      "cwd": "工作目录",
+      "cwd_extra": "留空表示继承当前进程目录",
+      "env": "环境变量",
+      "env_extra": "每行 KEY=VALUE; 值不回显, 编辑时需重新填写"
+    },
+    "confirm_delete": {
+      "title": "删除 MCP 服务【{{name}}】？",
+      "content": "删除后其工具会从工具清单移除, 正在进行的调用会被终止。"
+    }
+  },
+  "provider": {
+    "title": "AI Provider 设置",
+    "add": "添加 Provider",
+    "add_title": "添加 Provider",
+    "empty": "尚未配置 Provider",
+    "load_failed": "加载 Provider 列表失败，请重试",
+    "connect": "连接",
+    "edit_title": "编辑 {{name}}",
+    "connect_title": "连接 {{name}}",
+    "add_custom_title": "添加自定义 {{format}} Provider",
+    "custom_format": "自定义 {{format}}",
+    "custom_format_detail": "任意 {{format}} 端点",
+    "empty_search": "没有匹配「{{query}}」的 Provider",
+    "clear_search": "清除搜索",
+    "select_search_placeholder": "搜索 Provider 或端点",
+    "select_empty_search": "没有匹配「{{query}}」的选项",
+    "saved": "Provider 已保存",
+    "save_failed": "保存失败：{{error}}",
+    "delete_failed": "删除失败：{{error}}",
+    "row": {
+      "key_configured": "密钥已配置",
+      "key_missing": "未配置密钥",
+      "models_count": "{{count}} 个模型"
+    },
+    "unsaved": {
+      "title": "放弃未保存的修改？",
+      "content": "关闭后当前修改将丢失。",
+      "badge": "未保存",
+      "ok": "放弃"
+    },
+    "section": {
+      "advanced": "高级"
+    },
+    "description": {
+      "local": "输入端点地址，确保服务已在本地运行。"
+    },
+    "confirm_delete": {
+      "title": "删除 {{name}}？",
+      "content": "删除后，使用此 Provider 的对话将保留，但需要重新选择 Provider 才能继续对话"
+    },
+    "format": {
+      "openai": {
+        "label": "OpenAI 兼容",
+        "description": "Chat Completions /v1 端点"
+      },
+      "responses": {
+        "label": "OpenAI Responses",
+        "description": "Responses /v1/responses 端点"
+      },
+      "anthropic": {
+        "label": "Anthropic 兼容",
+        "description": "Messages /v1 端点"
+      },
+      "gemini": {
+        "label": "Google Gemini",
+        "description": "generateContent v1beta 端点"
+      },
+      "local": {
+        "label": "本地运行时",
+        "description": "Ollama / LM Studio 等本地服务"
+      }
+    },
+    "preset": {
+      "openai": "OpenAI",
+      "openairesponses": "OpenAI Responses",
+      "deepseek": "DeepSeek",
+      "groq": "Groq",
+      "openrouter": "OpenRouter",
+      "mistral": "Mistral",
+      "zhipu": "智谱 GLM",
+      "qwen": "通义千问",
+      "anthropic": "Anthropic",
+      "gemini": "Google Gemini",
+      "geminicodeassist": "Gemini Code Assist",
+      "ollama": "Ollama",
+      "lmstudio": "LM Studio"
+    },
+    "field": {
+      "name": {
+        "label": "名称",
+        "placeholder": "如 My Gateway",
+        "required": "请输入名称"
+      },
+      "type": {
+        "label": "Provider ID",
+        "placeholder": "小写英文，如 my-gateway",
+        "default_hint": "留空则使用当前格式的默认值 {{type}}"
+      },
+      "api_key": {
+        "label": "API Key",
+        "change": "更换密钥",
+        "missing": "未配置",
+        "required": "请输入 API Key",
+        "required_first": "请先输入 API Key",
+        "encrypted_hint": "密钥仅以本机混淆形式保存，同机进程可读取，并非保密存储"
+      },
+      "base_url": { "label": "Base URL", "required": "请输入 Base URL" },
+      "default_model": {
+        "label": "默认模型",
+        "placeholder": "获取模型后选择"
+      },
+      "fetch_models": "获取模型",
+      "models_fetched": "获取到 {{count}} 个模型",
+      "models_fetch_failed": "获取模型列表失败: {{error}}",
+      "models_more": "还有 {{count}} 个模型...",
+      "models_empty": "尚未获取模型，点击「获取模型」",
+      "capability": {
+        "vision": "视觉",
+        "pdf": "PDF",
+        "attachment": "附件"
+      }
+    }
+  },
+  "about": {
+    "main": {
+      "title": "关于"
+    },
+    "field": {
+      "app_name": { "label": "应用名称" },
+      "version": { "label": "版本号" },
+      "build_date": { "label": "构建日期" },
+      "rust_toolchain": { "label": "Rust 工具链" },
+      "tech_stack": { "label": "前端技术栈" },
+      "license": { "label": "许可证" }
+    },
+    "tech_stack_value": "Tauri 2 + React 19 + Ant Design",
+    "license_value": "MIT",
+    "app_name_value": "Assistant",
+    "check_update": "检查更新（即将推出）"
+  },
+  "vault": {
+    "general": {
+      "title": "保险库设置"
+    },
+    "ssh": {
+      "title": "SSH Agent 偏好",
+      "agent_location_hint": "密钥列表与运行时状态在保险库内【管理 → SSH Agent】查看。"
+    },
+    "auto_lock_minutes": { "label": "自动锁定时间（分钟）" },
+    "lock_on_screen_lock": { "label": "屏幕锁定时锁定保险库" },
+    "clipboard_clear_seconds": {
+      "label": "剪贴板清除时间（秒）",
+      "confirm_zero_title": "关闭剪贴板自动清除？",
+      "confirm_zero_content": "设为 0 后复制的明文将一直留在剪贴板，直到你手动覆盖或锁定保险库。确认继续？"
+    },
+    "cipher_algorithm": {
+      "label": "加密算法",
+      "description": "仅影响新建或更新的条目，以及密钥轮换；已有条目保持原算法，仍可正常解密"
+    },
+    "biometric_enabled": {
+      "label": "生物识别解锁",
+      "description": "启用需要两次认证",
+      "enroll_step_hint": "请再次验证以完成注册",
+      "save_message": "生物识别状态已更新"
+    },
+    "ssh_auto_add": { "label": "解锁时自动添加 SSH 密钥到 Agent" },
+    "ssh_use_pageant": {
+      "label": "使用 Pageant (PuTTY)",
+      "description": "关闭后改用 OpenSSH Agent（Windows 系统）"
+    },
+    "ssh_auth_sock_override": {
+      "label": "SSH_AUTH_SOCK 路径覆盖",
+      "placeholder": "留空使用默认路径"
+    },
+    "not_initialized": {
+      "title": "保险库尚未创建",
+      "description": "请先创建保险库，然后即可在此配置保险库设置。",
+      "go_create": "前往创建保险库"
+    }
+  }
+}

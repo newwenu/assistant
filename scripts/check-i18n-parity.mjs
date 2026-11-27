@@ -4,6 +4,9 @@
 //
 // 为什么需要：`I18nPath` 由 zh-CN 编译期推导，英文缺键不会报类型错，
 // 只会在运行时回退成 key 字面量，人工同步极易漏项。
+//
+// 目录形态（I82 §4.1 S1 / S2）：`src/i18n/locales/<locale>/<domain>.json`，
+// 文件根是该域对象本身；跨域扁平键必须唯一（S4）。
 
 import fs from "node:fs";
 import path from "node:path";
@@ -37,63 +40,99 @@ function emptyKeys(locale) {
     .map(([key]) => key);
 }
 
-function loadLocale(file) {
-  const abs = path.join(LOCALE_DIR, file);
-  const parsed = JSON.parse(fs.readFileSync(abs, "utf8"));
-  return flatten(parsed, "", new Map());
-}
-
-function main() {
+/** 目录集合：`locales/` 下的子目录即语言目录，子目录内的 `.json` 即域文件。 */
+function localeDirs() {
   if (!fs.existsSync(LOCALE_DIR)) {
     console.error(`[check-i18n-parity] 目录不存在: ${LOCALE_DIR}`);
     process.exit(1);
   }
+  return fs
+    .readdirSync(LOCALE_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+}
+
+/** 读一个语言目录下的全部域文件，合并为该语言的扁平键表。 */
+function loadLocale(dirName) {
+  const dir = path.join(LOCALE_DIR, dirName);
   const files = fs
-    .readdirSync(LOCALE_DIR)
-    .filter((name) => name.endsWith(".json"));
-  const baseName = `${BASE_LOCALE}.json`;
-  if (!files.includes(baseName)) {
-    console.error(`[check-i18n-parity] 缺少基准语言文件: ${baseName}`);
+    .readdirSync(dir)
+    .filter((name) => name.endsWith(".json"))
+    .sort();
+  const flat = new Map();
+  const problems = [];
+  for (const file of files) {
+    const domain = file.slice(0, -".json".length);
+    const parsed = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      problems.push(`${dirName}/${file}  根必须是对象`);
+      continue;
+    }
+    const domainFlat = flatten(parsed, domain, new Map());
+    for (const [key, value] of domainFlat) {
+      if (flat.has(key)) problems.push(`${dirName}/${file}  跨域重复键 ${key}`);
+      flat.set(key, value);
+    }
+  }
+  return { flat, files, problems };
+}
+
+function main() {
+  const dirs = localeDirs();
+  if (!dirs.includes(BASE_LOCALE)) {
+    console.error(`[check-i18n-parity] 缺少基准语言目录: ${BASE_LOCALE}`);
     process.exit(1);
   }
 
-  const base = loadLocale(baseName);
   const problems = [];
-
-  for (const key of emptyKeys(base)) {
-    problems.push(`${baseName}  空文案 ${key}`);
+  const loaded = new Map();
+  for (const dirName of dirs) {
+    const { flat, files, problems: localProblems } = loadLocale(dirName);
+    loaded.set(dirName, { flat, files });
+    problems.push(...localProblems);
+    if (files.length === 0) problems.push(`${dirName}/  没有任何域文件`);
+    for (const key of emptyKeys(flat))
+      problems.push(`${dirName}/  空文案 ${key}`);
   }
 
-  for (const file of files) {
-    if (file === baseName) continue;
-    const other = loadLocale(file);
+  const base = loaded.get(BASE_LOCALE);
+  for (const dirName of dirs) {
+    if (dirName === BASE_LOCALE) continue;
+    const other = loaded.get(dirName);
 
-    for (const key of emptyKeys(other)) {
-      problems.push(`${file}  空文案 ${key}`);
+    const baseFiles = new Set(base.files);
+    const otherFiles = new Set(other.files);
+    for (const file of baseFiles) {
+      if (!otherFiles.has(file))
+        problems.push(`${dirName}/  缺少域文件 ${file}`);
+    }
+    for (const file of otherFiles) {
+      if (!baseFiles.has(file))
+        problems.push(`${dirName}/  多出域文件 ${file}`);
     }
 
-    for (const key of base.keys()) {
-      if (!other.has(key)) {
-        problems.push(`${file}  缺少键 ${key}`);
+    for (const key of base.flat.keys()) {
+      if (!other.flat.has(key)) {
+        problems.push(`${dirName}/  缺少键 ${key}`);
         continue;
       }
-      const a = placeholders(base.get(key));
-      const b = placeholders(other.get(key));
+      const a = placeholders(base.flat.get(key));
+      const b = placeholders(other.flat.get(key));
       const missing = [...a].filter((name) => !b.has(name));
       const extra = [...b].filter((name) => !a.has(name));
       if (missing.length > 0) {
         problems.push(
-          `${file}  ${key} 缺少占位符 ${missing.map((n) => `{{${n}}}`).join(" ")}`,
+          `${dirName}/  ${key} 缺少占位符 ${missing.map((n) => `{{${n}}}`).join(" ")}`,
         );
       }
       if (extra.length > 0) {
         problems.push(
-          `${file}  ${key} 多出占位符 ${extra.map((n) => `{{${n}}}`).join(" ")}`,
+          `${dirName}/  ${key} 多出占位符 ${extra.map((n) => `{{${n}}}`).join(" ")}`,
         );
       }
     }
-    for (const key of other.keys()) {
-      if (!base.has(key)) problems.push(`${file}  多出键 ${key}`);
+    for (const key of other.flat.keys()) {
+      if (!base.flat.has(key)) problems.push(`${dirName}/  多出键 ${key}`);
     }
   }
 
@@ -103,7 +142,7 @@ function main() {
     process.exit(1);
   }
   console.log(
-    `[check-i18n-parity] 通过（${files.length} 个语言包，${base.size} 个键，基准 ${BASE_LOCALE}）`,
+    `[check-i18n-parity] 通过（${dirs.length} 个语言目录，${base.files.length} 个域，${base.flat.size} 个键，基准 ${BASE_LOCALE}）`,
   );
 }
 

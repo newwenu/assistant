@@ -1,0 +1,98 @@
+{
+  "viewport": "画布",
+  "zoom_in": "放大",
+  "zoom_out": "缩小",
+  "zoom_reset": "复位视图",
+  "zoom_level": "缩放",
+  "phase": {
+    "settle": "准入与快照",
+    "decide": "上下文与模型",
+    "commit": "落库与判定",
+    "tools": "工具链",
+    "wrap": "迭代收束"
+  },
+  "edge": {
+    "label": "连线",
+    "untaken": "未通行",
+    "idle": "待通行",
+    "passed": "已通行",
+    "active": "活动中"
+  },
+  "exit": {
+    "failed": "失败出口",
+    "cancelled": "取消出口",
+    "stopped": "收束出口"
+  },
+  "legend": {
+    "edge_phase": "边相位",
+    "exit": "出口"
+  },
+  "preset": {
+    "badge_builtin": "内置",
+    "badge_example": "示例数据",
+    "readonly_hint": "可编辑：仅本视图生效，刷新后恢复初始摆放",
+    "builtin_agent": {
+      "name": "Agent 轮次",
+      "description": "内置 Agent 单轮编排的预置呈现方案"
+    },
+    "zone": {
+      "main_lane": "主链区带",
+      "branch_lane": "分支区带：仅当需要时才进入"
+    }
+  },
+  "card": {
+    "badge_example": "示例",
+    "category": {
+      "execution": "执行卡片",
+      "container": "容器卡片"
+    },
+    "form": {
+      "turn": "轮次",
+      "tool": "工具调用",
+      "conversation": "会话",
+      "hitl": "人工介入"
+    },
+    "name": {
+      "turn": "轮次卡片",
+      "tool": "工具调用卡片",
+      "conversation": "会话卡片",
+      "hitl": "人工介入卡片",
+      "container": "会话容器卡片"
+    },
+    "summary": {
+      "turn": "一次模型轮次，内含阶段轨道",
+      "tool": "一次工具调用的执行与输出",
+      "conversation": "会话消息的读写",
+      "hitl": "等待人工回答的问题",
+      "container": "承载一张子图"
+    },
+    "stages": "阶段轨道",
+    "reference": "引用",
+    "param": {
+      "model": "模型",
+      "budget": "预算",
+      "toolset": "工具集",
+      "command": "命令",
+      "timeout": "超时",
+      "sandbox": "沙箱",
+      "session_key": "会话键",
+      "retain": "保留",
+      "messages": "消息数",
+      "question": "问题",
+      "options": "选项",
+      "wait": "等待上限",
+      "subgraph_nodes": "子图节点",
+      "iteration_limit": "迭代上限",
+      "level": "层级"
+    },
+    "body": {
+      "output": "输出预览",
+      "messages": "消息流",
+      "question": "问题文本",
+      "subgraph": "子图缩略"
+    }
+  },
+  "palette": {
+    "title": "卡片放置栏"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "chip": {
+    "select": "选择工作区",
+    "missing": "失效"
+  },
+  "action": {
+    "choose": "选择文件夹…",
+    "clear": "清除绑定（未配置）",
+    "open": "在资源管理器打开"
+  },
+  "error": {
+    "invalid": {
+      "title": "工作区路径无效",
+      "description": "所选文件夹无法登记为工作区，请重新选择"
+    },
+    "open": {
+      "title": "无法打开工作区",
+      "description": "工作区未绑定或目录已失效，请重新选择"
+    },
+    "busy": "会话正在生成回复，暂不可切换工作区"
+  },
+  "switch_ok": "工作区已切换",
+  "switch_cleared_session_grants": "本会话的授权已清除，全局授权仍然有效"
+}

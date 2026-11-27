@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { enUS, zhCN } from "@/i18n/locales/index.generated";
+import type { I18nPath } from "@/i18n";
 import { readRepoFile } from "@/test-utils/paths";
 
 const PANEL_FILE = "src/chat/tool/ToolConfigPanel.tsx";
@@ -6,7 +8,10 @@ const PANEL_CSS = "src/chat/tool/ToolConfigPanel.module.css";
 const ASSEMBLY_FILE = "src/settings/shared/sections/ToolAssemblySection.tsx";
 const ASSEMBLY_CSS =
   "src/settings/shared/sections/ToolAssemblySection.module.css";
-const LOCALES = ["src/i18n/locales/zh-CN.json", "src/i18n/locales/en-US.json"];
+const LOCALES = [
+  { id: "zh-CN", root: zhCN },
+  { id: "en-US", root: enUS },
+] as const;
 
 /** 取 `from` 起点到 `to` 标记之间的源码片段，用来把单个分支体单独拿出来断言。 */
 function slice(text: string, from: string, to: string): string {
@@ -151,42 +156,20 @@ describe("设置页面板：语义同口径（G20）", () => {
 });
 
 describe("伴随与元工具文案（中英一致）", () => {
-  /** 聊天面板只用到前三个键（元工具说明走 `TOOL_DESC_KEYS`），设置页多一个一句话说明。 */
-  const namespaces = [
-    {
-      path: ["chat", "tool", "panel"],
-      keys: ["companion_of", "companion_blocked", "meta_badge"],
-    },
-    {
-      path: ["settings", "agent_mode", "tool_assembly"],
-      keys: ["companion_of", "companion_blocked", "meta_badge", "meta_hint"],
-    },
-  ];
-
-  it("两个命名空间在两个语种里都具备各自的键", () => {
-    for (const locale of LOCALES) {
-      const raw = JSON.parse(readRepoFile(locale)) as unknown;
-      for (const namespace of namespaces) {
-        for (const name of namespace.keys) {
-          const value = pick(raw, [...namespace.path, name]);
-          expect(
-            typeof value === "string" && value.length > 0,
-            `${locale} 缺少 ${namespace.path.join(".")}.${name}`,
-          ).toBe(true);
-        }
-      }
-    }
-  });
+  /** 只校验占位符；键存在性由 `I18nPath` 编译期与跨语言门禁共同保证。 */
+  const BASE_PLACEHOLDER_KEYS = [
+    "chat.tool.panel.companion_of",
+    "chat.tool.panel.companion_blocked",
+    "settings.agent_mode.tool_assembly.companion_of",
+    "settings.agent_mode.tool_assembly.companion_blocked",
+  ] as const satisfies readonly I18nPath[];
 
   it("从属状态文案都带基工具占位符", () => {
     for (const locale of LOCALES) {
-      const raw = JSON.parse(readRepoFile(locale)) as unknown;
-      for (const namespace of namespaces) {
-        for (const name of ["companion_of", "companion_blocked"]) {
-          expect(String(pick(raw, [...namespace.path, name]))).toContain(
-            "{{base}}",
-          );
-        }
+      for (const key of BASE_PLACEHOLDER_KEYS) {
+        expect(String(pick(locale.root, key.split("."))), key).toContain(
+          "{{base}}",
+        );
       }
     }
   });
@@ -208,11 +191,11 @@ describe("shell 面板说明（A33）", () => {
 
   it("两个语种都有一句话说明，且不重复模型的整段描述", () => {
     for (const locale of LOCALES) {
-      const raw = JSON.parse(readRepoFile(locale)) as unknown;
+      const raw = locale.root as unknown;
       const value = pick(raw, ["chat", "tool", "panel", "tool_desc", "shell"]);
       expect(
         typeof value === "string" && value.length > 0,
-        `${locale} 缺少 chat.tool.panel.tool_desc.shell`,
+        `${locale.id} 缺少 chat.tool.panel.tool_desc.shell`,
       ).toBe(true);
       const text = String(value);
       expect(text.length).toBeLessThan(120);

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import zhCN from "@/i18n/locales/zh-CN.json";
-import enUS from "@/i18n/locales/en-US.json";
+import { zhCN } from "@/i18n/locales/index.generated";
 import { readRepoFile } from "@/test-utils/paths";
 import {
   VAULT_AUDIT_EVENT_TYPES,
@@ -34,12 +33,11 @@ describe("vault 审计事件词表", () => {
     expect(new Set(backend)).toEqual(new Set(VAULT_AUDIT_EVENT_TYPES));
   });
 
-  it("每个事件在 zh-CN 与 en-US 都有文案", () => {
+  it("每个事件在 zh-CN 都有按命名约定拼出的文案键", () => {
     const missing: string[] = [];
     for (const event of VAULT_AUDIT_EVENT_TYPES) {
       const key = `vault.security_log.event.${event}`;
-      if (!localeHas(zhCN, key)) missing.push(`zh-CN:${key}`);
-      if (!localeHas(enUS, key)) missing.push(`en-US:${key}`);
+      if (!localeHas(zhCN, key)) missing.push(key);
     }
     expect(missing).toEqual([]);
   });

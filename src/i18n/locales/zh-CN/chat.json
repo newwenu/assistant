@@ -1,0 +1,467 @@
+{
+  "error": {
+    "ApiKeyMissing": "API Key 未配置",
+    "AuthFailed": "认证失败",
+    "RateLimited": "请求限流",
+    "ModelNotFound": "模型不可用",
+    "ContextOverflow": "上下文过长",
+    "NetworkError": "网络错误",
+    "Timeout": "请求超时",
+    "ServerError": "服务端错误",
+    "RequestRejected": "请求被拒绝",
+    "ParseError": "解析错误",
+    "Cancelled": "已取消",
+    "StreamError": "流式错误",
+    "InternalError": "内部错误",
+    "SessionBusy": "会话正在处理中",
+    "ConversationNotFound": "对话不存在",
+    "ProviderNotFound": "Provider 不存在",
+    "Validation": "请求无效",
+    "StorageFailure": "存储故障",
+    "NoPendingInteraction": "提交已失效",
+    "unknown_error": "未知错误",
+    "retry_after_seconds": "请 {{count}} 秒后重试",
+    "retry_after_minutes": "请约 {{count}} 分钟后重试",
+    "category_network_message": "无法连接到服务，请检查网络后重试",
+    "category_auth_message": "API Key 无效或已过期，请在设置中检查配置",
+    "category_rate_limit_message": "请求过于频繁，请稍后重试",
+    "category_context_overflow_message": "对话内容已超出模型上下文窗口。请压缩上下文、新建对话，或切换到上下文窗口更大的模型后重试。",
+    "category_timeout_message": "服务响应时间过长，请稍后重试",
+    "category_provider_quota_message": "Provider 账户配额已用尽，请检查账户或切换 Provider",
+    "category_provider_unavailable_message": "Provider 服务暂时不可用，请稍后重试",
+    "category_invalid_request_message": "发送的请求格式有误，请检查输入内容",
+    "category_content_policy_message": "内容违反了安全策略，请修改后重试",
+    "category_model_error_message": "模型处理请求时出错，请重试或切换模型",
+    "category_cancelled_message": "请求已被取消",
+    "category_busy_message": "当前会话仍在生成回复，请等待本轮结束后重试",
+    "category_storage_message": "本地存储出现故障，重试不会恢复。请复制诊断信息并反馈该问题",
+    "category_unknown_message": "发生了未知错误，请重试或查看诊断信息",
+    "action_wait_and_retry": "等待并重试",
+    "action_switch_model": "切换模型",
+    "action_compress_context": "压缩上下文",
+    "action_start_new_chat": "新建对话",
+    "action_copy_diagnostics": "复制诊断信息"
+  },
+  "context": {
+    "used": "本次输入",
+    "output": "输出",
+    "cache_read": "缓存命中",
+    "cache_write": "缓存写入",
+    "reasoning": "推理",
+    "cumulative": "累计消耗",
+    "source": "来源",
+    "source_provider": "provider 上报",
+    "source_estimate_record": "本地估算（provider 未上报输入 token）",
+    "source_estimate_projection": "本地估算（provider 未上报 usage）",
+    "no_messages": "尚无消息"
+  },
+  "errors": {
+    "renameFailed": {
+      "title": "重命名失败",
+      "description": "对话重命名未成功，请稍后重试"
+    },
+    "updateModelFailed": {
+      "title": "切换模型失败",
+      "description": "模型切换未成功，请稍后重试"
+    },
+    "updateModeFailed": {
+      "title": "切换模式失败",
+      "description": "模式切换未成功，请稍后重试"
+    },
+    "updateToolConfigFailed": {
+      "title": "保存工具配置失败",
+      "description": "工具配置未成功保存，已回滚到修改前的值"
+    },
+    "updateWorkspaceFailed": {
+      "title": "切换工作区失败",
+      "description": "工作区切换未成功，已保留原绑定值"
+    },
+    "deleteMessageFailed": {
+      "title": "删除消息失败",
+      "description": "消息删除未成功，请稍后重试"
+    },
+    "switchBranchFailed": {
+      "title": "切换分支失败",
+      "description": "分支切换未成功，请稍后重试"
+    },
+    "compactFailed": {
+      "title": "压缩失败",
+      "description": "对话压缩未成功，请稍后重试"
+    }
+  },
+  "input": {
+    "placeholder": "输入消息...",
+    "placeholder_no_provider": "请先配置 AI Provider",
+    "placeholder_full": "对话已终止，请生成交接摘要或新建对话",
+    "placeholder_streaming": "输入下一条消息，回车将在回复结束后发送...",
+    "send": "发送消息",
+    "stop": "停止生成",
+    "attach": "添加附件",
+    "screenshot": "截图",
+    "model_no_vision": "当前模型不支持图片",
+    "model_vision_unknown": "无法确认当前模型是否支持图片，已保留附件；若模型不支持，将按文本处理",
+    "too_many_images": "最多只能添加 {{max}} 张图片",
+    "image_too_large": "图片大小不能超过 {{max}} MB",
+    "invalid_image_type": "不支持的图片格式，仅支持 PNG、JPEG、WebP、GIF、BMP、TIFF",
+    "image_load_failed": "图片加载失败",
+    "image_retry": "重试",
+    "image_offloaded": "图片已卸载",
+    "image_not_found": "图片找不到了",
+    "too_many_files": "最多只能添加 {{max}} 个文件",
+    "file_too_large": "文件大小不能超过 {{max}} MB",
+    "invalid_file_type": "不支持的文件格式",
+    "import_failed": "附件导入失败，请重试"
+  },
+  "attachment": {
+    "missing_title": "附件文件已不存在",
+    "missing_description": "该文件可能已被清理或手动删除",
+    "open_failed_title": "无法打开附件",
+    "open_failed_description": "请检查系统是否已关联可打开该类型文件的程序"
+  },
+  "view": {
+    "no_provider_title": "请先配置 AI Provider",
+    "no_provider_content": "在设置中添加 AI Provider 后即可开始对话",
+    "no_provider_hint": "配置 AI Provider 后即可开始对话",
+    "provider_deleted_error": "此对话的 Provider 已被删除，请重新选择 Provider 后再发送",
+    "create_failed": "创建对话失败: {{error}}",
+    "provider_required": "请先配置 AI Provider（在设置中添加）"
+  },
+  "message": {
+    "loading_more": "加载中…",
+    "load_earlier": "加载更早的消息",
+    "scroll_to_bottom": "回到底部",
+    "edit": "编辑",
+    "regenerate": "重新生成",
+    "fork": "分叉到新对话",
+    "confirm_delete_message": "确定删除此消息？",
+    "confirm_delete_subtree": "将删除 {{count}} 条消息",
+    "confirm_delete_subtree_desc": "此操作不可撤销",
+    "message_deleted": "消息已删除",
+    "delete_failed": "删除失败",
+    "interrupted": "已中断",
+    "group": {
+      "process": "执行过程",
+      "steps": "{{count}} 步",
+      "thought": "思考",
+      "thoughts": "{{count}} 思考",
+      "failed": "{{count}} 失败"
+    },
+    "identity": {
+      "unknown_mode": "未知模式",
+      "separator": "·",
+      "avatar": {
+        "builtin_chat": "对话气泡",
+        "builtin_agent": "机器人",
+        "builtin_translate": "翻译",
+        "builtin_default": "默认"
+      }
+    }
+  },
+  "branch": {
+    "previous": "上一个版本",
+    "next": "下一个版本",
+    "nearLimitHint": "接近分支上限（{{max}}）",
+    "forkTitle": "分叉到新对话",
+    "forkMessage": "将到此处为止的对话复制到新对话中，以便从该点继续探索不同方向。",
+    "forkHint": "原对话不受影响，仍可继续使用。",
+    "forkAction": "分叉到新对话",
+    "atLimitDisableEdit": "无法编辑 — 已达分支上限，请改用分叉。",
+    "atLimitDisableRegenerate": "无法重新生成 — 已达分支上限，请改用分叉。",
+    "streamingDisableEdit": "回复生成中，请稍后编辑",
+    "streamingDisableRegenerate": "回复生成中，请稍后重新生成",
+    "streamingDisableFork": "回复生成中，请稍后分叉"
+  },
+  "provider": {
+    "select_placeholder": "选择 Provider"
+  },
+  "model": {
+    "placeholder": "模型",
+    "select_placeholder": "选择模型"
+  },
+  "mode": {
+    "placeholder": "模式",
+    "select_placeholder": "选择模式",
+    "group_chat": "对话模式",
+    "group_agent": "Agent 模式",
+    "switch_disabled_tooltip": "正在生成回复，暂不可切换模式"
+  },
+  "reasoning": {
+    "expand": "展开思考",
+    "collapse": "收起思考",
+    "thinking": "思考中…"
+  },
+  "tool": {
+    "status": {
+      "preparing": "准备中",
+      "running": "执行中",
+      "success": "已完成",
+      "error": "失败",
+      "awaiting_user": "等待确认",
+      "cancelled": "已取消",
+      "missing": "结果缺失"
+    },
+    "active_bar": {
+      "preparing": "正在准备 {{name}} · {{time}}",
+      "preparing_anonymous": "正在准备工具 · {{time}}",
+      "running": "正在执行 {{name}} · {{time}}",
+      "running_anonymous": "正在执行工具 · {{time}}"
+    },
+    "result_persisted": "结果已落盘",
+    "result_size": "{{lines}} 行 · {{size}}",
+    "result_truncated": "已截断 · {{scale}}",
+    "doc_jump": "跳到第 {{line}} 行",
+    "unit": {
+      "lines": "行",
+      "items": "项",
+      "bytes": "字节",
+      "unknown": "单位未知"
+    },
+    "expand": "展开",
+    "collapse": "收起",
+    "no_result": "无输出",
+    "approval": {
+      "title": "需要你确认",
+      "remaining": "剩余 {{time}}",
+      "expired": "已超时",
+      "expired_decision": "已超时，本次按拒绝处理",
+      "preview": "预计",
+      "resources": "范围",
+      "impact": "影响",
+      "detection": "检测",
+      "reasons": "原因",
+      "read_only": "只读操作被要求确认（配置异常）",
+      "destructive": "不可逆 · 破坏性",
+      "open_world": "会访问工作区外部",
+      "estimated": "预估基于参数，执行前可能变化",
+      "approve": "允许",
+      "deny": "拒绝",
+      "session_allow": "本会话允许",
+      "always": "始终允许",
+      "always_confirm": "所有会话都不再询问，将放行 {{intents}} · 可在此撤销。确认继续？",
+      "deny_reason_open": "填写理由",
+      "deny_reason_close": "收起",
+      "deny_reason_placeholder": "可选：为什么拒绝（例如「这个目录不能动」「先备份再删」）",
+      "deny_reason_hint": "模型会看到这段话 · 留空则与不填一样",
+      "tier": {
+        "sandbox": "沙箱",
+        "os": "系统",
+        "external": "外部"
+      },
+      "level": {
+        "none": "直接运行",
+        "workspace_write": "工作区写入",
+        "dangerous_only": "谨慎",
+        "all_os_tools": "手动审批"
+      },
+      "level_hint": {
+        "none": "全部自动执行（工具输出回读除外）",
+        "workspace_write": "读取与工作区写入自动执行；.env*、.git/** 与执行/删除需确认",
+        "dangerous_only": "读取自动执行；写入、执行、删除需确认",
+        "all_os_tools": "所有工具调用都需确认"
+      },
+      "reason": {
+        "default_policy": "默认策略：{{rule}}",
+        "approval_level": "审批级别：{{level}}",
+        "project_rule": "项目规则：{{action}} {{resource}}",
+        "user_rule": "审批规则：{{action}} {{resource}}",
+        "tier_ceiling": "层级上限：{{tier}}",
+        "advisor": "AI 顾问：{{rationale}}"
+      },
+      "verb": {
+        "call": "调用",
+        "mkdir": "新建目录",
+        "move": "移动",
+        "delete": "删除",
+        "delete_dir": "删除目录",
+        "delete_permanent": "永久删除",
+        "delete_dir_permanent": "永久删除目录",
+        "append": "追加到",
+        "create": "新建",
+        "overwrite": "覆盖",
+        "create_or_overwrite": "新建或覆盖"
+      },
+      "consequence": {
+        "shell_read_only": "只读类命令",
+        "shell_network": "联网命令",
+        "shell_destructive": "破坏性命令",
+        "shell_unknown": "无法判定影响",
+        "unrecoverable": "不经回收站，无法恢复",
+        "recoverable": "移入回收站，可恢复",
+        "link_only": "只删链接，不碰目标",
+        "append_keep": "已有内容保留",
+        "overwritten": "原内容被替换",
+        "overwrite_if_exists": "目标已存在时原内容被替换",
+        "no_overwrite": "不会覆盖已有目标"
+      },
+      "scale": {
+        "statements": "{{count}} 条串联",
+        "redirect": "写入 {{target}}",
+        "lines_transition": "{{from}} 行 → {{to}} 行",
+        "range_transition": "第 {{from}}–{{to}} 行 → {{lines}} 行",
+        "new_lines": "新 {{count}} 行",
+        "lines_bytes": "{{lines}} 行 · {{bytes}}",
+        "lines": "{{count}} 行",
+        "bytes": "{{bytes}}",
+        "entries": "共 {{count}} 项"
+      },
+      "boundary": {
+        "shell_inside": "改动限于工作区内",
+        "shell_outside": "可写入工作区外"
+      },
+      "object": {
+        "echo": "{{tool}} {{summary}}",
+        "pair": "{{source}} → {{target}}"
+      },
+      "intent": {
+        "unrecognized": "未识别：{{action}}",
+        "action": {
+          "read": "读取",
+          "readToolOutput": "读取工具输出",
+          "readScratch": "读取临时区",
+          "edit": "修改",
+          "delete": "删除",
+          "purge": "永久删除",
+          "execute": "执行命令",
+          "mcp": "调用外部工具"
+        }
+      },
+      "extension": {
+        "workspace": {
+          "inside": "目标在工作区内",
+          "outside": "目标在工作区外",
+          "partial": "部分目标在工作区外"
+        },
+        "sandbox": {
+          "enforcement": {
+            "full": "沙箱强制隔离",
+            "partial": "沙箱部分隔离"
+          }
+        }
+      },
+      "scope": {
+        "session": "同「{{action}} {{object}}」不再询问，会话结束失效 · 可在此撤销",
+        "always": "所有会话都不再询问，将放行 {{intents}} · 可在此撤销",
+        "intent_separator": "、"
+      },
+      "fold": {
+        "why": "为什么问我",
+        "scope": "授权范围",
+        "evidence": "证据补充",
+        "arguments": "全部参数",
+        "diagnostics": "诊断",
+        "deny_consequence": "拒绝后这次不会执行该操作；模型会收到拒绝结果，可能改用其它方式完成任务",
+        "deny_consequence_label": "拒绝后果"
+      },
+      "diagnostic": {
+        "preview_truncated": "预演已截断",
+        "preview_estimated": "按参数估算",
+        "preview_source": "后端预演",
+        "preview_unavailable": "预演不可用（目标是否已存在未知）"
+      },
+      "evidence": {
+        "omitted": "其余 {{count}} 行已省略",
+        "truncated": "已截断"
+      }
+    },
+    "question": {
+      "title": "需要你的选择",
+      "remaining": "剩余 {{time}}",
+      "expired": "已超时",
+      "other": "其他",
+      "other_placeholder": "输入你的答案…",
+      "submit": "提交",
+      "submitting": "提交中…",
+      "hint": "全部作答后才能提交",
+      "multi_hint": "可多选"
+    },
+    "toolbar": {
+      "summary": "工具 {{enabled}}/{{total}} · 上限 {{tier}}",
+      "hint": "会话工具装配 · 审批级别：{{level}}（{{hint}}）"
+    },
+    "notice": {
+      "enabled": "已启用 {{names}}",
+      "disabled": "已停用 {{names}}",
+      "tier": "层级上限调整为 {{tier}}",
+      "level": "审批级别调整为 {{level}}",
+      "rules": "审批规则已更新",
+      "separator": "；"
+    },
+    "startup": {
+      "pending": "工具正在准备，稍后即可使用",
+      "failed": "工具不可用：{{reason}}",
+      "unknown_reason": "未知原因",
+      "retry": "重试"
+    },
+    "panel": {
+      "title": "工具装配",
+      "enabled_count": "已启用 {{count}} 个",
+      "tier_label": "层级上限",
+      "level_label": "审批级别",
+      "set_default": "设为该模式默认",
+      "set_default_hint": "把当前配置写回模式的初始值，仅影响之后新建的会话",
+      "out_of_tier": "超出上限，将被忽略",
+      "companion_of": "跟随 {{base}} 可用，模型按需启用",
+      "companion_blocked": "需先启用 {{base}}",
+      "meta_badge": "申请入口",
+      "tool_desc": {
+        "read": "读取文本文件（带行号，可按范围分页）",
+        "ls": "按缩进树列出目录条目",
+        "glob": "按文件名模式查找文件",
+        "grep": "按正则搜索文件内容",
+        "write": "新建或覆盖写入文本文件",
+        "edit": "按精确匹配替换文件片段",
+        "mkdir": "创建目录（默认一并创建父目录）",
+        "move": "移动或重命名文件与目录",
+        "delete": "删除文件或目录，默认移入回收站；可显式永久删除",
+        "ask_user": "执行中向你提问，等你作答后继续",
+        "super_read": "按行索引读取：任意行范围、行内定位、恒精确的总行数",
+        "super_edit": "按行列地址替换文本区间，重复内容不影响定位",
+        "request_tool": "列出本轮可用工具，并可按需申请启用超级工具",
+        "shell": "在沙箱内执行一条命令，返回退出码与输出文件路径"
+      },
+      "set_default_done_title": "默认值已更新",
+      "set_default_done_desc": "使用该模式新建的会话将从当前工具配置开始。",
+      "set_default_failed_title": "设置默认失败",
+      "set_default_failed_desc": "模式的初始工具配置未更新。"
+    }
+  },
+  "reasoning_depth": {
+    "label": "思考深度",
+    "default": "默认",
+    "off": "关闭",
+    "on": "开启",
+    "low": "低",
+    "medium": "中",
+    "high": "高",
+    "minimal": "极低",
+    "xhigh": "极高",
+    "max": "最高",
+    "from_mode": "当前来自模式：{{value}}",
+    "overridden": "本次会话已覆盖",
+    "unsupported": "该端点不支持：{{value}}"
+  },
+  "compact": {
+    "banner_title": "对话已达上下文上限",
+    "new_conversation": "新建对话",
+    "unlock": "解锁对话",
+    "unlock_confirm": "解锁后对话可能再次达到上限，是否继续？",
+    "generate_summary": "生成交接摘要",
+    "generate_confirm": "将生成交接摘要并终止当前对话，是否继续？",
+    "error_title": "摘要生成失败",
+    "retry": "重试",
+    "conversation_full": "对话已满，无法发送",
+    "summary_label": "交接摘要"
+  },
+  "retry": {
+    "retrying": "正在重试 ({{attempt}}/{{max}})",
+    "countdown": "{{seconds}}秒后…"
+  },
+  "orb": {
+    "conversation_list": "对话列表",
+    "search_conversation": "搜索对话",
+    "view_all_in_main": "在主窗口查看全部对话",
+    "search_more_in_main": "在主窗口搜索更多结果",
+    "keep_expanded": "保持展开",
+    "stop_keep_expanded": "取消保持展开"
+  }
+}

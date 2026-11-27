@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import enUS from "@/i18n/locales/en-US.json";
-import zhCN from "@/i18n/locales/zh-CN.json";
+import { zhCN } from "@/i18n/locales/index.generated";
 import type { I18nPath } from "@/i18n";
 import type { CanvasBox } from "@/features/canvas/types";
 import {
@@ -445,10 +444,9 @@ describe("i18n parity for orch keys", () => {
     "orch.edge.cond.onFailure",
   ];
 
-  it("has every key in both locales", () => {
+  it("has every key in zh-CN", () => {
     for (const key of KEYS) {
       expect(textAtPath(zhCN, key), `zh-CN ${key}`).toBeTruthy();
-      expect(textAtPath(enUS, key), `en-US ${key}`).toBeTruthy();
     }
   });
 });

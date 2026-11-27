@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import zhCN from "@/i18n/locales/zh-CN.json";
-import enUS from "@/i18n/locales/en-US.json";
+import type { I18nPath } from "@/i18n";
 import { readRepoFile } from "@/test-utils/paths";
 
 const ENTRY_TABLE_FILE = "src/settings/pages/storage/EntryTable.tsx";
 const DIALOG_FILE = "src/settings/pages/storage/EntryManageDialog.tsx";
+const OPEN_DIR_SOURCE = "src/settings/pages/storage/useOpenDir.ts";
 
 const OPEN_DIR_KEYS = [
   "settings.storage.entries.open_dir_button",
   "settings.storage.entries.open_dir_unavailable",
   "settings.storage.entries.open_dir_failed",
   "settings.storage.entries.open_dir_failed_generic",
-];
+] as const satisfies readonly I18nPath[];
 
 const CORE_KEYS = [
   "attachments",
@@ -27,15 +27,6 @@ const CORE_KEYS = [
   "orb-config.json",
   "mascot-config.json",
 ];
-
-function localeHas(locale: unknown, key: string): boolean {
-  let node: unknown = locale;
-  for (const segment of key.split(".")) {
-    if (typeof node !== "object" || node === null) return false;
-    node = (node as Record<string, unknown>)[segment];
-  }
-  return typeof node === "string" && node.length > 0;
-}
 
 /** 取 `from` 起点到 `to` 标记之间的源码片段，用来把单个分支体单独拿出来断言。 */
 function slice(text: string, from: string, to: string): string {
@@ -55,13 +46,11 @@ function slice(text: string, from: string, to: string): string {
 describe("存储条目：打开目录按钮", () => {
   const source = readRepoFile(DIALOG_FILE);
 
-  it("4 个文案键在 zh-CN 与 en-US 都存在", () => {
-    const missing: string[] = [];
+  it("4 个文案键都已接线到源码（zh-CN 存在性由 I18nPath 编译期保证）", () => {
+    const combined = `${source}\n${readRepoFile(OPEN_DIR_SOURCE)}`;
     for (const key of OPEN_DIR_KEYS) {
-      if (!localeHas(zhCN, key)) missing.push(`zh-CN:${key}`);
-      if (!localeHas(enUS, key)) missing.push(`en-US:${key}`);
+      expect(combined, key).toContain(key);
     }
-    expect(missing).toEqual([]);
   });
 
   it("打开按钮渲染以弹窗视图 canOpenDir 为条件，且不存在 disabled 兜底分支", () => {

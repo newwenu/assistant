@@ -1,0 +1,6 @@
+{
+  "toggle_to_mini": "切换到小窗",
+  "toggle_to_normal": "展开完整窗口",
+  "page_unsupported": "当前页面不支持小窗",
+  "page_unsupported_desc": "此页面需要完整窗口宽度，已保持当前形态。"
+}
