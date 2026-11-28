@@ -101,6 +101,8 @@ export interface CanvasCardView {
   /** 脚部：时长等原语量。 */
   measure?: string;
   tone?: CardTone;
+  /** 校验命中的首条 `message`（I69c §3.6）：非空即高亮 + 浮层；缺省无标注。 */
+  issue?: string;
   /** 右下角出口角标；仅轮次卡片。 */
   exit?: ExitTone | null;
   /** 容器卡片：虚线边框（示例标记，I68 §7.1）。 */
@@ -115,13 +117,18 @@ export interface CanvasEdgeView {
   to: string;
   route: EdgeRoute;
   phase: EdgePhase;
+  /** 校验命中的首条 `message`（I69c §3.6）：非空即描边取错误色；缺省与现有观感一致。 */
+  issue?: string;
 }
 
 export interface CanvasLabelView {
   id: string;
   box: CanvasBox;
   text: string;
-  tone?: "muted" | "default";
+  /** `danger` 只给校验命中的分组标题标签（I69c §3.6）。 */
+  tone?: "muted" | "default" | "danger";
+  /** 校验命中的首条 `message`：非空即浮层提示；缺省无标注。 */
+  issue?: string;
   /** 可选虚线框（I69d INC3）：`true` 时画虚线边框 + 左上标题；缺省为纯文字标签。 */
   frame?: boolean;
 }

@@ -22,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 use super::message_converter;
 use super::OpenAIAdapter;
 use crate::client::error::{classify_http_error, classify_request_error};
+use crate::client::url::{resolve_api_base, OPENAI_ENDPOINT_SUFFIXES};
 
 #[derive(Debug, Default, Clone)]
 struct InProgressToolCall {
@@ -143,7 +144,7 @@ pub(crate) fn responses_stream(
     cancel_token: CancellationToken,
 ) -> Result<ChatStream, ProviderError> {
     let api_key = api_key.to_string();
-    let base_url = adapter.base_url().to_string();
+    let base_url = resolve_api_base(adapter.base_url(), &OPENAI_ENDPOINT_SUFFIXES);
 
     let req_messages =
         message_converter::convert_messages(messages, message_converter::OpenAiTarget::Responses);

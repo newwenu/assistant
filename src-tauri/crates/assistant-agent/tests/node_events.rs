@@ -98,6 +98,7 @@ fn ok_result(call_id: &str, tool: &str, content: &str) -> ToolExecResult {
         is_error: false,
         stage: ToolStage::Execute,
         error_kind: None,
+        rejected_by_user: false,
         confirmation_wait_ms: None,
     }
 }

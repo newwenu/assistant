@@ -133,8 +133,10 @@ pub fn resolve_context_window(
 #[serde(rename_all = "camelCase")]
 struct StoredModelEntry {
     id: String,
+    /// 前端按 `Option<u32>` 写库：窗口未知时键恒在、值为 `null`。
+    /// 若声明为 `u32`，`#[serde(default)]` 只覆盖「键缺失」，`null` 会让整项反序列化失败并被丢弃。
     #[serde(default)]
-    context_window: u32,
+    context_window: Option<u32>,
     #[serde(default)]
     support_vision: bool,
     #[serde(default)]
@@ -158,7 +160,7 @@ pub fn resolve_context_window_from_stored(model_id: &str, models_json: &str) -> 
     let stored = parse_stored_models(models_json)
         .iter()
         .find(|m| m.id == model_id)
-        .map(|m| m.context_window)
+        .and_then(|m| m.context_window)
         .filter(|&c| c > 0);
     resolve_context_window(model_id, stored, None)
 }
@@ -261,6 +263,19 @@ mod tests {
             resolve_context_window_from_stored("no-such-model", SAMPLE),
             None
         );
+    }
+
+    #[test]
+    fn null_context_window_is_tolerated() {
+        // 前端按 Option<u32> 写库：未知窗口落 `null` 而非省略键。
+        // 整项必须能解析成功（不能被 parse_items_lossy 丢弃），窗口视为未知，
+        // 同一项里的能力事实仍可取到。
+        let json =
+            r#"[{"id":"m1","name":"M1","ownedBy":"x","contextWindow":null,"supportVision":true}]"#;
+        let items: Vec<StoredModelEntry> = parse_stored_models(json);
+        assert_eq!(items.len(), 1);
+        assert_eq!(resolve_context_window_from_stored("m1", json), None);
+        assert!(resolve_vision_from_stored("m1", json).is_supported());
     }
 
     #[test]

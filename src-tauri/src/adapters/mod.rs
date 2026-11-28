@@ -3,7 +3,7 @@ mod compaction_sink;
 mod event_sink;
 mod input_source;
 mod message_store;
-mod orchestration;
+pub(crate) mod orchestration;
 mod permission_policy;
 mod permission_store;
 mod question;

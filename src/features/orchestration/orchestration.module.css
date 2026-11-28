@@ -1,19 +1,271 @@
-/* 编排 Agent 页：无实例栏、无固定面板，画布独占全部高度。 */
+/* 编排 Agent 页（I69c §3）：顶部工具栏 + 画布宿主 + 右侧参数面板，三行两列栅格。 */
 .page {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
 }
 
-/* 画布宿主：建立定位与层叠上下文，放置栏以其为拖动边界。 */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--ant-color-border);
+  min-height: 0;
+}
+
+.toolbarLabel {
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.templateSelect {
+  min-width: 180px;
+  max-width: 280px;
+}
+
+/* run 选择只切换叠加对象，不承载发起 / 取消等 run 级控制（§4.6）。 */
+.runSelect {
+  min-width: 160px;
+  max-width: 220px;
+}
+
+.templateName {
+  width: 200px;
+  flex: none;
+}
+
+.status {
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.status[data-status="dirty"] {
+  color: var(--ant-color-warning);
+}
+
+.status[data-status="invalid"] {
+  color: var(--ant-color-error);
+}
+
+/* 顶部只显示「N 项待修」计数，不做已修进度（§3.6）。 */
+.issueCount {
+  color: var(--ant-color-error);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 非校验类保存失败的内联提示：不静默，也不抢占画布。 */
+.saveError {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ant-color-error);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 汇总列表浮在画布左下角，不挤压画布与右侧面板。 */
+.issuePanel {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  max-height: 45%;
+  box-sizing: border-box;
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--radius-lg);
+  background: var(--ant-color-bg-container);
+  box-shadow: var(--shadow-panel);
+  overflow: hidden;
+}
+
+.issueHead {
+  flex: none;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ant-color-split);
+  background: var(--ant-color-fill-tertiary);
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+}
+
+.issueList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.issueItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.issueItem:hover {
+  border-color: var(--ant-color-error-border);
+  background: var(--ant-color-error-bg);
+}
+
+.issueItem:focus-visible {
+  outline: 2px dashed var(--ant-color-error);
+  outline-offset: 1px;
+}
+
+.issueKind {
+  color: var(--ant-color-error);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.issueMessage {
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.body {
+  display: grid;
+  /* 侧栏宽度随窗口自适应：24% 且夹在 240–340px 之间，避免定宽导致内容被裁。 */
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 24%, 340px);
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .canvasHost {
   position: relative;
-  z-index: 0;
-  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 右侧栏：唯一滚动容器。run 面板按内容占高、不裁切，参数面板吃剩余空间；
+   两者都不再各自滚动，避免「面板内滚动 + 栏内滚动」的嵌套滚动条。 */
+.side {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-left: 1px solid var(--ant-color-border);
+}
+
+.panel {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 12px;
+}
+
+/* run 面板（§4.5 / §4.6）：发起表单 + 概览 + 取消 / 校正 + gate 决策。 */
+.runPanel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  padding: 12px;
+  border-bottom: 1px solid var(--ant-color-border);
+}
+
+/* 来源会话下拉：标题 + 短 id 副行，同名会话可区分；行高与 listItemHeight 对齐。 */
+.originOption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.originOptionTitle {
   overflow: hidden;
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.originOptionMeta {
+  flex: none;
+  color: var(--ant-color-text-tertiary);
+  font-size: 11px;
+}
+
+/* antd Select 默认随内容伸缩，会在侧栏里溢出被裁；统一撑满栏宽。 */
+.panel :global(.ant-select),
+.runPanel :global(.ant-select) {
+  width: 100%;
+}
+
+.runStateRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.runActions {
+  display: flex;
+  gap: 6px;
+}
+
+/* 非法预算就地标红；「未配置」是合法态，不给提示（§4.5）。 */
+.runError {
+  color: var(--ant-color-error);
+  font-size: 12px;
+}
+
+.runHint {
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+}
+
+.panelLabel {
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+}
+
+.panelValue {
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.panelHint,
+.panelEmpty {
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+}
+
+/* 空态与加载态：不渲染工具栏与面板，整页居中。 */
+.centerPage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
 }

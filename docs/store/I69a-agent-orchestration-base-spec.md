@@ -583,7 +583,7 @@ CREATE INDEX IF NOT EXISTS idx_runs_origin ON workflow_runs(origin_conversation_
 
 | 状态 | 含义 | 迁移到 |
 |---|---|---|
-| `pending` | 未激活 | `running`（`turn`）· `waiting`（`hitl`）· `skipped` |
+| `pending` | 未激活 | `running`（`turn`）· `waiting`（`hitl`）· `skipped` · `failed`（仅节点数超限，§9.6） |
 | `running` | `turn` 节点在跑（`hitl` 不进入此态） | `finished`、`failed`、`cancelled` |
 | `waiting` | `hitl` 节点等人（无超时，§9.5） | `finished`（proceed）· `failed`（reject）· `cancelled` |
 | `finished` | `turn` 的 turn `completed`；或 `hitl` 被 proceed | 终态 |

@@ -32,7 +32,10 @@ pub(crate) fn chat_completion_stream(
     cancel_token: CancellationToken,
 ) -> Result<ChatStream, ProviderError> {
     let api_key = api_key.to_string();
-    let base_url = adapter.base_url().to_string();
+    let base_url = crate::client::url::resolve_api_base(
+        adapter.base_url(),
+        &crate::client::url::ANTHROPIC_ENDPOINT_SUFFIXES,
+    );
     let (system, anthropic_messages) = message_converter::convert_messages(messages);
 
     let max_tokens = if options.max_tokens > 0 {

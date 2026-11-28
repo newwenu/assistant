@@ -4,6 +4,7 @@ use super::OpenAIAdapter;
 use crate::base::{resolve_context_window, ModelConfig, ProviderError};
 use crate::capability::{catalog_fact, CapabilityFeature};
 use crate::client::error::classify_http_error;
+use crate::client::url::{resolve_api_base, OPENAI_ENDPOINT_SUFFIXES};
 use crate::vision::{input_modalities_for, resolve_support_vision};
 
 fn extract_model_configs(body: &ModelsResponse) -> Vec<ModelConfig> {
@@ -97,7 +98,10 @@ pub(crate) fn list_models(
     let rt = tokio::runtime::Runtime::new()
         .map_err(|e| ProviderError::RequestFailed(format!("Create runtime: {}", e)))?;
     rt.block_on(async {
-        let url = format!("{}/models", adapter.base_url());
+        let url = format!(
+            "{}/models",
+            resolve_api_base(adapter.base_url(), &OPENAI_ENDPOINT_SUFFIXES)
+        );
         let resp = adapter
             .client
             .get(&url)

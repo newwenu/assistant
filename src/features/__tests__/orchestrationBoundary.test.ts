@@ -136,6 +136,81 @@ describe("OC10 — 卡片内零交互控件", () => {
   });
 });
 
+describe("UI8 — 叠加只读：控制只在 run 面板，画布无 run 写入点", () => {
+  const RUN_COMMANDS = [
+    "start_workflow_run",
+    "cancel_workflow_run",
+    "reconcile_workflow_run",
+    "resolve_workflow_gate",
+  ];
+
+  it("keeps every run command literal inside the service module", () => {
+    for (const { name, code } of ORCH_SOURCES) {
+      if (name === "orchestration.service.ts") continue;
+      for (const command of RUN_COMMANDS) {
+        expect(code.includes(command), `${name} 直连 ${command}`).toBe(false);
+      }
+    }
+  });
+
+  it("keeps the canvas free of orchestration control paths", () => {
+    for (const file of sourceFilesOf(repoPath("src/features/canvas"))) {
+      const code = codeOf(fs.readFileSync(file, "utf8"));
+      expect(code.includes("features/orchestration"), file).toBe(false);
+      for (const command of RUN_COMMANDS) {
+        expect(code.includes(command), `${file} 出现 ${command}`).toBe(false);
+      }
+    }
+  });
+
+  it("routes run controls through the page, never through the panel", () => {
+    const panel = codeOf(
+      readRepoFile("src/features/orchestration/RunPanel.tsx"),
+    );
+    expect(panel.includes("orchestrationService")).toBe(false);
+    expect(panel.includes("tauriInvoke")).toBe(false);
+  });
+
+  it("never writes a run field from the panel", () => {
+    const panel = codeOf(
+      readRepoFile("src/features/orchestration/RunPanel.tsx"),
+    );
+    expect(panel).not.toMatch(/\brun\.state\s*=/);
+    expect(panel).not.toMatch(/\.\.\.run\b/);
+  });
+});
+
+describe("UI10 — run 事件只有一个订阅入口", () => {
+  it("keeps the workflow run event name inside events.ts", () => {
+    for (const { name, code } of ORCH_SOURCES) {
+      if (name === "events.ts") continue;
+      expect(code.includes("workflow-run-event"), name).toBe(false);
+    }
+  });
+
+  it("never imports the Tauri event API outside events.ts", () => {
+    for (const { name, code } of ORCH_SOURCES) {
+      if (name === "events.ts") continue;
+      expect(code.includes('"@tauri-apps/api/event"'), name).toBe(false);
+    }
+  });
+
+  it("keeps the canvas free of run subscriptions", () => {
+    for (const file of sourceFilesOf(repoPath("src/features/canvas"))) {
+      const code = codeOf(fs.readFileSync(file, "utf8"));
+      expect(code.includes("workflow-run-event"), file).toBe(false);
+      expect(code.includes('"@tauri-apps/api/event"'), file).toBe(false);
+    }
+  });
+
+  it("registers the page overlay through the shared subscription", () => {
+    const page = codeOf(
+      readRepoFile("src/features/orchestration/OrchestrationPage.tsx"),
+    );
+    expect(page.includes("subscribeWorkflowRunEvents")).toBe(true);
+  });
+});
+
 describe("OC14 — 颜色只来自 CSS 变量", () => {
   it("writes no color literal in orchestration styles", () => {
     expect(COLOR_LITERAL.test(ORCH_CSS)).toBe(false);

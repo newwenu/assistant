@@ -437,9 +437,9 @@ R4 出齐时按下表逐项核对：**26 项全在**才算 wire 契约冻结；�
 | 运行入口 | 选模板 + 选会话 + 发起 | `start_workflow_run`；**表单形态以 [I69c §4.5](./I69c-agent-orchestration-canvas-spec.md) 为准**，本文只定数据来源与字段规则 |
 | gate 操作 | proceed / reject + 备注 | `resolve_workflow_gate` |
 
-> **现状（2026-11-28 复核）**：`src/features/orchestration/` 已存在并注册为独立页面（路由 `/agent-orchestration`，侧栏键 `common.navigation.agent_orchestration`），当前是**画布占位**——渲染内置 Agent 预设、可拖动放置编排卡片、可缩放平移；卡片内容与放置栏条目由 `ORCH_CARD_KINDS` + `orchCardOf` / `orchPaletteItemsOf` 产出（已移除对 `canvasContentOf` / `exampleCardOf` / `paletteItemsOf` 的调用，见 I69d W4），不接任何后端命令、不持久化。编排已从观测页移除，观测页回到「只读观测」职责。R5 只在此占位之上补命令封装、事件订阅与键控投影。
+> **现状（2026-11-29 R5 交付后）**：`src/features/orchestration/` 已存在并注册为独立页面（路由 `/agent-orchestration`，侧栏键 `common.navigation.agent_orchestration`）。R5 已按 A27 把原画布占位**下线**，页面收敛为入口 + 空态；接缝四件套落地为 `orchestration.service.ts`（10 条命令唯一入口，全部经 `tauriInvoke`）、`events.ts`（全仓唯一 `workflow-run-event` 订阅入口）、`projection.ts`（`runId → nodeId` 两级键控投影纯函数）、`reconnect.ts`（全量读 → 事件增量 → 一致性核对 → 用户显式 `reconcile_workflow_run`）。卡片投影 `ORCH_CARD_KINDS` + `orchCardOf` / `orchPaletteItemsOf` 保持不动，供 W3 / W4 复用。编排已从观测页移除，观测页回到「只读观测」职责。
 
-**不出现**：画布编辑器、节点拖拽、连线绘制、自动布局（属 W3 / W4，见 [I69c](./I69c-agent-orchestration-canvas-spec.md)）。占位页现有的画布交互属画布侧既有设施（W1 / W2，I66 / I68 已归档，代码在 `src/features/canvas/`），本阶段不扩展、不接后端；R5 交付的接缝不复用其编辑行为。
+**不出现**：画布编辑器、节点拖拽、连线绘制、自动布局（属 W3 / W4，见 [I69c](./I69c-agent-orchestration-canvas-spec.md)）。画布侧既有设施（W1 / W2，I66 / I68 已归档，代码在 `src/features/canvas/`）本阶段不扩展、不接后端；R5 交付的接缝不复用其编辑行为。
 
 ### 3.2 读取纪律（K1–K12）
 

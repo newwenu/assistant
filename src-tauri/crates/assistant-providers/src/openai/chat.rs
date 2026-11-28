@@ -23,6 +23,7 @@ use super::stream::into_unified_responses;
 use super::types::{ChatRequest, StreamOptions};
 use super::OpenAIAdapter;
 use crate::client::error::{classify_http_error, classify_request_error};
+use crate::client::url::{resolve_api_base, OPENAI_ENDPOINT_SUFFIXES};
 
 pub(crate) fn chat_completion_stream(
     adapter: &OpenAIAdapter,
@@ -33,7 +34,7 @@ pub(crate) fn chat_completion_stream(
     cancel_token: CancellationToken,
 ) -> Result<ChatStream, ProviderError> {
     let api_key = api_key.to_string();
-    let base_url = adapter.base_url().to_string();
+    let base_url = resolve_api_base(adapter.base_url(), &OPENAI_ENDPOINT_SUFFIXES);
     let req_messages = message_converter::convert_messages(
         messages,
         message_converter::OpenAiTarget::ChatCompletions,

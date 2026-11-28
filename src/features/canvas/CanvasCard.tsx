@@ -50,9 +50,10 @@ function CanvasCardImpl({
       data-card-id={card.id}
       data-container={card.container === true}
       data-selected={selected}
-      data-run={card.status !== undefined}
+      data-issue={card.issue !== undefined}
       aria-pressed={selected}
       aria-label={ariaLabel}
+      title={card.issue}
       style={{
         left: card.box.x,
         top: card.box.y,

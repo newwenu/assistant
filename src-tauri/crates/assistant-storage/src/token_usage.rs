@@ -211,6 +211,41 @@ pub fn get_cumulative_summary(
     }))
 }
 
+/// 单个 turn（按 assistant 消息）的用量汇总。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MessageUsage {
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    pub total_tokens: i64,
+}
+
+/// 按消息读用量：编排节点行的 `tokens` 派生只走这一条读通道。
+/// 同一消息可能有重试记录，故按 `kind = 'chat'` 求和；零记录回 `None`（「未知」），不用 0 冒充。
+pub fn get_usage_by_message_id(
+    conn: &Connection,
+    message_id: &str,
+) -> Result<Option<MessageUsage>, String> {
+    let (count, prompt, completion): (i64, i64, i64) = conn
+        .query_row(
+            "SELECT COUNT(*),
+                    COALESCE(SUM(prompt_tokens), 0),
+                    COALESCE(SUM(completion_tokens), 0)
+               FROM token_usage_records
+              WHERE message_id = ?1 AND kind = 'chat'",
+            params![message_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .map_err(|e| e.to_string())?;
+    if count == 0 {
+        return Ok(None);
+    }
+    Ok(Some(MessageUsage {
+        prompt_tokens: prompt,
+        completion_tokens: completion,
+        total_tokens: prompt + completion,
+    }))
+}
+
 /// 缓存命中统计：分母只含「具备缓存能力且至少上报了一项缓存字段」的请求。
 /// 分母为 0 时返回 `None`（不显示命中率），而不是 0。
 pub fn get_cache_stats(conn: &Connection, conv_id: &str) -> Result<Option<CacheStats>, String> {
