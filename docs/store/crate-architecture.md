@@ -2,8 +2,8 @@
 
 | 项 | 值 |
 |---|---|
-| 更新日期 | 2026-11-21 |
-| 数据来源 | 规模、文件数、模块清单由 `scripts/probe-structure.mjs` 生成；依赖数与依赖边由 `cargo metadata` 生成；编译耗时与依赖闭包取自 `docs/store/compile-time-attribution.md` |
+| 更新日期 | 2026-11-28 |
+| 数据来源 | 规模、文件数、模块清单、引用视图由 `scripts/probe-structure.mjs` 生成（依赖数与依赖边取自该脚本内嵌的 `cargo metadata` 结果）；编译耗时与依赖闭包取自 `docs/store/compile-time-attribution.md` |
 | 关联文档 | `docs/store/compile-time-attribution.md`（编译耗时归属实测）、`docs/CODE-STRUCTURE.md`（前后端目录现状）、`docs/ARCHITECTURE.md`（组件职责） |
 | 历史决策 | crate-architecture-analysis（已归档，施工记录，不再维护） |
 
@@ -15,11 +15,13 @@
 
 | 项 | 口径 |
 |---|---|
-| 行数 | **非空行**（剔除纯空白行，含注释与内联测试）。统计各 crate `src/**/*.rs` 与 `build.rs`，**不含** `tests/`、`target/` 产物（与 `npm run docs:index` 同口径） |
-| 文件数 | 各 crate `src/**/*.rs` 文件数（含 `lib.rs` / `mod.rs` 与 `build.rs`，不含 `tests/`） |
+| 行数 | **物理行**（等价 `wc -l`），由 `probe-structure.mjs` 输出；同表另列**非空行**（剔除纯空白行）。两者都含注释与内联测试，**不含** `tests/`、`target/` 产物 |
+| 文件数 | `src/**/*.rs`（含 `lib.rs` / `mod.rs`），**不含** `tests/`；`build.rs` 由 `probe` 单列，**不计入**文件数与行数。主 app 取 `src-tauri/src/**/*.rs`（不含 `src-tauri/` 根的 `build.rs` 与 `examples/`） |
 | 直接依赖数 | `cargo metadata` 中该 crate `kind = normal` 且**非 path**（第三方）的依赖条目数，**含 target 平台专属段**；不含 dev / build 依赖。workspace 内部 crate 依赖单列在「内部依赖」行 |
 | 编译耗时 | 三次 `cargo clean + cargo build --timings` 的**中位数**，详见 `docs/store/compile-time-attribution.md` |
 | 依赖边 | `Cargo.toml` 中显式声明的 workspace 内部 crate 依赖；不推断传递依赖 |
+
+> 与 `docs/CODE-INDEX.md` 的差异（两处都不改口径，各自单源）：索引遍历 `src-tauri/` 下全部 `.rs`，把 4 个 `build.rs`（合计 127 行）与 `src-tauri/examples/analyze_dump.rs`（119 行）计入生产合计，并把测试替身（`assistant-agent` 的 `kernel/ports/test_doubles.rs` 892 行）单列、不计入生产合计；`probe` 只统计各 crate `src/**/*.rs`，`build.rs` 单列不入合计。两者行数计数函数一致（`wc -l` 语义），因此索引合计可精确由本文件推出：`110,037 − 892 + 127 + 119 = 109,391`，文件数同理 `592 − 1 + 4 + 1 = 596`。
 
 ---
 
@@ -27,11 +29,11 @@
 
 ### 1.1 规模
 
-| 组成部分 | 文件数 | 非空行 | 说明 |
-|---|---|---|---|
-| 主 app（`src-tauri/src` + 根目录文件） | 169 | 27,339 | Tauri 命令层、`protocol` 垫片、初始化（含 `src-tauri/src/` 根文件 11 / 1,097 行、`src-tauri/` 根 2 / 213 行） |
-| 16 个子 crate | 427 | 82,052 | 业务与基础设施（含 DTO 叶子 crate `assistant-protocol`） |
-| **合计** | **596** | **109,391** | 与 `npm run docs:index` 的 Rust 生产合计一致（另 1 文件 / 892 行为测试替身，不计入） |
+| 组成部分 | 文件数 | 行数 | 非空行 | 说明 |
+|---|---|---|---|---|
+| 主 app（`src-tauri/src`） | 167 | 27,126 | 24,560 | Tauri 命令层、`adapters` 端口实现、`app_dirs` 目录簿、`boot` 装配、`protocol` 垫片 |
+| 16 个子 crate | 425 | 82,911 | 74,870 | 业务与基础设施（含 DTO 叶子 crate `assistant-protocol`；`assistant-agent` 的 892 行测试替身位于 `src/` 下，按路径口径计入） |
+| **合计** | **592** | **110,037** | **99,430** | 与 `docs/CODE-INDEX.md` 的差额为 `build.rs` / `examples/` / 测试替身三类文件，见 §0 |
 
 ### 1.2 workspace 成员（16 个）
 
@@ -60,17 +62,17 @@ crates/assistant-serial
 
 ```
 assistant-app  (根包, src/)
-├── assistant-config        无内部依赖 ──→ assistant-protocol
+├── assistant-config        仅 ──→ assistant-protocol
 ├── assistant-i18n          无内部依赖
 ├── assistant-crypto        无内部依赖
 ├── assistant-orb           无内部依赖（唯一依赖 tauri 的子 crate）
 ├── assistant-crash         无内部依赖
-├── assistant-tools         无内部依赖 ──→ assistant-protocol
-├── assistant-storage       无内部依赖 ──→ assistant-protocol
-├── assistant-providers     无内部依赖 ──→ assistant-protocol
-├── assistant-clock         无内部依赖 ──→ assistant-protocol
-├── assistant-serial        无内部依赖 ──→ assistant-protocol
-├── assistant-resource-probe 无内部依赖 ──→ assistant-protocol
+├── assistant-tools         仅 ──→ assistant-protocol
+├── assistant-storage       仅 ──→ assistant-protocol
+├── assistant-providers     仅 ──→ assistant-protocol
+├── assistant-clock         仅 ──→ assistant-protocol
+├── assistant-serial        仅 ──→ assistant-protocol
+├── assistant-resource-probe 仅 ──→ assistant-protocol
 ├── assistant-sync      ──→ （无内部依赖，被 vault 依赖）
 ├── assistant-security  ──→ assistant-crypto
 ├── assistant-agent     ──→ assistant-providers, assistant-storage, assistant-protocol
@@ -161,7 +163,7 @@ serial_debug = ["dep:assistant-serial"]
 
 | 项 | 值 |
 |---|---|
-| 行数 / 文件 | 159 / 2（`src/lib.rs` + `build.rs`） |
+| 行数 / 文件 | 143 / 1（`src/lib.rs`；`build.rs` 另 16 行，见下行） |
 | 直接依赖 | 1（`serde_json`） |
 | 内部依赖 | 无 |
 | build.rs | 有（16 行，生成语言目录 revision 常量） |
@@ -192,16 +194,16 @@ serial_debug = ["dep:assistant-serial"]
 
 | 项 | 值 |
 |---|---|
-| 行数 / 文件 | 5,540 / 26 |
+| 行数 / 文件 | 5,532 / 25 |
 | 直接依赖 | 11（含 `rusqlite`、`tokio`） |
-| 内部依赖 | 无 |
+| 内部依赖 | `assistant-protocol`（`dto_bridge`：wire DTO 桥接） |
 | build.rs | 有（8 行，Windows 链接 crypt32/advapi32/ws2_32/user32） |
 | feature | `slow-tests`（仅测试用） |
-| 模块 | `agent_modes` `attachment_store` `content_codec` `db` `error` `migrations` `providers` `token_usage` `workspaces`；`conversations`（`branch` `compression` `crud` `msg_ops` `ops` `tree_ops`）；`tools`（私有聚合：`mcp_servers` `tool_favorites` `tool_history`） |
+| 模块 | `agent_modes` `attachment_store` `content_codec` `db` `dto_bridge` `error` `migrations` `providers` `token_usage` `workspaces`；`conversations`（`branch` `compression` `crud` `msg_ops` `ops` `tree_ops`）；`ops`（`ledger` `permission`）；`tools`（私有聚合：`mcp_servers` `tool_favorites` `tool_history`） |
 
 会话、附件、工具历史、agent 模式的 SQLite 持久化。`rusqlite` 走 `bundled-sqlcipher`（`workspace.dependencies` 中声明 `features = ["bundled-sqlcipher"]`）。`conversations/` 与 `tools/` 均为分组产物，`lib.rs` 以 `pub use` 保持原公开路径。
 
-**重要事实**：主 app 自身也直接依赖 `rusqlite`。实测直接使用点为 `src/setup.rs`（`DbState(pub std::sync::Mutex<rusqlite::Connection>)`）、`src/adapters/{input_source,message_store,permission_store}.rs`、`src/cmd/{mod,storage,conversation_utils}.rs`。因此 `rusqlite` + `libsqlite3-sys`（合计约 10.3s）是**主功能固定成本，排除 vault 也无法省掉**。
+**重要事实**：主 app 自身也直接依赖 `rusqlite`。实测直接使用点为 `src/db_state.rs`（`DbState(pub std::sync::Mutex<rusqlite::Connection>)`）、`src/adapters/{input_source,message_store,permission_store}.rs`、`src/tool_setup.rs`、`src/cmd/{mod,chat/insert}.rs`、`src/cmd/conversation/{detail,detail_dto,export,to_dto}.rs`、`src/cmd/permission/{audit,grants}.rs`（共 13 文件）。因此 `rusqlite` + `libsqlite3-sys`（合计约 10.3s）是**主功能固定成本，排除 vault 也无法省掉**。
 
 ### 2.5 assistant-providers
 
@@ -209,21 +211,21 @@ serial_debug = ["dep:assistant-serial"]
 |---|---|
 | 行数 / 文件 | 10,347 / 48 |
 | 直接依赖 | 12（`reqwest` `tokio` `tokio-util` `futures` `async-stream` `bytes` `urlencoding` `eventsource-stream` 等） |
-| 内部依赖 | 无 |
+| 内部依赖 | `assistant-protocol`（`dto_bridge`） |
 | feature | `internal-tests`、`slow-tests`（仅测试用） |
-| 模块 | `base` `capability` `diagnostics` `model_catalog` `sse_log` `trace` `vision`；`client`（`error` `quirks`）；`stream`（`inline_think` `stats` `timeout`）；`types`（`chat_delta` `config` `message` `tool` `unified`）；`openai`（`chat` `discovery` `message_converter` `responses_stream` `responses_types` `stream` `types`）；`anthropic`（`discovery` `request` `stream` `types` + `message_converter/{messages,tools}`）；`gemini`（`code_assist` `discovery` `request` `stream` `types` + `message_converter/{messages,schema,tools}`） |
+| 模块 | `base` `capability` `dto_bridge` `diagnostics` `model_catalog` `sse_log` `trace` `vision`；`client`（`error` `quirks`）；`stream`（`inline_think` `stats` `timeout`）；`types`（`chat_delta` `config` `message` `tool` `unified`）；`openai`（`chat` `discovery` `message_converter` `responses_stream` `responses_types` `stream` `types`）；`anthropic`（`discovery` `request` `stream` `types` + `message_converter/{messages,tools}`）；`gemini`（`code_assist` `discovery` `request` `stream` `types` + `message_converter/{messages,schema,tools}`） |
 
-行数第三、文件数第三的 crate（10.3k 行、48 文件）。承载三家 LLM 的请求构造、SSE 流解析、工具调用累积、视觉输入。无内部依赖，是纯能力层。
+行数第三、文件数第三的 crate（10.3k 行、48 文件）。承载三家 LLM 的请求构造、SSE 流解析、工具调用累积、视觉输入。业务依赖只有 `assistant-protocol` 的 wire DTO 桥接（`dto_bridge`），不依赖任何其他业务 crate，是纯能力层。
 
 ### 2.6 assistant-agent
 
 | 项 | 值 |
 |---|---|
-| 行数 / 文件 | 9,255 / 46 |
+| 行数 / 文件 | 10,147 / 47（含 `src/kernel/ports/test_doubles.rs` 892 行测试替身；扣除后为 9,255 / 46，与索引口径一致） |
 | 直接依赖 | 14（含 `image`、`pdf-extract`） |
-| 内部依赖 | `assistant-providers`、`assistant-storage` |
+| 内部依赖 | `assistant-providers`、`assistant-storage`、`assistant-protocol`（`dto_bridge`） |
 | feature | `slow-tests`、`test-doubles`（仅测试用） |
-| 模块 | `chat_options` `compaction` `error` `multimodal`（含 `normalization` `pdf_text`）`prompt_builder` `provider_config` `request_projection` `token_estimate`；`agent`（`ladder` `middleware` `round_executor` `stop` `tool_call` `tool_event` + `loop_executor/{budget,call,execute,persist,terminal}`）；`kernel`（`ids` `limits` `request` `tasks` + `ports/{test_doubles}` + `turn/{emit,outcome,persist,phase,runner,state,stream}`） |
+| 模块 | `chat_options` `compaction` `dto_bridge` `error` `multimodal`（含 `normalization` `pdf_text`）`prompt_builder` `provider_config` `request_projection` `token_estimate`；`agent`（`ladder` `middleware` `node_event` `round_executor` `stop` `tool_call` `tool_event` + `loop_executor/{budget,call,execute,persist,terminal}`）；`kernel`（`ids` `limits` `request` `tasks` + `ports/{test_doubles}` + `turn/{emit,outcome,persist,phase,runner,state,stream}`） |
 
 会话编排层：把用户输入 + 历史 + 工具结果组装成 provider 请求，并把结果落回 storage。`image`（9.8s）与 `moxcms` / `pfxm` / `png` / `tiff` 等图像栈由该 crate 的 `multimodal` 引入；`pdf-extract` 服务于 `multimodal/pdf_text`。图像归一化（原根模块 `normalization`）与 PDF 文本抽取（原根模块 `pdf_text`）均已归入 `multimodal/`，根模块不再直接持有。`kernel/turn/` 与 `agent/loop_executor/` 均为分组产物，`kernel/mod.rs` 以 `pub use turn::{...}` 保持原路径。
 
@@ -294,15 +296,15 @@ vault 的安全外围：剪贴板守卫、防截屏、锁屏/休眠监听、SSH 
 
 | 项 | 值 |
 |---|---|
-| 行数 / 文件 | 11,629 / 64 |
-| 直接依赖 | 25（全部为第三方，含平台专属 `core-foundation` `security-framework` `libsecret` `windows` `windows-future` 与类型生成 `ts-rs`） |
+| 行数 / 文件 | 11,620 / 63 |
+| 直接依赖 | 27（全部为第三方，含平台专属 `core-foundation` `security-framework` `security-framework-sys` `libsecret` `windows` `windows-future` 与类型生成 `ts-rs`） |
 | 内部依赖 | `assistant-crypto`、`assistant-sync`、`assistant-config` |
 | build.rs | 有（9 行，Windows 链接 crypt32/advapi32/ws2_32/user32） |
 | feature | `git-tests`、`slow-tests`（仅测试用） |
 | 模块 | `audit`（`jsonl`）`biometric`（`linux` `macos` `windows`）`conf` `lifecycle` `password_strength` `plaintext_export` `types`；`dto`（`audit` `conf` `error` `hibp` `integrity` `lifecycle` `recovery` `ssh` `sync` `totp` + `convert/{entry,error,misc,sync}`）；`recovery_key`（`paper` `session`）；`security_db`（`anchor` `biometric_ops` `crypto_ops` `import_export` `meta` `rekey` `schema` `session` `state` + `entries/{deleted,field_crypto,import,query,snapshot,tx,write}`）；`shared`（`totp`）；`sync_engine`（`export` `history` `lifecycle` `preview` `pull_push` `remote_admin`）；`vault_file`（`entry` `meta` `types`） |
 | 平台依赖 | Windows：`windows` + `windows-future`；macOS：`core-foundation` + `security-framework`；Linux：`libsecret` |
 
-全库第二大 crate（9.8k 行、62 文件，仅次于 `assistant-tools`）。重依赖集中地：`zxcvbn`（5.0s）、`argon2`（2.1s）、`keyring`（0.3s）、`rusqlite`（共享）、`ts-rs` + `ts-rs-macros`（6.1s，用于 DTO 类型生成）。
+全库第二大 crate（11.6k 行、63 文件，仅次于 `assistant-tools`）。重依赖集中地：`zxcvbn`（5.0s）、`argon2`（2.1s）、`keyring`（0.3s）、`rusqlite`（共享）、`ts-rs` + `ts-rs-macros`（6.1s，用于 DTO 类型生成）。
 
 三个平台专属依赖段是 vault 独有的：主 app 不声明 `core-foundation` / `security-framework` / `libsecret`。
 
@@ -365,24 +367,26 @@ timekeeper 特性的纯状态机：以**墙钟**重算剩余时间（不递减�
 
 ### 3.1 规模排序
 
-| 排名 | crate | 非空行 | 文件数 |
-|---|---|---|---|
-| 1 | assistant-tools | 31,458 | 130 |
-| 2 | assistant-vault | 11,629 | 64 |
-| 3 | assistant-providers | 10,347 | 48 |
-| 4 | assistant-agent | 9,255 | 46 |
-| 5 | assistant-storage | 5,540 | 26 |
-| 6 | assistant-security | 3,118 | 26 |
-| 7 | assistant-protocol | 2,787 | 27 |
-| 8 | assistant-sync | 1,738 | 17 |
-| 9 | assistant-resource-probe | 1,712 | 9 |
-| 10 | assistant-crypto | 1,224 | 6 |
-| 11 | assistant-config | 1,102 | 12 |
-| 12 | assistant-serial | 902 | 7 |
-| 13 | assistant-orb | 423 | 4 |
-| 14 | assistant-crash | 371 | 2 |
-| 15 | assistant-clock | 287 | 1 |
-| 16 | assistant-i18n | 159 | 2 |
+| 排名 | crate | 行数 | 非空行 | 文件数 |
+|---|---|---|---|---|
+| 1 | assistant-tools | 31,458 | 28,385 | 130 |
+| 2 | assistant-vault | 11,620 | 10,381 | 63 |
+| 3 | assistant-providers | 10,347 | 9,433 | 48 |
+| 4 | assistant-agent | 10,147 | 9,279 | 47 |
+| 5 | assistant-storage | 5,532 | 5,077 | 25 |
+| 6 | assistant-security | 3,118 | 2,777 | 26 |
+| 7 | assistant-protocol | 2,787 | 2,565 | 27 |
+| 8 | assistant-sync | 1,738 | 1,492 | 17 |
+| 9 | assistant-resource-probe | 1,712 | 1,526 | 9 |
+| 10 | assistant-crypto | 1,224 | 1,075 | 6 |
+| 11 | assistant-config | 1,102 | 987 | 12 |
+| 12 | assistant-serial | 902 | 797 | 7 |
+| 13 | assistant-orb | 423 | 383 | 4 |
+| 14 | assistant-crash | 371 | 332 | 2 |
+| 15 | assistant-clock | 287 | 257 | 1 |
+| 16 | assistant-i18n | 143 | 124 | 1 |
+
+> 主 app 不在上表（167 文件 / 27,126 行），但单 crate 规模仍居第一，高于 `assistant-tools`。
 
 ### 3.2 编译耗时（快照）
 
@@ -411,7 +415,7 @@ timekeeper 特性的纯状态机：以**墙钟**重算剩余时间（不递减�
 
 | 位置 | 行数 | 作用 |
 |---|---|---|
-| `build.rs`（app） | 100 | 扫描 `src/feature_plugins/*_plugin.rs` 派生命令清单并注册内联插件，再调 `tauri_build::try_build` |
+| `build.rs`（app） | 94 | 扫描 `src/feature_plugins/*_plugin.rs` 派生命令清单并注册内联插件，再调 `tauri_build::try_build` |
 | `crates/assistant-i18n/build.rs` | 16 | 生成语言目录 revision |
 | `crates/assistant-storage/build.rs` | 8 | Windows 链接 `crypt32` `advapi32` `ws2_32` `user32` |
 | `crates/assistant-vault/build.rs` | 9 | 同上 |
@@ -481,7 +485,7 @@ storage 与 vault 的 build.rs 内容一致，都服务于 `rusqlite`（SQLCiphe
 
 ### 4.4 主 app 直接持有 `rusqlite`
 
-`src/setup.rs` 的 `DbState` 与 `src/adapters/*`、`src/cmd/{storage,conversation_utils,mod}.rs` 直接使用 `rusqlite`，而 `assistant-storage` 也依赖 `rusqlite`。这意味着 SQLCipher 的链接成本（`rusqlite` 3.4s + `libsqlite3-sys` 6.9s + 两份 build.rs）由两个位置共同承担，且无法通过排除任一业务 crate 消除。
+`src/db_state.rs` 的 `DbState` 与 `src/adapters/*`、`src/tool_setup.rs`、`src/cmd/{mod,chat,conversation,permission,storage}/*` 中的 13 个文件直接使用 `rusqlite`，而 `assistant-storage` 也依赖 `rusqlite`。这意味着 SQLCipher 的链接成本（`rusqlite` 3.4s + `libsqlite3-sys` 6.9s + 两份 build.rs）由两个位置共同承担，且无法通过排除任一业务 crate 消除。
 
 ### 4.5 `assistant-orb` 依赖 `tauri`
 
@@ -528,19 +532,19 @@ workspace 段声明 22 个 `windows` feature，其中 9 个在四个消费方的
 
 | crate | 命中 | 实测依据 |
 |---|---|---|
-| `assistant-protocol` | ①②③④ | 9 个消费者；纯 `serde` / `ts-rs`，可脱 tauri 独立测试；2,787 非空行且自有类型体系 |
-| `assistant-crypto` | ①④ | 3 个消费者（app / security / vault）；1,224 非空行，自有错误与算法分层 |
-| `assistant-config` | ①②④ | 2 个消费者（app / vault）；纯 JSON 机制层，可脱 tauri；1,102 非空行 |
-| `assistant-storage` | ①④ | 2 个消费者（app / agent）；5,540 非空行，表结构自有 |
-| `assistant-providers` | ①④ | 2 个消费者（app / agent）；10,347 非空行，各家协议自有类型体系 |
-| `assistant-sync` | ①④ | 2 个消费者（app / vault）；1,738 非空行 |
-| `assistant-resource-probe` | ②④ | 纯 `sysinfo` 采样，可脱 tauri 独立测试；1,712 非空行且自有分类 / 采样类型体系 |
-| `assistant-crash` | ②③④ | 纯文件 IO；`minidump-common` 重依赖；371 非空行 |
-| `assistant-vault` | ①②③④ | 2 个消费者；`zxcvbn` / `ts-rs` 重依赖且可 feature 关闭；11,629 非空行 |
-| `assistant-agent` | ①③④ | 2 个消费者；`image` / `pdf-extract` 重依赖；9,255 非空行 |
-| `assistant-tools` | ③④ | `windows` / `landlock` 重依赖（但在目标产物中必选，见 §3.4）；31,458 非空行 |
+| `assistant-protocol` | ①②③④ | 9 个消费者；纯 `serde` / `ts-rs`，可脱 tauri 独立测试；2,787 行且自有类型体系 |
+| `assistant-crypto` | ①④ | 3 个消费者（app / security / vault）；1,224 行，自有错误与算法分层 |
+| `assistant-config` | ①②④ | 2 个消费者（app / vault）；纯 JSON 机制层，可脱 tauri；1,102 行 |
+| `assistant-storage` | ①④ | 2 个消费者（app / agent）；5,532 行，表结构自有 |
+| `assistant-providers` | ①④ | 2 个消费者（app / agent）；10,347 行，各家协议自有类型体系 |
+| `assistant-sync` | ①④ | 2 个消费者（app / vault）；1,738 行 |
+| `assistant-resource-probe` | ②④ | 纯 `sysinfo` 采样，可脱 tauri 独立测试；1,712 行且自有分类 / 采样类型体系 |
+| `assistant-crash` | ②③④ | 纯文件 IO；`minidump-common` 重依赖；371 行 |
+| `assistant-vault` | ①②③④ | 2 个消费者；`zxcvbn` / `ts-rs` 重依赖且可 feature 关闭；11,620 行 |
+| `assistant-agent` | ①③④ | 2 个消费者；`image` / `pdf-extract` 重依赖；9,255 行（另有 892 行测试替身） |
+| `assistant-tools` | ③④ | `windows` / `landlock` 重依赖（但在目标产物中必选，见 §3.4）；31,458 行 |
 | `assistant-orb` / `assistant-i18n` / `assistant-clock` / `assistant-serial` / `assistant-security` | ②④ | 单消费者，靠可脱框架 + 体量 / 独立能力成立；`orb` 是唯一依赖 tauri 的子 crate |
-| 主 app `cmd/mascot_asset.rs` | ⑤ | 182 非空行、两个 `#[command]` 均持有 `AppHandle`，留主 app |
+| 主 app `cmd/mascot_asset.rs` | ①不命中 → 留主 app | 393 非空行（437 物理行）、4 个 `#[command]` 均为薄入口（**无 `AppHandle`**），核心是可测的 MIME 校验 / 原子写入纯逻辑；但 crate 级消费者只有 app 内部 3 处（`ipc.rs` 注册、`cmd/storage/sample` 的 `asset_stats`、`cmd/attachment.rs`），且路径经 `app_dirs`——拆出只新增一个没有第二个消费者的 crate |
 
 **未拆的候选（I82 P3b / P3c 复审结论）**：`assistant-tools` 内的 `contract/` 与 `mcp/` 两个候选均不满足 crate 内再拆口径——
 
@@ -551,26 +555,94 @@ workspace 段声明 22 个 `windows` feature，其中 9 个在四个消费方的
 
 ### 5.2 主 app 职责下沉：旧结论与当前状态
 
-旧文档 §3 给出的下沉清单，按当前代码逐项核对（行数为非空行实测）：
+旧文档 §3 给出的下沉清单，按当前代码逐项核对（**非空行**实测，文件级规模另注物理行）；本轮同时补齐主 app 内全部接近阈值的候选（§5.2.1–§5.2.5）：
 
 | 项 | 旧结论 | 当前状态 |
 |---|---|---|
 | 崩溃转储 `crash_dump.rs` | 下放为 `assistant-crash` | ✅ 已落地，见 §2.9 |
-| 存储分析逻辑 `cmd/storage.rs`（191） | → `assistant-storage` | ⬜ 未做。仍需先剥离 `AppHandle` 胶水，核心为 DB + `attachment_store` 调用 |
-| 会话工具函数 `cmd/conversation_utils.rs`（196） | → `assistant-storage` | ⬜ 未做。纯 DB 查询（2 处 `rusqlite` 引用），返回 storage 类型 |
-| Chat 消息插入 `cmd/chat/insert.rs`（569） | → `assistant-agent` | ⬜ 未做。前置条件仍在：3 处 `assistant_i18n::t()` 需先改为结构化错误 |
-| DTO / 协议类型 `protocol/dto/`（迁移前 24 文件 2,969 非空行、165 DTO） | 抽 `assistant-protocol` | ✅ **已抽**（I62）：现为叶子 crate `crates/assistant-protocol`，2,787 非空行 / 27 文件，依赖白名单 `serde` / `serde_json` / `ts-rs`。四条判据迁移后全中（① 9 个消费者、② 可脱 tauri 独立测试、③ 编译隔离、④ 独立领域 >300 行），见 §2.13 |
-| API Key 掩码 `cmd/provider.rs`（246） | ❌ 留主 app | ❌ 结论不变。L1 解耦后主 app 直接调用 `assistant_crypto::api_key`，搬运无收益（单消费者，且 crypto 已是叶节点） |
-| Vault 编排辅助 `cmd/vault/mod.rs`（410） | ❌ 不搬运 | ❌ 不变。`AppConf` 读取 + `SshAgentState` 状态 + 领域调用的编排胶水，搬入会让 security 反向依赖 config 与 tauri |
-| `mascot_asset`（182） | ❌ 不抽 crate（命中 ⑤） | ❌ 不变 |
+| 存储分析逻辑 `cmd/storage.rs`（191） | → `assistant-storage` | ⬜ 未做，**形态已变**：单文件扩为 **29 文件 / 6,619 行（非空 6,115）**。依赖面已横跨三个 crate——`assistant_storage` 13 处（`attachment_store` / `ops::ledger`）、`assistant_tools` 10 处 / 8 文件、`app_dirs` 40 处；0 处 `assistant_config` / `assistant_i18n`。剩余 tauri 阻塞是 **24 处 `tauri::` 引用分布在 8 个文件**（`sample/cache.rs` 7、`reclaim/executors.rs` 6、`mod.rs` 3、`inventory/cache.rs` 3、`open_dir.rs` 2、`reclaim/plan.rs` / `sample/collect.rs` / `sample/timeout.rs` 各 1）。整体下沉已被三条边否决，见 §5.2.5 |
+| 会话工具函数 `cmd/conversation_utils.rs`（196） | → `assistant-storage` | 🔁 **已重定向**：已拆入 `cmd/conversation/to_dto.rs`（196 非空行），仍留主 app。它是跨域投影——storage 行 + `assistant_providers` 上下文窗口 + `assistant_tools::compact` 压缩 + `protocol` DTO；下沉会给 storage 新增对 providers / tools 的两条依赖边，违背「storage 是低层基础设施」的分层 |
+| Chat 消息插入 `cmd/chat/insert.rs`（569） | → `assistant-agent` | ⬜ 未做，现为 654 非空行（724 物理行），**已无 tauri 引用**（`#[command]` 与 `AppHandle` 都在 `chat/mod.rs`，本文件是纯插入逻辑，入参为 `&rusqlite::Connection` + `AttachmentStore`）。前置条件 3 项：**4 处 `assistant_i18n::t()`**（行 74/85/94/110）需先改为结构化错误；1 处 app 侧 `super::super::command_error_from_storage`（`StorageError → CommandErrorDto` 纯映射）需随迁或下沉到 storage 的 `dto_bridge`；`crate::protocol` 垫片改为直接 `assistant_protocol` |
+| DTO / 协议类型 `protocol/dto/`（迁移前 24 文件 2,969 非空行、165 DTO） | 抽 `assistant-protocol` | ✅ **已抽**（I62）：现为叶子 crate `crates/assistant-protocol`，2,787 行 / 2,565 非空行 / 27 文件，依赖白名单 `serde` / `serde_json` / `ts-rs`。四条判据迁移后全中（① 9 个消费者、② 可脱 tauri 独立测试、③ 编译隔离、④ 独立领域 >300 行），见 §2.13 |
+| API Key 掩码 `cmd/provider.rs`（246） | ❌ 留主 app | ❌ 结论不变（246 非空行 / 264 物理行）：它是 provider 域的编排层（`assistant_agent::provider_config` + `assistant_providers` + `assistant_storage::providers` + `assistant_crypto::api_key`），掩码只是其中一段；下沉到 `assistant-crypto` 会给该叶节点新增 agent / providers / storage 三条依赖边 |
+| Vault 编排辅助 `cmd/vault/mod.rs`（410） | ❌ 不搬运 | ❌ 结论不变（424 非空行）：`AppConf` 读取 + `SshAgentState` 状态 + 领域调用的编排胶水，搬入会让 security 反向依赖 config 与 tauri |
+| `mascot_asset`（182） | ❌ 不抽 crate（①不命中） | ❌ 结论不变（393 非空行 / 437 物理行、4 个 `#[command]`、**无 `AppHandle`**）：MIME 校验与原子写入是可测纯逻辑，但消费者只有 app 内部 3 处，且路径经 `app_dirs` |
+
+#### 5.2.1 新增候选：`app_dirs`（受管目录权威）
+
+| 项 | 实测 |
+|---|---|
+| 规模 | 7 文件 / 1,616 行 / 1,484 非空行（`registry.rs` 单体最大） |
+| tauri 引用 | **0 处 `tauri::` API 调用**（无 `AppHandle`、无窗口系统）；另有 7 行字样仅出现在注释与配置字符串（`Tauri` ×3、`tauri.conf.json` ×2、`src-tauri/tests` 路径、`owner: "tauri-plugin-log"`） |
+| crate 依赖 | 仅 `assistant_config`（`constant::APP_IDENTIFIER`、`conf_group::ConfGroup`、`AppConf` / `MascotConf` / `OrbConf`）。`probe --refs` 会额外把 `registry.rs` 的 owner 字符串 `"assistant_vault"` 记成一处对 vault 的引用——字符串噪声，非编译依赖 |
+| 外部消费者 | **36 文件 / 62 处**（`probe --refs` 内部引用视图）；其中 `cmd/storage` 系 5 个目录合计 40 处（`sample` 12、根 9、`inventory` 8、`entries` 6、`reclaim` 5） |
+| 唯一环（本模块参与的） | `app_dirs/registry.rs` → `crate::cmd::storage::section::RiskTier`，与 `cmd/storage` 的 `use crate::app_dirs::{registry, AppDirs, fs_stats}` 构成模块级双向引用（`probe --refs` 记为 `app_dirs <-> cmd/storage`） |
+
+判据：②（可脱 tauri 独立测试，1,484 行纯路径 / 统计逻辑，已有内联测试）与 ④（>300 行、自有 `AppDirs` / `DirError` / `ManagedRoot` / `RootScope` / `CoreEntry` 类型体系）明确命中；①（拆出后消费者仍只有 app 一个）与 ③（无重依赖，依赖面不变）不命中。
+
+结论：**满足下沉条件，但必须先消环**。`RiskTier` 是「删这个目录有多危险」的登记事实，语义属于目录登记而非存储分析，应归位到 `app_dirs/registry`（或独立的登记类型模块）；消环后 `storage → app_dirs` 变成单向，下沉才成立。承接方首选 **`assistant-config`**：同为基础设施层（§1.4），且依赖面已被完全覆盖——`app_dirs` 的全部外部依赖只有 `dirs`（4 处代码调用：`data_dir` / `data_local_dir` / `config_dir`）、`log`（4 处 `warn!`，均在 `webview_profile.rs`）与 `assistant_config` 自身（3 处 `use`），而 `dirs` / `log` 均已在 config 的 `Cargo.toml` 声明；并入后 config 约 2.7k 行（1,102 + 1,616 = 2,718）。不建议新建 crate——那会与「config 已是配置 / 路径机制层」职责重复。
+
+#### 5.2.2 新增候选：`mcp/`（MCP 宿主配置层）
+
+| 项 | 实测 |
+|---|---|
+| 规模 | 3 文件 / 385 行 / 344 非空行（`config.rs` 253、`transport.rs` 125、`mod.rs` 7） |
+| tauri 引用 | 仅 `config.rs`（`use tauri::{AppHandle, Manager}`、`start_enabled_servers(app: &AppHandle)`、`tauri::async_runtime::spawn`）；`transport.rs` 与 `mod.rs` 零 tauri |
+| crate 依赖 | `assistant_crypto::api_key`、`assistant_storage::mcp_servers`、`assistant_tools::mcp` |
+
+结论：**留主 app**。它是 storage + crypto + tools 的装配层（「明文只在这一层出现，加解密在宿主侧完成」是该模块的显式约束），下沉到 `assistant-tools` 会让 tools 新增对 storage / crypto 的两条依赖边，下沉到 storage 会让存储层接触加密与 MCP 运行时；`start_enabled_servers(app)` 是唯一的 tauri 胶水点，命中「本质是 tauri 框架胶水」负向条件。
+
+#### 5.2.3 其余大目录：端口实现与框架胶水
+
+| 目录 | 规模（行 / 非空行） | `tauri::` 引用 | 归属 |
+|---|---|---|---|
+| `adapters/` | 17 文件 / 3,145 / 2,885 | 28 处 / 8 文件 | 端口实现（`message_store` / `input_source` / `permission_store` 等实现 agent / storage 的 trait），留主 app；`permission_policy.rs`（238 行、0 tauri）是单文件薄封装，未达 ④ 体量阈值 |
+| `screenshot/` | 18 文件 / 2,163 / 1,893 | 13 处 / 12 文件 | 屏幕采集与裁剪，依赖窗口系统与平台 API，留主 app |
+| `boot/` | 18 文件 / 1,533 / 1,361 | 9 处 / 9 文件 | 启动装配（`access` / `conf` / `ctx` / `registry` / `resources` / `runner`），留主 app |
+| `window/` | 7 文件 / 833 / 732 | 42 处 / 5 文件 | 窗口创建与几何，tauri 胶水，留主 app |
 
 > **DTO 补充（旧文此处已过期）**：`ts-rs` 已从主 app `Cargo.toml` 移除，提升为 workspace 依赖并被 `assistant-protocol` 独占声明；`src/types/protocol.contract.ts` 由该 crate 的集成测试 `tests/protocol_bindings.rs` 生成，一致性门禁同在该 crate。vault 侧仍是独立 `dto/` 体系（`ts-rs` 在 vault 自身声明）。契约生成已拆为三段：`contract:gen:vault` / `contract:gen:protocol` / `contract:gen:shortcuts`。
+
+#### 5.2.4 零 tauri 但仍留主 app：跨域读取侧 `tool_setup.rs`
+
+`tool_setup.rs` 是主 app 里唯一一个「零 tauri + 被多处引用 + 体量接近阈值」的顶层文件，单独核对：
+
+| 项 | 实测 |
+|---|---|
+| 规模 | 1 文件 / 273 行 / 247 非空行 |
+| tauri 引用 | **0 处**（无 `AppHandle`、无 `#[command]`） |
+| crate 依赖 | `assistant_config`（`AppConf`）+ `assistant_storage`（会话表） |
+| 消费者 | 8 文件 / 12 处代码引用（`boot/build/tools.rs` 4、`cmd/workspace.rs` 2、`cmd/agent` / `cmd/conversation/{detail, mutate}` / `cmd/permission/project_rules` / `adapters/{orchestration, input_source}` 各 1） |
+
+结论：**留主 app**。它是「执行期与展示期同源」的桥接读取侧——工作区解析要 `AppConf` + storage 会话行，保留策略与审批 / 提问超时要 `AppConf`；下沉到 `assistant-storage` 会给存储层新增 `assistant_config` 依赖边，下沉到 `assistant-config` 则要让配置层接触会话表。它承载的是**三个互不相关的读取判据**（保留策略、超时、工作区），不构成单一领域，④ 也不命中（247 非空行 < 300）。
+
+同理，`adapters/tool_exec.rs`（507 非空行、0 tauri）虽体量达标，但它是 `ToolExecutionPort` 的**端口实现**，依赖 app 侧 `ApprovalWaitRegistry` / 升级端口与工作区来源闭包，属于「端口实现在宿主侧」的既定分层（§5.2.3），不单独拆。
+
+#### 5.2.5 `cmd/storage` 整体下沉不可行：横跨 storage + tools + app_dirs 三条边
+
+| 项 | 实测 |
+|---|---|
+| 规模 | 29 文件 / 6,619 行 / 6,115 非空行 |
+| `assistant_storage` | 13 处 / 9 文件（`attachment_store::{AttachmentEntry, AttachmentStore, AttachmentError, DerivedEntry, OrphanPurgeReport}`、`ops::ledger::load_attachment_refs`） |
+| `assistant_tools` | 10 处 / 8 文件（`ToolResultStorage`、`ToolScratchStore`、`os::index_stats`、`os::purge_index_files`、`DirStats`、`DeleteReport`、`ExpiredCandidate`） |
+| `app_dirs` | 40 处（`sample` 12、根 9、`inventory` 8、`entries` 6、`reclaim` 5），见 §5.2.1 |
+| tauri / config / i18n | 24 处 / 8 文件；0 / 0 |
+
+三条否决边：
+
+1. 承接方 `assistant-storage` 的内部依赖只有 `assistant-protocol`（其自身 `tools` 模块只是 MCP 服务器 / 工具收藏 / 历史的表访问器，与 `assistant-tools` crate 无关），**不含** `assistant-tools`；整体并入会让低层存储 crate 依赖 31,458 行 / 28,385 非空行、且 `windows` / `landlock` 在目标产物中必选的重依赖 tools（§3.4），依赖面净增。
+2. 反向承接 `assistant-tools` 同样会让 tools 新增对 `assistant-storage` 的依赖（当前也不存在），把能力层压到存储层之上。
+3. 无论走哪边都要连带 `app_dirs`，而 `app_dirs` 与 `cmd/storage` 本就互为模块环（§5.2.1）。
+
+拆两半的量化：0 tauri 的一侧为 20 文件 / 3,495 非空行，但其中 3,282 行仍用到 `assistant_tools` 或 `app_dirs`；**与三者都无关的只有 5 文件 / 482 非空行**（`ledger.rs` 225、`reclaim/store.rs` 110、`reclaim/report.rs` 70、`sample/sections.rs` 66、`sample/policy.rs` 11），不足以覆盖新增 crate 边界的成本。
+
+结论：**维持现状（留主 app）**。`cmd/storage` 是「存储附件 / 结果存储布局 / 受管目录登记」三者的分析装配层，不属于其中任何一方；待 `app_dirs` 归属（§5.2.1）与结果存储契约有定论后，按「纯算法 vs 装配」再评估，而非整体搬运。
 
 ---
 
 ## 6. 复现命令
 
-规模、模块、依赖、深度与扁平度的数字一律由脚本生成，不在文档内维护独立统计逻辑：
+规模、文件数、模块、依赖数 / 依赖边、深度、扁平度与引用视图的数字一律由 `probe-structure.mjs` 生成（脚本内嵌 `cargo metadata`），不在文档内维护独立统计逻辑：
 
 ```powershell
 # 全量（Rust workspace + 前端），输出 temp-backup/structure-probe.md
@@ -578,22 +650,15 @@ node scripts/probe-structure.mjs
 
 # 仅 Rust workspace
 node scripts/probe-structure.mjs rust
+
+# 仅引用视图（外部 crate 消费者 / 内部模块引用 / 双向边），不写文件、不跑 cargo metadata
+node scripts/probe-structure.mjs --refs
+
+# 只看主 app 的某个域（如 cmd / app_dirs / adapters）
+node scripts/probe-structure.mjs --refs --domain cmd
 ```
 
-依赖数与依赖边：
-
-```powershell
-# 工作目录 src-tauri
-cargo metadata --format-version 1 --no-deps
-```
-
-依赖闭包与编译耗时：
-
-```powershell
-cargo tree -p assistant-vault --prefix none --no-dedupe
-cargo tree -i assistant-security --prefix none
-cargo clean; cargo build --timings
-```
+编译耗时与依赖闭包不在本文件生成，按 `docs/store/compile-time-attribution.md` §6 复现（`cargo clean; cargo build --timings`、`cargo tree`）。
 
 feature 门控验证：
 
