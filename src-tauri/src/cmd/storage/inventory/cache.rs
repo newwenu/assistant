@@ -387,4 +387,47 @@ mod tests {
         assert_eq!(dto.scanned_at, Some(100), "失败保留上次成功时刻");
         assert_eq!(dto.unregistered_bytes, Some(500), "失败保留上次数字");
     }
+
+    /// V9 / INV3：`totals_dto` 只按 `Data` / `Local` 节点求和；`Config` 节点不进合计。
+    #[test]
+    fn totals_ignore_config_scope_nodes() {
+        let cache = InventoryCache::new();
+        let (views, samples) = fixtures();
+        let build = |with_config: bool| {
+            let mut result = ScanResult::default();
+            result.nodes.push(raw(
+                "data-stray",
+                StorageInventoryClassDto::Unregistered,
+                Some(300),
+            ));
+            if with_config {
+                result.nodes.push(RawNode {
+                    scope: RootScope::Config,
+                    ..raw(
+                        "config-stray",
+                        StorageInventoryClassDto::Unregistered,
+                        Some(900),
+                    )
+                });
+            }
+            result.totals.data.scan_bytes = Some(300);
+            result.totals.data.scan_count = Some(1);
+            result.totals.local.scan_bytes = Some(0);
+            result.totals.local.scan_count = Some(0);
+            result
+        };
+
+        assert!(cache.begin());
+        cache.finish(build(false), 100);
+        let baseline = cache.read(100, &views, &samples).0.totals;
+
+        assert!(cache.begin());
+        cache.finish(build(true), 100);
+        let with_config = cache.read(100, &views, &samples).0.totals;
+        assert_eq!(with_config.scan_bytes, Some(300), "Config 节点不得进入合计");
+        assert_eq!(with_config.scan_bytes, baseline.scan_bytes);
+        assert_eq!(with_config.residual_bytes, baseline.residual_bytes);
+        assert_eq!(with_config.data.scan_bytes, Some(300));
+        assert_eq!(with_config.local.scan_bytes, Some(0));
+    }
 }

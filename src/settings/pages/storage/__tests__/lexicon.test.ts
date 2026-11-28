@@ -111,6 +111,7 @@ describe("存储词表", () => {
     expect(policySourceText("config")).not.toBe("config");
     expect(inventoryClassText("unregistered")).not.toBe("unregistered");
     expect(layerText("local")).not.toBe("local");
+    expect(layerText("config")).not.toBe("config");
     expect(cleanupErrorCodeText("io")).not.toBe("io");
   });
 

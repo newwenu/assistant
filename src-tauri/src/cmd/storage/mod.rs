@@ -13,11 +13,11 @@ use std::sync::Arc;
 
 use tauri::{command, AppHandle, Manager};
 
-use crate::app_dirs::registry::CoreEntry;
+use crate::app_dirs::registry::{CoreEntry, RootScope};
 use crate::db_state::DbState;
 use crate::protocol::dto::{
     AttachmentDeleteResultDto, StorageBreakdownDto, StorageInventorySnapshotStatusDto,
-    StorageReclaimPlanDto, StorageReclaimPlanRequestDto, StorageReclaimRequestDto,
+    StorageLayerDto, StorageReclaimPlanDto, StorageReclaimPlanRequestDto, StorageReclaimRequestDto,
     StorageReclaimResultDto,
 };
 use assistant_storage::attachment_store::{self, AttachmentStore};
@@ -33,6 +33,20 @@ fn now_seconds() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0)
+}
+
+/// `RootScope` → `StorageLayerDto` 的唯一映射（I84 §3.5 / D7）。
+///
+/// 原 `entries/assemble.rs` 与 `inventory/classify.rs` 各有一份 `layer_of`，加基根时
+/// 必须两处同改、改一处漏一处只会编译报错不会纠错；收敛为本文件唯一一处 `From` 实现。
+impl From<RootScope> for StorageLayerDto {
+    fn from(scope: RootScope) -> Self {
+        match scope {
+            RootScope::Data => Self::Data,
+            RootScope::Local => Self::Local,
+            RootScope::Config => Self::Config,
+        }
+    }
 }
 
 #[command]

@@ -612,7 +612,7 @@ export type StorageInventoryTotalsDto = { scanBytes: number | null, scanCount: n
  * 任一贡献项为 `null`：本结构数字是下界（I67 §3.6）。
  */
 partial: boolean, data: StorageInventoryScopeTotalsDto, local: StorageInventoryScopeTotalsDto, };
-export type StorageLayerDto = "data" | "local";
+export type StorageLayerDto = "data" | "local" | "config";
 export type StoragePolicySourceDto = "config" | "constant" | "owner" | "none";
 export type StorageReclaimActionDto = "none" | "deleteOrphans" | "deleteSelected" | "sweepExpired" | "pruneToLimit" | "rebuildCache" | "rotate" | "clearAll";
 export type StorageReclaimEntryRequestDto = { key: string, action: StorageReclaimActionDto, };

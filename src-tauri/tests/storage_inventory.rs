@@ -631,7 +631,7 @@ fn config_files_are_declared_and_reconciled() {
     let mut written = Vec::new();
     for (offset, id) in ["E15", "E17", "E18"].into_iter().enumerate() {
         let root = registry::find_by_entry(id).expect("配置条目必须已登记");
-        assert_eq!(root.scope, RootScope::Data, "{id} 落在数据基根");
+        assert_eq!(root.scope, RootScope::Config, "{id} 落在配置基根");
         let len = 11 + offset * 2;
         write_file(&data.join(root.key), len);
         written.push((root.key, u64::try_from(len).expect("len fits u64")));

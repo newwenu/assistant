@@ -17,6 +17,9 @@ use crate::cmd::storage::section::RiskTier;
 pub enum RootScope {
     Data,
     Local,
+    /// 配置基根：`dirs::config_dir()/APP_IDENTIFIER`，由 `assistant-config` 的
+    /// `ConfGroup::get_conf_dir()` 独立实现（I84 §3.1 / D3）。
+    Config,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -254,7 +257,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
     ManagedRoot {
         entry: CoreEntry::Config,
         key: "config.json",
-        scope: RootScope::Data,
+        scope: RootScope::Config,
         segments: &[<AppConf as ConfGroup>::FILE_NAME],
         coverage: RootCoverage::SingleFile,
         owner: "AppConf",
@@ -265,7 +268,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
     ManagedRoot {
         entry: CoreEntry::OrbConfig,
         key: "orb-config.json",
-        scope: RootScope::Data,
+        scope: RootScope::Config,
         segments: &[<OrbConf as ConfGroup>::FILE_NAME],
         coverage: RootCoverage::SingleFile,
         owner: "OrbConf",
@@ -276,7 +279,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
     ManagedRoot {
         entry: CoreEntry::MascotConfig,
         key: "mascot-config.json",
-        scope: RootScope::Data,
+        scope: RootScope::Config,
         segments: &[<MascotConf as ConfGroup>::FILE_NAME],
         coverage: RootCoverage::SingleFile,
         owner: "MascotConf",
@@ -483,24 +486,33 @@ mod tests {
         let dirs = injected();
         let expected: &[(&str, &Path)] = &[
             ("attachments", Path::new("/data/root/attachments")),
+            (
+                "attachments/derived",
+                Path::new("/data/root/attachments/derived"),
+            ),
             ("tool-results", Path::new("/data/root/tool-results")),
             ("tool-index", Path::new("/data/root/tool-index")),
             ("mascot-assets", Path::new("/data/root/mascot-assets")),
             ("assistant.db", Path::new("/data/root/assistant.db")),
             ("logs", Path::new("/local/root/logs")),
             ("crashes", Path::new("/local/root/crashes")),
+            ("EBWebView", Path::new("/local/root/EBWebView")),
+            ("tool-scratch", Path::new("/local/root/tool-scratch")),
         ];
 
         for (key, path) in expected.iter().copied() {
             let root = find(key).expect("registered key must exist");
             let actual = match key {
                 "attachments" => dirs.attachments(),
+                "attachments/derived" => dirs.managed_path_of(CoreEntry::AttachmentsDerived),
                 "tool-results" => dirs.tool_results(),
                 "tool-index" => dirs.indexes(),
                 "mascot-assets" => dirs.mascot_assets(),
                 "assistant.db" => dirs.database(),
                 "logs" => dirs.logs(),
                 "crashes" => dirs.crashes(),
+                "EBWebView" => dirs.webview_profile(),
+                "tool-scratch" => dirs.tool_scratch(),
                 other => panic!("unexpected key {other}"),
             };
             assert_eq!(actual, path);
@@ -508,6 +520,29 @@ mod tests {
                 root.segments.first().copied(),
                 Some(root.key.split('/').next().unwrap())
             );
+        }
+    }
+
+    /// V10 / B 组：以 `assistant-config` 的 `get_conf_path()` 为独立 oracle。
+    ///
+    /// 两份路径由互不调用的代码各自算出（`AppDirs` 拼 `config_dir() + APP_IDENTIFIER`，
+    /// `assistant-config` 同义但独立），任一侧改基根都会红；只比对路径、不写文件。
+    #[test]
+    fn config_entries_match_owner_conf_paths() {
+        let dirs = AppDirs::resolve().expect("配置基根可解析");
+        for (entry, oracle) in [
+            (CoreEntry::Config, <AppConf as ConfGroup>::get_conf_path()),
+            (
+                CoreEntry::OrbConfig,
+                <OrbConf as ConfGroup>::get_conf_path(),
+            ),
+            (
+                CoreEntry::MascotConfig,
+                <MascotConf as ConfGroup>::get_conf_path(),
+            ),
+        ] {
+            let expected = oracle.expect("配置基根可解析");
+            assert_eq!(dirs.managed_path_of(entry), expected, "{}", entry.id());
         }
     }
 

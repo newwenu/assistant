@@ -90,6 +90,7 @@ pub struct AttachmentDeleteResultDto {
 pub enum StorageLayerDto {
     Data,
     Local,
+    Config,
 }
 
 /// 字节口径；本期唯一值 `fileLength`，保留值位以便将来扩展。

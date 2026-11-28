@@ -328,4 +328,39 @@ mod tests {
             "列表内每一项都必须已存在"
         );
     }
+
+    /// V5：配置条目存在时进入拒读列表；不存在时不加入，且探测期不创建任何目录。
+    #[test]
+    fn sandbox_host_paths_include_existing_config_entries_only() {
+        use crate::app_dirs::registry::CoreEntry;
+
+        let dir = TempDir::new("config-host");
+        let data = dir.path().join("data");
+        let local = dir.path().join("local");
+        let config = dir.path().join("config");
+        let home = dir.path().join("home");
+        let dirs = crate::app_dirs::AppDirs::with_bases_and_config(data, local, config.clone());
+        let config_path = dirs.managed_path_of(CoreEntry::Config);
+        let orb_path = dirs.managed_path_of(CoreEntry::OrbConfig);
+        std::fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+        std::fs::write(&config_path, b"{}").unwrap();
+
+        let paths = sandbox_host_paths(&dirs, Some(&home));
+        assert!(paths.sensitive_read_deny.contains(&config_path));
+        assert!(
+            !paths.sensitive_read_deny.contains(&orb_path),
+            "不存在的配置条目不加入"
+        );
+
+        std::fs::remove_file(&config_path).unwrap();
+        let paths = sandbox_host_paths(&dirs, Some(&home));
+        assert!(
+            !paths.sensitive_read_deny.contains(&config_path),
+            "文件移除后不加入"
+        );
+        assert!(
+            paths.sensitive_read_deny.iter().all(|path| path.exists()),
+            "探测期只加入已存在的路径"
+        );
+    }
 }

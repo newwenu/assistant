@@ -71,6 +71,7 @@ const INVENTORY_CLASS_KEYS = {
 const LAYER_KEYS = {
   data: "settings.storage.entries.layer.data",
   local: "settings.storage.entries.layer.local",
+  config: "settings.storage.entries.layer.config",
 } as const satisfies Record<string, I18nPath>;
 
 const ERROR_CODE_KEYS = {

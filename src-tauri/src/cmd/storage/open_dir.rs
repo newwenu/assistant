@@ -119,6 +119,8 @@ mod tests {
             let mut expected = match root.scope {
                 RootScope::Data => PathBuf::from("/data/root"),
                 RootScope::Local => PathBuf::from("/local/root"),
+                // 本单测注入 `with_bases`，`config == data`（I84 §3.4 第 5 项）。
+                RootScope::Config => PathBuf::from("/data/root"),
             };
             for segment in root.segments {
                 expected.push(segment);

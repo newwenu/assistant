@@ -1,9 +1,8 @@
 //! 声明减法（§3.11.3）：纯函数、无 IO；登记值只来自清单里的条目，其余类恒 `0`。
 
 use crate::cmd::storage::entries::{EntrySample, EntryView};
-use crate::protocol::dto::{StorageInventoryClassDto, StorageInventoryNodeDto};
+use crate::protocol::dto::{StorageInventoryClassDto, StorageInventoryNodeDto, StorageLayerDto};
 
-use super::classify::layer_of;
 use super::{RawNode, SCAN_TTL_SECONDS};
 
 /// 减法下界（I79 §8.4）：`observed_at == None` 是本次响应实测，视为新鲜；
@@ -95,7 +94,7 @@ pub(super) fn node_dto(
     let dto = StorageInventoryNodeDto {
         name: node.name.clone(),
         class: node.class,
-        scope: layer_of(node.scope),
+        scope: StorageLayerDto::from(node.scope),
         entry: node.entry.map(str::to_string),
         scan_bytes: node.scan_bytes,
         scan_count: node.scan_count,

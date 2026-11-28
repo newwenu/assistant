@@ -1,8 +1,8 @@
 //! 首层分类与单段名校验（§3.11.3）：纯函数、无 IO，便于逐条断言。
 
-use crate::app_dirs::registry::{self, RootScope};
+use crate::app_dirs::registry;
 use crate::cmd::storage::entries::EntryView;
-use crate::protocol::dto::{StorageInventoryClassDto, StorageLayerDto};
+use crate::protocol::dto::StorageInventoryClassDto;
 
 /// 伴生后缀（§3.11.3）：计入扫描字节。对账只对**首层**按名字分类，故首层伴生文件
 /// （如 `assistant.db-wal`，其 owner 是只观测自身的文件条目）不带登记值，表现为该节点的
@@ -55,17 +55,10 @@ pub(super) fn is_safe_segment(name: &str) -> bool {
         && !name.chars().any(|c| c == '\0' || c.is_control())
 }
 
-pub(super) fn layer_of(scope: RootScope) -> StorageLayerDto {
-    match scope {
-        RootScope::Data => StorageLayerDto::Data,
-        RootScope::Local => StorageLayerDto::Local,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_dirs::registry::{RootCoverage, StatsMode};
+    use crate::app_dirs::registry::{RootCoverage, RootScope, StatsMode};
     use crate::cmd::storage::entries::views;
     use crate::cmd::storage::section::RiskTier;
     use crate::protocol::dto::{

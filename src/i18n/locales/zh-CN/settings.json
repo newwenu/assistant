@@ -440,7 +440,8 @@
       },
       "layer": {
         "data": "数据目录",
-        "local": "本地目录"
+        "local": "本地目录",
+        "config": "配置目录"
       }
     },
     "cleanup": {

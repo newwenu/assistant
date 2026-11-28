@@ -330,6 +330,9 @@ pub fn scan(dirs: &AppDirs, views: &[EntryView]) -> std::io::Result<ScanResult> 
         let (map, scope) = match view.scope {
             RootScope::Data => (&data_map, RootScope::Data),
             RootScope::Local => (&local_map, RootScope::Local),
+            // 配置条目不在 `scan` 的两棵首层树里；指向 `data_map` 会让同名文件被记成
+            // `scope: Config` 而从合计里消失（§3.4 第 4 项 / §3.6）。
+            RootScope::Config => continue,
         };
         if let Some(path) = map.get(first) {
             used.insert(first);

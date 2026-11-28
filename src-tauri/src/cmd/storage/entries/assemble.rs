@@ -3,7 +3,7 @@
 //! 条数不再固定：core 条目恒在，可选分区条目随已挂载分区出现，因此装配以
 //! [`EntryView`] 清单为准，清单里没有的条目不会凭空生成占位行（X15 / §3.10）。
 
-use crate::app_dirs::registry::{RootScope, StatsMode};
+use crate::app_dirs::registry::StatsMode;
 use crate::protocol::dto::{
     ReclaimViewDto, StorageAvailabilityDto, StorageBreakdownDto, StorageByteBasisDto,
     StorageEligibilityDto, StorageEntryDto, StorageInventoryDto, StorageLayerDto,
@@ -12,13 +12,6 @@ use crate::protocol::dto::{
 
 use super::eligibility::{confirmation_for, eligibility_for};
 use super::{BreakdownBase, EntrySample, EntryView};
-
-fn layer_of(scope: RootScope) -> StorageLayerDto {
-    match scope {
-        RootScope::Data => StorageLayerDto::Data,
-        RootScope::Local => StorageLayerDto::Local,
-    }
-}
 
 fn build_entry(view: &EntryView, sample: &EntrySample) -> StorageEntryDto {
     let (eligibility, reason) = eligibility_for(view, sample);
@@ -30,7 +23,7 @@ fn build_entry(view: &EntryView, sample: &EntrySample) -> StorageEntryDto {
     };
     StorageEntryDto {
         key: view.key.to_string(),
-        layer: layer_of(view.scope),
+        layer: StorageLayerDto::from(view.scope),
         owner: view.owner.to_string(),
         bytes: sample.bytes,
         count: sample.count,
@@ -123,7 +116,7 @@ pub fn assemble_breakdown(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_dirs::registry::{RootCoverage, StatsMode};
+    use crate::app_dirs::registry::{RootCoverage, RootScope, StatsMode};
     use crate::cmd::storage::entries::set_sample;
     use crate::cmd::storage::entries::views;
     use crate::cmd::storage::section::RiskTier;
@@ -270,7 +263,7 @@ mod tests {
                 "第 {index} 条 key 必须等于视图"
             );
             assert_eq!(entry.owner, views[index].owner);
-            assert_eq!(entry.layer, layer_of(views[index].scope));
+            assert_eq!(entry.layer, StorageLayerDto::from(views[index].scope));
             assert!(!entry.includes_derived, "includesDerived 恒 false");
             assert_eq!(
                 entry.can_open_dir, views[index].open_dir,

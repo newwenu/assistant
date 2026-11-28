@@ -169,7 +169,8 @@ pub(super) fn sample_webview(profile: &Path) -> EntrySample {
 /// `E15` / `E17` / `E18`：core 侧配置文件，只 `metadata`、不读内容、不开库（与 `E6` 同形）。
 ///
 /// 文件不存在 → `file_stats` 返回全零 → [`from_io`] 折成 `missing` / `0 B`（`missing` 是
-/// 合法状态，Linux / macOS 上 config 基根与数据基根分离，这些条目恒 `missing`，§13.4.4）；
+/// 合法状态：仅 Linux 上 config 基根与数据基根分离，这些条目恒 `missing`；Windows / macOS
+/// 上两基根同值，文件在数据基根下被读到，§13.4.4）；
 /// 其余 IO 失败降级 `unreadable`，绝不把「不知道」写成 `0`。
 pub(super) fn sample_config_file(path: &Path) -> EntrySample {
     from_io(crate::app_dirs::fs_stats::file_stats(path))
@@ -227,5 +228,29 @@ mod tests {
         assert_eq!(sample.bytes, Some(0));
         assert_eq!(sample.count, Some(0));
         assert_eq!(sample.availability, StorageAvailabilityDto::Missing);
+    }
+
+    /// V6：基根分离时 `sample_config_file` 只读配置基根下的文件，不被数据基根同名文件误导。
+    #[test]
+    fn config_sample_follows_config_base_not_data_base() {
+        use crate::app_dirs::registry::{find_by_entry, CoreEntry};
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = dir.path().join("data");
+        let local = dir.path().join("local");
+        let config = dir.path().join("config");
+        std::fs::create_dir_all(&data).expect("建 data");
+        std::fs::create_dir_all(&config).expect("建 config");
+        let dirs = crate::app_dirs::AppDirs::with_bases_and_config(data.clone(), local, config);
+        let path = dirs.managed_path_of(CoreEntry::Config);
+
+        let key = find_by_entry(CoreEntry::Config.id()).expect("已登记").key;
+        std::fs::write(data.join(key), b"xxxx").expect("写数据基根同名文件");
+        std::fs::write(&path, b"yy").expect("写配置基根文件");
+
+        let sample = sample_config_file(&path);
+        assert_eq!(sample.availability, StorageAvailabilityDto::Available);
+        assert_eq!(sample.bytes, Some(2), "只读配置基根下的那份");
+        assert_eq!(sample.count, Some(1));
     }
 }

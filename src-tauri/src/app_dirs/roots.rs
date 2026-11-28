@@ -11,6 +11,7 @@ use super::registry::{self, CoreEntry, RootScope};
 pub enum DirError {
     DataDirUnavailable,
     LocalDataDirUnavailable,
+    ConfigDirUnavailable,
 }
 
 impl fmt::Display for DirError {
@@ -18,6 +19,7 @@ impl fmt::Display for DirError {
         match self {
             Self::DataDirUnavailable => write!(f, "无法解析应用数据根目录"),
             Self::LocalDataDirUnavailable => write!(f, "无法解析应用本地数据根目录"),
+            Self::ConfigDirUnavailable => write!(f, "无法解析应用配置根目录"),
         }
     }
 }
@@ -33,24 +35,40 @@ impl std::error::Error for DirError {}
 pub struct AppDirs {
     data: PathBuf,
     local: PathBuf,
+    config: PathBuf,
 }
 
 impl AppDirs {
-    /// 解析基根：`dirs::data_dir()` / `dirs::data_local_dir()` + `APP_IDENTIFIER`。
+    /// 解析基根：`dirs::data_dir()` / `dirs::data_local_dir()` / `dirs::config_dir()`
+    /// 各加 `APP_IDENTIFIER`。
     ///
     /// 幂等、无副作用，可在 Tauri 初始化之前调用（日志插件构建期、崩溃安装期）。
+    /// 三者**逐项** `ok_or`：不做任何回退，解析失败即 `DirError`（I84 §3.2 约束 1）。
     pub fn resolve() -> Result<Self, DirError> {
         let data = dirs::data_dir().ok_or(DirError::DataDirUnavailable)?;
         let local = dirs::data_local_dir().ok_or(DirError::LocalDataDirUnavailable)?;
-        Ok(Self::with_bases(
+        let config = dirs::config_dir().ok_or(DirError::ConfigDirUnavailable)?;
+        Ok(Self::with_bases_and_config(
             data.join(APP_IDENTIFIER),
             local.join(APP_IDENTIFIER),
+            config.join(APP_IDENTIFIER),
         ))
     }
 
     /// 测试注入：直接给出两个已带标识符的基根。
+    ///
+    /// `config` 取 `data` 同值：与 Windows / macOS 生产语义一致，既有调用点零改动（I84 §3.2 约束 3）。
     pub fn with_bases(data: PathBuf, local: PathBuf) -> Self {
-        Self { data, local }
+        Self::with_bases_and_config(data.clone(), local, data)
+    }
+
+    /// 测试注入：三个基根各自给出，用于「配置基根与数据基根分离」的场景（Linux 语义）。
+    pub fn with_bases_and_config(data: PathBuf, local: PathBuf, config: PathBuf) -> Self {
+        Self {
+            data,
+            local,
+            config,
+        }
     }
 
     pub fn data(&self) -> &Path {
@@ -59,6 +77,13 @@ impl AppDirs {
 
     pub fn local(&self) -> &Path {
         &self.local
+    }
+
+    /// 配置基根：配置类条目（`E15` / `E17` / `E18`）的唯一基根。
+    ///
+    /// 只供 `join_segments` 使用；不为任何配置条目新增专用 getter（I84 §3.3 / INV4）。
+    pub fn config(&self) -> &Path {
+        &self.config
     }
 
     pub fn database(&self) -> PathBuf {
@@ -149,6 +174,7 @@ impl AppDirs {
         let base = match root.scope {
             RootScope::Data => &self.data,
             RootScope::Local => &self.local,
+            RootScope::Config => &self.config,
         };
         let mut path = base.clone();
         for segment in root.segments {
@@ -222,5 +248,52 @@ mod tests {
         assert_eq!(first, second);
         assert!(first.data().ends_with(APP_IDENTIFIER));
         assert!(first.local().ends_with(APP_IDENTIFIER));
+        assert!(first.config().ends_with(APP_IDENTIFIER));
+        assert_eq!(
+            first.config(),
+            dirs::config_dir()
+                .expect("system config dir is resolvable in tests")
+                .join(APP_IDENTIFIER)
+        );
+    }
+
+    /// V4：两参构造令 `config == data`，配置条目落在数据基根（Windows / macOS 生产语义）。
+    #[test]
+    fn with_bases_places_config_entries_on_data_base() {
+        let dirs = injected();
+        assert_eq!(dirs.config(), dirs.data());
+        for entry in [
+            CoreEntry::Config,
+            CoreEntry::OrbConfig,
+            CoreEntry::MascotConfig,
+        ] {
+            let path = dirs.managed_path_of(entry);
+            assert!(path.starts_with(dirs.data()), "{}", entry.id());
+        }
+    }
+
+    /// V4：三基根分离时配置条目跟随 `config` 基根，数据条目仍跟随 `data` 基根。
+    #[test]
+    fn with_bases_and_config_places_config_entries_on_config_base() {
+        let dirs = AppDirs::with_bases_and_config(
+            PathBuf::from("/data/root"),
+            PathBuf::from("/local/root"),
+            PathBuf::from("/config/root"),
+        );
+        for entry in [
+            CoreEntry::Config,
+            CoreEntry::OrbConfig,
+            CoreEntry::MascotConfig,
+        ] {
+            let path = dirs.managed_path_of(entry);
+            assert!(
+                path.starts_with(Path::new("/config/root")),
+                "{}",
+                entry.id()
+            );
+        }
+        let data_path = dirs.managed_path_of(CoreEntry::Attachments);
+        assert!(data_path.starts_with(Path::new("/data/root")));
+        assert!(!data_path.starts_with(Path::new("/config/root")));
     }
 }

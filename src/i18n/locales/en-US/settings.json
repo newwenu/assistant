@@ -461,7 +461,8 @@
       },
       "layer": {
         "data": "Data directory",
-        "local": "Local directory"
+        "local": "Local directory",
+        "config": "Config directory"
       }
     },
     "cleanup": {
