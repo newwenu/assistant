@@ -1,5 +1,7 @@
 import overviewPage, { DEFAULT_SETTINGS_PAGE_ID } from "./pages/overview";
 import { AGENT_SETTINGS_PAGE_ID } from "./pages/agents";
+import { BUILTIN_SECTIONS } from "./sections";
+import { BUILTIN_CONF_SLOTS } from "./confSlots";
 import { insertUnique as insertUniqueEntry } from "../runtime/insertUnique";
 import type {
   SettingDefinition,
@@ -156,10 +158,5 @@ export function getBuiltinConfSlots(): readonly ConfSlot[] {
   return confSlots;
 }
 
-defineConfSlot({ group: "app", invoke: "get_app_conf", pageId: "general" });
-defineConfSlot({ group: "orb", invoke: "get_orb_conf", pageId: "appearance" });
-defineConfSlot({
-  group: "mascot",
-  invoke: "get_mascot_conf",
-  pageId: "appearance",
-});
+for (const section of BUILTIN_SECTIONS) defineSection(section);
+for (const slot of BUILTIN_CONF_SLOTS) defineConfSlot(slot);
