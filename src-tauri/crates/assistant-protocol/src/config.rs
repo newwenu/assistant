@@ -49,6 +49,8 @@ pub struct OrbConfDto {
     pub idle_opacity_percent: u8,
     pub position_x: Option<i32>,
     pub position_y: Option<i32>,
+    pub ball_width: Option<u32>,
+    pub ball_height: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]

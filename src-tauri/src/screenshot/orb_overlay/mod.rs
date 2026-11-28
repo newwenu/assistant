@@ -11,7 +11,7 @@ use log::{info, warn};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use assistant_config::{
-    constant::{ORB_COLLAPSED_WINDOW_SIZE, WINDOW_ORB},
+    constant::{ORB_BALL_LONG_EDGE, ORB_CHROME_INSET, WINDOW_ORB},
     orb_conf::OrbConf,
 };
 
@@ -122,7 +122,12 @@ pub fn recover_leftover(app: &AppHandle) {
         crate::window::apply_orb_window_attrs(app, conf);
     }
     let scale = window.scale_factor().unwrap_or(1.0);
-    let edge = (ORB_COLLAPSED_WINDOW_SIZE as f64 * scale).round() as u32;
+    let (logical_w, logical_h) = conf.as_ref().map(OrbConf::ball_window_logical).unwrap_or((
+        ORB_BALL_LONG_EDGE + 2 * ORB_CHROME_INSET,
+        ORB_BALL_LONG_EDGE + 2 * ORB_CHROME_INSET,
+    ));
+    let width = (logical_w as f64 * scale).round() as u32;
+    let height = (logical_h as f64 * scale).round() as u32;
     let position = conf.and_then(|conf| match (conf.position_x, conf.position_y) {
         (Some(x), Some(y)) => Some(PhysicalPosition::new(x, y)),
         _ => None,
@@ -132,7 +137,7 @@ pub fn recover_leftover(app: &AppHandle) {
     let result = platform::suppress_transitions(&window, || {
         reset_collapsed(
             &mut WebviewOps(&window),
-            PhysicalSize::new(edge, edge),
+            PhysicalSize::new(width, height),
             position,
         )
     });

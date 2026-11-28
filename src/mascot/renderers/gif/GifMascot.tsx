@@ -1,7 +1,8 @@
-import { type FC, useEffect, useRef } from "react";
+import { type FC, useCallback, useEffect, useRef } from "react";
 
 import type { MascotRendererProps, GifRendererConfig } from "../../core/types";
 import { asFace } from "../../core/types";
+import { toBoxStyle } from "../../core/size";
 import { isValidGifSrc } from "./gifUrlValidator";
 
 const DEFAULT_GIF_SRC = "/mascot.gif";
@@ -29,6 +30,7 @@ export const GifMascot: FC<MascotRendererProps> = ({
   face = asFace("idle"),
   size = "100%",
   rendererConfig,
+  onIntrinsicSize,
 }) => {
   const config = rendererConfig as GifRendererConfig | undefined;
   const rawSrc = config?.src ?? DEFAULT_GIF_SRC;
@@ -65,14 +67,22 @@ export const GifMascot: FC<MascotRendererProps> = ({
     }
   }, [gifSrc]);
 
-  const sizeStyle = typeof size === "number" ? `${size}px` : size;
+  const sizeStyle = toBoxStyle(size);
   const playing = face !== "idle";
+
+  const handleLoad = useCallback(() => {
+    const img = imgRef.current;
+    if (!img || !onIntrinsicSize) return;
+    const { naturalWidth, naturalHeight } = img;
+    if (naturalWidth <= 0 || naturalHeight <= 0) return;
+    onIntrinsicSize({ width: naturalWidth, height: naturalHeight });
+  }, [onIntrinsicSize]);
 
   return (
     <div
       style={{
-        width: sizeStyle,
-        height: sizeStyle,
+        width: sizeStyle.width,
+        height: sizeStyle.height,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -88,6 +98,7 @@ export const GifMascot: FC<MascotRendererProps> = ({
         draggable={false}
         data-mode="play"
         data-playing={playing}
+        onLoad={handleLoad}
         style={{
           width: "97%",
           height: "97%",

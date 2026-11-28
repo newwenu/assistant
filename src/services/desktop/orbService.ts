@@ -1,5 +1,6 @@
 import type {
   MousePositionDto,
+  OrbBallGeometryDto,
   ScreenSizeDto,
 } from "@/types/protocol.contract";
 import { tauriInvoke as invoke } from "../system/tauriInvoke";
@@ -43,4 +44,13 @@ export const orbService = {
   toggleOrbVisibility: (): Promise<void> => invoke("toggle_orb_visibility"),
 
   snapOrbToScreen: (): Promise<void> => invoke("snap_orb_to_screen"),
+
+  applyOrbArtboardSize: (
+    artboardWidth: number,
+    artboardHeight: number,
+  ): Promise<OrbBallGeometryDto> =>
+    invoke<OrbBallGeometryDto>("apply_orb_artboard_size", {
+      artboardWidth,
+      artboardHeight,
+    }),
 };

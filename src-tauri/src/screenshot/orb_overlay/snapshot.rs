@@ -393,6 +393,18 @@ mod tests {
     }
 
     #[test]
+    fn restore_rectangular_snapshot_roundtrip() {
+        let mut ops = FakeOps::new();
+        ops.size = PhysicalSize::new(2520, 1680);
+        let mut snap = snapshot(false);
+        snap.size = PhysicalSize::new(72, 88);
+        restore_with(&mut ops, snap, |_| Ok(())).expect("restore");
+
+        assert_eq!(ops.size, PhysicalSize::new(72, 88));
+        assert_eq!(ops.position, PhysicalPosition::new(10, 20));
+    }
+
+    #[test]
     fn reset_collapsed_hides_before_geometry_change() {
         let mut ops = FakeOps::new();
         ops.size = PhysicalSize::new(2520, 1680);

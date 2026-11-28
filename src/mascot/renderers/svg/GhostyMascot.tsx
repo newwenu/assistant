@@ -1,7 +1,8 @@
-import { type FC, useMemo, useRef } from "react";
+import { type FC, useEffect, useMemo, useRef } from "react";
 
 import type { MascotRendererProps, SvgRendererConfig } from "../../core/types";
 import { asFace } from "../../core/types";
+import { toBoxStyle } from "../../core/size";
 import { argbToHex } from "../../core/colorUtils";
 import type { VisemeShape } from "../../core/resolve";
 import { GhostyDefs, type GhostyVariant } from "./Defs";
@@ -28,10 +29,19 @@ export const GhostyMascot: FC<MascotRendererProps> = ({
   visemeCode,
   primaryColor,
   rendererConfig,
+  onIntrinsicSize,
 }) => {
   const config = rendererConfig as SvgRendererConfig | undefined;
   const animated = config?.animated ?? true;
   const variant: GhostyVariant = config?.variant ?? "shaded";
+
+  const onIntrinsicSizeRef = useRef(onIntrinsicSize);
+  onIntrinsicSizeRef.current = onIntrinsicSize;
+  useEffect(() => {
+    const report = onIntrinsicSizeRef.current;
+    if (!report) return;
+    report({ width: VIEWBOX, height: VIEWBOX });
+  }, []);
 
   const bodyColor = argbToHex(primaryColor) ?? DEFAULT_BODY_COLOR;
 
@@ -81,13 +91,13 @@ export const GhostyMascot: FC<MascotRendererProps> = ({
 
   const mouthPath =
     face === asFace("speaking") ? visemePath(viseme) : restMouthPath(face);
-  const sizeStyle = typeof size === "number" ? `${size}px` : size;
+  const sizeStyle = toBoxStyle(size);
 
   return (
     <div
       style={{
-        width: sizeStyle,
-        height: sizeStyle,
+        width: sizeStyle.width,
+        height: sizeStyle.height,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",

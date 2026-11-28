@@ -10,17 +10,21 @@ import {
 import { type FC, useEffect, useMemo, useRef } from "react";
 
 import type { RiveManifestDto } from "@/types/protocol.contract";
+import { createLogger } from "@/services/system/logger";
 import type {
   MascotFace,
   MascotRendererProps,
   MascotScene,
+  MascotSize,
   RiveRendererConfig,
 } from "../../core/types";
 import { asFace } from "../../core/types";
+import { toBoxStyle } from "../../core/size";
 import { resolveVisemeCode, pickIdleFlourish } from "../../core/resolve";
 import { MASCOT_STATE_MACHINE, toRiveVisemeCode } from "./riveMaps";
 import {
   EMPTY_RIVE_SCHEMA,
+  readArtboardSize,
   readRiveSchema,
   resolveRiveBindings,
 } from "./riveIntrospect";
@@ -44,6 +48,10 @@ function randBetween(min: number, max: number): number {
 const DEFAULT_MASCOT_SRC = "/mascot.riv";
 
 const RIVE_LAYOUT = new Layout({ fit: Fit.Contain });
+
+const ARTBOARD_PROBE_TIMEOUT_MS = 2_000;
+
+const log = createLogger("RiveMascot");
 
 function useCanvasSizeWatchdog(
   containerRef: React.RefObject<HTMLDivElement | null>,
@@ -191,7 +199,7 @@ export interface RiveMascotProps extends MascotRendererProps {
 interface RiveStageProps {
   face: MascotFace;
   scene?: MascotScene;
-  size: number | string;
+  size: number | string | MascotSize;
   primaryColor?: number | null;
   secondaryColor?: number | null;
   visemeCode?: string;
@@ -200,6 +208,66 @@ interface RiveStageProps {
   manifest: RiveManifestDto | null;
   isCustomAsset: boolean;
   stateMachine: string | null;
+  onIntrinsicSize?: (size: MascotSize) => void;
+}
+
+/**
+ * 画板固有尺寸上报：声明优先，缺失时读引擎 bounds，再不行轮询至超时。
+ *
+ * 只在挂载/声明变化时探测一次；素材切换由 `RiveStage` 的 key 重挂载覆盖。
+ */
+function useArtboardSizeReport(
+  rive: ReturnType<typeof useRive>["rive"],
+  manifest: RiveManifestDto | null,
+  onIntrinsicSize?: (size: MascotSize) => void,
+): void {
+  const callbackRef = useRef(onIntrinsicSize);
+  callbackRef.current = onIntrinsicSize;
+
+  const declaredWidth = manifest?.artboardWidth ?? null;
+  const declaredHeight = manifest?.artboardHeight ?? null;
+
+  useEffect(() => {
+    const report = callbackRef.current;
+    if (!report) return;
+
+    if (
+      declaredWidth != null &&
+      declaredHeight != null &&
+      declaredWidth > 0 &&
+      declaredHeight > 0
+    ) {
+      report({ width: declaredWidth, height: declaredHeight });
+      return;
+    }
+
+    const immediate = readArtboardSize(rive);
+    if (immediate) {
+      report(immediate);
+      return;
+    }
+
+    let raf = 0;
+    const started = performance.now();
+    const tick = () => {
+      const probed = readArtboardSize(rive);
+      if (probed) {
+        raf = 0;
+        report(probed);
+        return;
+      }
+      if (performance.now() - started >= ARTBOARD_PROBE_TIMEOUT_MS) {
+        raf = 0;
+        log.warn("artboard size probe timed out");
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      if (raf !== 0) cancelAnimationFrame(raf);
+    };
+  }, [rive, declaredWidth, declaredHeight]);
 }
 
 const RiveStage: FC<RiveStageProps> = ({
@@ -214,6 +282,7 @@ const RiveStage: FC<RiveStageProps> = ({
   manifest,
   isCustomAsset,
   stateMachine,
+  onIntrinsicSize,
 }) => {
   const idlePoseRotation = config?.idlePoseRotation ?? false;
   const src = config?.src ?? DEFAULT_MASCOT_SRC;
@@ -236,6 +305,8 @@ const RiveStage: FC<RiveStageProps> = ({
   );
 
   useCanvasSizeWatchdog(containerRef, rive);
+
+  useArtboardSizeReport(rive, manifest, onIntrinsicSize);
 
   const viewModel = useViewModel(rive, { useDefault: true });
   const vmInstance = useViewModelInstance(viewModel, {
@@ -369,21 +440,21 @@ const RiveStage: FC<RiveStageProps> = ({
     setMouthVisemeCode(resolved);
   }, [visemeCode, setMouthVisemeCode, engine]);
 
-  const sizeStyle = typeof size === "number" ? `${size}px` : size;
+  const sizeStyle = toBoxStyle(size);
 
   return (
     <div
       ref={containerRef}
       style={{
-        width: sizeStyle,
-        height: sizeStyle,
+        width: sizeStyle.width,
+        height: sizeStyle.height,
       }}
       data-face={face}
     >
       <RiveComponent
         style={{
-          width: sizeStyle,
-          height: sizeStyle,
+          width: sizeStyle.width,
+          height: sizeStyle.height,
         }}
       />
     </div>
@@ -399,6 +470,7 @@ export const RiveMascot: FC<RiveMascotProps> = ({
   visemeCode = "sil",
   rendererConfig,
   stateEngine,
+  onIntrinsicSize,
 }) => {
   const config = rendererConfig as RiveRendererConfig | undefined;
   const src = config?.src ?? DEFAULT_MASCOT_SRC;
@@ -428,14 +500,14 @@ export const RiveMascot: FC<RiveMascotProps> = ({
     preferredProbed ??
     (isCustomAsset ? null : MASCOT_STATE_MACHINE);
 
-  const sizeStyle = typeof size === "number" ? `${size}px` : size;
+  const sizeStyle = toBoxStyle(size);
 
   if (!ready || !probe.ready) {
     return (
       <div
         style={{
-          width: sizeStyle,
-          height: sizeStyle,
+          width: sizeStyle.width,
+          height: sizeStyle.height,
         }}
         data-face={face}
       />
@@ -456,6 +528,7 @@ export const RiveMascot: FC<RiveMascotProps> = ({
       manifest={manifest}
       isCustomAsset={isCustomAsset}
       stateMachine={stateMachine}
+      onIntrinsicSize={onIntrinsicSize}
     />
   );
 };

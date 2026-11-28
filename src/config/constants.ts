@@ -1,11 +1,12 @@
 export const WINDOW_MAIN = "main";
 export const WINDOW_ORB = "orb";
 
-export const ORB_COLLAPSED_SIZE = 84;
+export const ORB_BALL_LONG_EDGE = 84;
+export const ORB_BALL_MIN_SHORT_EDGE = 24;
+export const ORB_BALL_FALLBACK = { width: 84, height: 84 } as const;
 export const ORB_EXPANDED_WIDTH = 420;
 export const ORB_EXPANDED_HEIGHT = 600;
 export const ORB_CHROME_INSET = 2;
-export const ORB_HITBOX_SIZE = ORB_COLLAPSED_SIZE + 2 * ORB_CHROME_INSET;
 
 export const TITLEBAR_HEIGHT = 38;
 export const MINI_TITLEBAR_HEIGHT = 32;

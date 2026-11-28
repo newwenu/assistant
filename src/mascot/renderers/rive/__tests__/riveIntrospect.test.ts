@@ -10,6 +10,7 @@ import {
   deriveFaceToPose,
   filterFaceToPose,
   filterSceneToPose,
+  readArtboardSize,
   resolveRiveBindings,
 } from "../riveIntrospect";
 import {
@@ -196,6 +197,45 @@ describe("buildStateEngine", () => {
     });
     expect(engine.sceneStates).toEqual({ ackDone: "Happy", idle: "Idle" });
     expect(engine.states.idle).toBe("Idle");
+  });
+});
+
+describe("readArtboardSize", () => {
+  it("按包围盒两轴差值取尺寸，允许非零最小值", () => {
+    expect(
+      readArtboardSize({
+        bounds: { minX: -12, minY: 8, maxX: 492, maxY: 632 },
+      }),
+    ).toEqual({ width: 504, height: 624 });
+  });
+
+  it("无引擎时返回 null", () => {
+    expect(readArtboardSize(null)).toBeNull();
+  });
+
+  it("bounds 抛错时返回 null", () => {
+    const holder = {
+      get bounds(): never {
+        throw new Error("artboard not loaded");
+      },
+    };
+    expect(readArtboardSize(holder)).toBeNull();
+  });
+
+  it("零面积或非有限尺寸返回 null", () => {
+    expect(
+      readArtboardSize({ bounds: { minX: 0, minY: 0, maxX: 0, maxY: 100 } }),
+    ).toBeNull();
+    expect(
+      readArtboardSize({
+        bounds: { minX: 0, minY: 0, maxX: Number.NaN, maxY: 100 },
+      }),
+    ).toBeNull();
+    expect(
+      readArtboardSize({
+        bounds: { minX: 0, minY: 0, maxX: Number.POSITIVE_INFINITY, maxY: 100 },
+      }),
+    ).toBeNull();
   });
 });
 

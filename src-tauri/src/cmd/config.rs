@@ -131,7 +131,14 @@ pub(crate) fn update_app_conf(app: &AppHandle, patch: serde_json::Value) -> Resu
     apply_app_conf(app, patch)
 }
 
-pub(crate) fn apply_orb_conf(app: &AppHandle, patch: serde_json::Value) -> Result<(), String> {
+pub(crate) fn apply_orb_conf(app: &AppHandle, mut patch: serde_json::Value) -> Result<(), String> {
+    if let Some(map) = patch.as_object_mut() {
+        let dropped_w = map.remove("ball_width").is_some();
+        let dropped_h = map.remove("ball_height").is_some();
+        if dropped_w || dropped_h {
+            log::warn!("orb conf: ball_width/ball_height are command-only, patch keys ignored");
+        }
+    }
     let (prev, merged) = assistant_config::apply_patch::<OrbConf>(patch)?;
     apply_orb_side_effects(app, &prev, &merged);
     Ok(())

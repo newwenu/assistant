@@ -119,14 +119,20 @@ export interface GifRendererConfig {
 export type RendererConfig =
   RiveRendererConfig | SvgRendererConfig | GifRendererConfig;
 
+export interface MascotSize {
+  width: number;
+  height: number;
+}
+
 export interface MascotRendererProps {
   face: MascotFace;
   scene?: MascotScene;
-  size?: number | string;
+  size?: number | string | MascotSize;
   visemeCode?: string;
   primaryColor?: number | null;
   secondaryColor?: number | null;
   rendererConfig?: RendererConfig;
+  onIntrinsicSize?: (size: MascotSize) => void;
 }
 
 export interface ChatScenePolicy {

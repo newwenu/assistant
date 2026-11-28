@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | 待评审 |
+| 状态 | 已实施（R0–R3 落地；`cargo test` / `npm run typecheck` / `npm test` / `npm run lint:fix` 全绿；M1–M12 手工验收待执行，见 §10 实施偏差） |
 | 日期 | 2026-11-27 |
 | 类型 | 窗口几何规格（尺寸权威下放给渲染引擎） |
 | 关联 | 架构：`docs/ARCHITECTURE.md` §3.1；启动分层：I75-startup-layering-spec（已归档）§5；拆分判据：`docs/principle/CODE-SPLIT-PRINCIPLE.md`；契约：`docs/CODE-INDEX.md` |
@@ -611,3 +611,13 @@ setBallGeometry: (g: { ballWidth: number; ballHeight: number;
 - **不做**：Rust 侧 `.riv` 解析、用户可见的比例/尺寸设置项、展开态尺寸联动、多球。
 - **后续可选**：把首次探测前移到 `collapseOrbOnInit` 之前（消除 R5）；伴生 manifest 的写入侧（素材安装 UI）补上 `artboardWidth/Height` 的自动填充（需先有前端探测能力，可在同一命令链上顺带写入）。
 - **文档同步**：`docs/ARCHITECTURE.md` §3.1 的「初始窗口 88×88」需改为「初始窗口由引擎固有比例派生，正方形基线 88×88」；`docs/CODE-INDEX.md` 增补 `src-tauri/crates/assistant-config/src/ball_geometry.rs` 与 `src-tauri/crates/assistant-config/tests/ball_geometry.rs` 条目，并在 `src-tauri/src/cmd/orb.rs`、`src/orb/useOrbGeometry.ts` 条目上补一句职责说明。
+
+### 10.1 实施偏差（回填）
+
+| # | 规格原文 | 实际落地 | 理由 |
+|---|---|---|---|
+| 1 | §6.2 探测实现建议 `readArtboardSize(rive: Rive \| null)` | 参数类型为结构化 `ArtboardBoundsHolder \| null`（`Rive` 实例结构上满足该形状） | 单测可直接传普通对象，避免为测试引入 rive 运行时依赖；行为与规格一致（`maxX-minX` / `maxY-minY`、异常与非法值返回 `null`） |
+| 2 | §6.2 轮询「同一 `(src\|buffer)` 生命周期内只启动一次」 | effect 依赖含 `rive`，引擎从 `null` 变为就绪时会重跑一次探测 | `useRive` 的 `rive` 是异步产出；依赖它才能覆盖「挂载时引擎未就绪」的场景，其余约束（rAF 轮询、2s 超时 warn、成功即停）不变 |
+| 3 | §6.7 `--orb-chrome-inset` 「若同样无引用亦删除」 | **保留** | 检索确认 `global.css` 的 `.orb-panel` 四边仍在用 `var(--orb-chrome-inset)`；按规格「以 grep 结果为准」执行 |
+| 4 | §10 文档同步要求「`docs/CODE-INDEX.md` 增补条目」 | 条目由 `npm run docs:index` 现生成（该文件不入库、禁止手改）；两处职责说明落在 `docs/CODE-STRUCTURE.md`（§3.2 `src/orb/` 行、§4.2 命令层、§4.5 `assistant-config` 行） | 生成物与手写语义分离是仓库既有约定（`structure-index.mjs` 头注） |
+| 5 | §9.2 手工验收 M1–M12 | 未执行 | 需本机启动应用逐项验证；自动化门禁已全绿，手工结果待补 |

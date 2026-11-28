@@ -2,7 +2,7 @@
 
 use crate::constant::{
     MAIN_WINDOW_DEFAULT_HEIGHT, MAIN_WINDOW_DEFAULT_WIDTH, MAIN_WINDOW_MIN_HEIGHT,
-    MAIN_WINDOW_MIN_WIDTH, ORB_COLLAPSED_WINDOW_SIZE, WINDOW_MAIN, WINDOW_ORB,
+    MAIN_WINDOW_MIN_WIDTH, ORB_BALL_LONG_EDGE, ORB_CHROME_INSET, WINDOW_MAIN, WINDOW_ORB,
 };
 
 pub struct WindowSpec {
@@ -60,8 +60,8 @@ pub static WINDOW_SPECS: &[WindowSpec] = &[
         label: WINDOW_ORB,
         url: "/",
         title: "Orb",
-        width: ORB_COLLAPSED_WINDOW_SIZE as f64,
-        height: ORB_COLLAPSED_WINDOW_SIZE as f64,
+        width: (ORB_BALL_LONG_EDGE + 2 * ORB_CHROME_INSET) as f64,
+        height: (ORB_BALL_LONG_EDGE + 2 * ORB_CHROME_INSET) as f64,
         min_width: None,
         min_height: None,
         center: false,

@@ -50,10 +50,10 @@ pub fn get_available_screens(app: &AppHandle) -> Vec<ScreenBounds> {
     screens
 }
 
-/// 可用区右下角锚点（I47 §7.2）：在 `area` 内按 `margin` 内缩放置边长为 `size` 的方形。
-pub fn anchor_bottom_right(area: &ScreenBounds, size: u32, margin: i32) -> (i32, i32) {
-    let x = area.x + area.width as i32 - size as i32 - margin;
-    let y = area.y + area.height as i32 - size as i32 - margin;
+/// 可用区右下角锚点（I47 §7.2）：在 `area` 内按 `margin` 内缩放置宽高为 `w` / `h` 的窗口。
+pub fn anchor_bottom_right(area: &ScreenBounds, w: u32, h: u32, margin: i32) -> (i32, i32) {
+    let x = area.x + area.width as i32 - w as i32 - margin;
+    let y = area.y + area.height as i32 - h as i32 - margin;
     (x, y)
 }
 
@@ -78,11 +78,12 @@ pub fn ensure_orb_on_screen(
     win_w: u32,
     win_h: u32,
     chrome_inset: u32,
-    hitbox_size: u32,
+    hitbox_w: u32,
+    hitbox_h: u32,
 ) -> Option<WindowBounds> {
     let visual_x = win_x + chrome_inset as i32;
     let visual_y = win_y + chrome_inset as i32;
-    let visual_bounds = WindowBounds::new(visual_x, visual_y, hitbox_size, hitbox_size);
+    let visual_bounds = WindowBounds::new(visual_x, visual_y, hitbox_w, hitbox_h);
     if bounds_inside_screens(screens, visual_bounds) {
         return None;
     }

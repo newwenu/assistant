@@ -19,6 +19,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         cmd::get_screen_size,
         cmd::snap_orb_to_screen,
         cmd::snap_orb_to_edge,
+        cmd::apply_orb_artboard_size,
         cmd::cancel_orb_snap,
         cmd::app_quit,
         window::mode::open_main_window,

@@ -16,7 +16,7 @@ fn screen(x: i32, y: i32, w: u32, h: u32) -> ScreenBounds {
 #[test]
 fn anchor_bottom_right_insets_margin() {
     let area = screen(0, 0, 1920, 1040);
-    let (x, y) = anchor_bottom_right(&area, 56, 20);
+    let (x, y) = anchor_bottom_right(&area, 56, 56, 20);
     assert_eq!(x, 1920 - 56 - 20);
     assert_eq!(y, 1040 - 56 - 20);
 }
@@ -25,11 +25,19 @@ fn anchor_bottom_right_insets_margin() {
 fn anchor_bottom_right_respects_work_area_height() {
     let full = screen(0, 0, 1920, 1080);
     let work = screen(0, 0, 1920, 1040);
-    let (_, y_full) = anchor_bottom_right(&full, 56, 20);
-    let (_, y_work) = anchor_bottom_right(&work, 56, 20);
+    let (_, y_full) = anchor_bottom_right(&full, 56, 56, 20);
+    let (_, y_work) = anchor_bottom_right(&work, 56, 56, 20);
     assert!(y_work < y_full);
     assert!(y_work + 56 <= work.height as i32);
     assert!(y_full + 56 > work.height as i32);
+}
+
+#[test]
+fn anchor_bottom_right_uses_each_axis() {
+    let area = screen(0, 0, 1920, 1040);
+    let (x, y) = anchor_bottom_right(&area, 72, 88, 20);
+    assert_eq!(x, 1920 - 72 - 20);
+    assert_eq!(y, 1040 - 88 - 20);
 }
 
 #[test]

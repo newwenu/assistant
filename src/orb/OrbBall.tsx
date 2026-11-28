@@ -1,14 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ORB_HITBOX_SIZE,
-  ORB_COLLAPSED_SIZE,
-  ORB_CHROME_INSET,
-} from "../config/constants";
+import { ORB_CHROME_INSET } from "../config/constants";
 import { useOrbStore } from "../stores/orbStore";
 import { useOrbDrag } from "./OrbDrag";
 import { useOrbCursor } from "./orbCursor";
 import { collapseOrbOnInit } from "./OrbExpand";
 import { useOrbConfSync } from "./useOrbConfSync";
+import { useOrbGeometry } from "./useOrbGeometry";
 import {
   MascotRenderer,
   asRendererId,
@@ -20,12 +17,17 @@ import { useConfGroup } from "@/settings/core/runtime/useConfGroup";
 
 export const OrbBall: React.FC = () => {
   const { ready: confReady } = useOrbConfSync();
+  const { reportIntrinsic } = useOrbGeometry();
   const isExpanded = useOrbStore((s) => s.isExpanded);
   const isHovering = useOrbStore((s) => s.isHovering);
   const isDragging = useOrbStore((s) => s.isDragging);
   const isBallVisible = useOrbStore((s) => s.isBallVisible);
   const expandDirection = useOrbStore((s) => s.expandDirection);
   const expandVertical = useOrbStore((s) => s.expandVertical);
+  const ballWidth = useOrbStore((s) => s.ballWidth);
+  const ballHeight = useOrbStore((s) => s.ballHeight);
+  const windowWidth = useOrbStore((s) => s.windowWidth);
+  const windowHeight = useOrbStore((s) => s.windowHeight);
   const setHovering = useOrbStore((s) => s.setHovering);
   const mascotFace = useMascotStore((s) => s.face);
   const mascotScene = useMascotStore((s) => s.scene);
@@ -91,11 +93,11 @@ export const OrbBall: React.FC = () => {
 
   const ballLeft =
     isExpanded && expandDirection === "left"
-      ? `calc(100% - ${ORB_CHROME_INSET + ORB_COLLAPSED_SIZE}px)`
+      ? `calc(100% - ${ORB_CHROME_INSET + ballWidth}px)`
       : 0;
   const ballTop =
     isExpanded && expandVertical === "up"
-      ? `calc(100% - ${ORB_CHROME_INSET + ORB_COLLAPSED_SIZE}px)`
+      ? `calc(100% - ${ORB_CHROME_INSET + ballHeight}px)`
       : 0;
 
   const stateClass = isDragging
@@ -118,8 +120,8 @@ export const OrbBall: React.FC = () => {
         position: "absolute",
         top: ballTop,
         left: ballLeft,
-        width: ORB_HITBOX_SIZE,
-        height: ORB_HITBOX_SIZE,
+        width: windowWidth,
+        height: windowHeight,
         zIndex: 1,
       }}
       onPointerDown={onPointerDown}
@@ -135,12 +137,13 @@ export const OrbBall: React.FC = () => {
         renderer={asRendererId(mascotConf?.renderer ?? "svg")}
         face={mascotFace}
         scene={mascotScene ?? undefined}
-        size={ORB_COLLAPSED_SIZE}
+        size={{ width: ballWidth, height: ballHeight }}
         primaryColor={hexToArgb(mascotConf?.primaryColor)}
         secondaryColor={hexToArgb(mascotConf?.secondaryColor)}
         rendererConfig={
           mascotConf ? buildRendererConfig(mascotConf) : undefined
         }
+        onIntrinsicSize={reportIntrinsic}
       />
     </div>
   );

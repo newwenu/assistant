@@ -74,6 +74,8 @@ interface ManifestDraft {
   sceneToPose: Record<string, string>;
   faceToPose: Record<string, string>;
   idlePoseCycle: string[];
+  artboardWidth: number | null;
+  artboardHeight: number | null;
 }
 
 const EMPTY_DRAFT: ManifestDraft = {
@@ -87,6 +89,8 @@ const EMPTY_DRAFT: ManifestDraft = {
   sceneToPose: {},
   faceToPose: {},
   idlePoseCycle: [],
+  artboardWidth: null,
+  artboardHeight: null,
 };
 
 function toDraft(manifest: RiveManifestDto | null): ManifestDraft {
@@ -102,6 +106,8 @@ function toDraft(manifest: RiveManifestDto | null): ManifestDraft {
     sceneToPose: { ...(manifest.sceneToPose ?? {}) },
     faceToPose: { ...(manifest.faceToPose ?? {}) },
     idlePoseCycle: [...(manifest.idlePoseCycle ?? [])],
+    artboardWidth: manifest.artboardWidth ?? null,
+    artboardHeight: manifest.artboardHeight ?? null,
   };
 }
 
@@ -143,6 +149,8 @@ function toManifest(draft: ManifestDraft): RiveManifestDto {
 
   return {
     stateMachine: trimmedOrUndefined(draft.stateMachine),
+    artboardWidth: draft.artboardWidth ?? undefined,
+    artboardHeight: draft.artboardHeight ?? undefined,
     properties: hasProperties
       ? { pose, viseme, primaryColor, secondaryColor }
       : undefined,

@@ -51,6 +51,8 @@ impl From<crate::orb_conf::OrbConf> for OrbConfDto {
             idle_opacity_percent: c.idle_opacity_percent,
             position_x: c.position_x,
             position_y: c.position_y,
+            ball_width: c.ball_width,
+            ball_height: c.ball_height,
         }
     }
 }

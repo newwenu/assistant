@@ -316,7 +316,12 @@ expressible: Array<string>,
 unsupported: Array<string>, };
 export type MousePositionDto = { clientX: number, clientY: number, };
 export type NodeStateDto = "pending" | "running" | "waiting" | "finished" | "error" | "skipped" | "cancelled";
-export type OrbConfDto = { clickThrough: boolean, alwaysOnTop: boolean, opacityPercent: number, hideOnPointerHover: boolean, hoverDelayMs: number, idleOpacityPercent: number, positionX: number | null, positionY: number | null, };
+export type OrbBallGeometryDto = { ballWidth: number, ballHeight: number, windowWidth: number, windowHeight: number, 
+/**
+ * 是否已真实应用到窗口。`false` 表示几何已认可/落盘，但当前无法改窗（展开态 / 截图态）。
+ */
+applied: boolean, };
+export type OrbConfDto = { clickThrough: boolean, alwaysOnTop: boolean, opacityPercent: number, hideOnPointerHover: boolean, hoverDelayMs: number, idleOpacityPercent: number, positionX: number | null, positionY: number | null, ballWidth: number | null, ballHeight: number | null, };
 export type OsToolExecRequestDto = { tool: string, action: string, params: unknown, };
 export type OsToolResultDto = { ok: boolean, data: unknown, resultForAssistant: string | null, error: string | null, errorKind: ToolErrorKindDto | null, };
 export type PermissionGrantDto = { grantKey: string, tool: string, scope: GrantScopeDto, conversationId: string | null, scopeSummary: string, createdAt: number, };
@@ -461,7 +466,11 @@ faceToPose?: { [key in string]: string } | null,
 /**
  * idle 时的轮转 pose，缺省时取 `poses` 去掉当前基准 pose。
  */
-idlePoseCycle?: Array<string> | null, };
+idlePoseCycle?: Array<string> | null, 
+/**
+ * 素材作者声明的画板宽高（逻辑单位），可小数。
+ */
+artboardWidth?: number | null, artboardHeight?: number | null, };
 export type RiveManifestPropertiesDto = { pose?: string | null, viseme?: string | null, primaryColor?: string | null, secondaryColor?: string | null, };
 export type ScreenRectDto = { x: number, y: number, width: number, height: number, };
 export type ScreenSizeDto = { screen: ScreenRectDto, };

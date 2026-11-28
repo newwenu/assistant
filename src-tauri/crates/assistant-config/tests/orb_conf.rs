@@ -162,6 +162,59 @@ fn amend_type_mismatch_returns_error() {
     assert!(conf.amend(patch).is_err());
 }
 
+#[test]
+fn ball_window_logical_falls_back_to_square() {
+    let conf = OrbConf::new();
+    assert_eq!(conf.ball_window_logical(), (88, 88));
+}
+
+#[test]
+fn ball_window_logical_uses_valid_pair() {
+    let mut conf = OrbConf::new();
+    conf.ball_width = Some(68);
+    conf.ball_height = Some(84);
+    assert_eq!(conf.ball_window_logical(), (72, 88));
+}
+
+#[test]
+fn ball_window_logical_rejects_half_pair_and_out_of_range() {
+    let mut conf = OrbConf::new();
+    conf.ball_width = Some(68);
+    assert_eq!(conf.ball_window_logical(), (88, 88));
+
+    let mut conf = OrbConf::new();
+    conf.ball_width = Some(23);
+    conf.ball_height = Some(84);
+    assert_eq!(conf.ball_window_logical(), (88, 88));
+
+    let mut conf = OrbConf::new();
+    conf.ball_width = Some(85);
+    conf.ball_height = Some(84);
+    assert_eq!(conf.ball_window_logical(), (88, 88));
+}
+
+#[test]
+fn ball_size_roundtrip_and_defaults() {
+    let mut conf = OrbConf::new();
+    conf.ball_width = Some(68);
+    conf.ball_height = Some(84);
+    let json = serde_json::to_string(&conf).unwrap();
+    let restored: OrbConf = serde_json::from_str(&json).unwrap();
+    assert_eq!(restored.ball_width, Some(68));
+    assert_eq!(restored.ball_height, Some(84));
+
+    let json = r#"{
+        "click_through": false,
+        "always_on_top": true,
+        "opacity_percent": 100,
+        "hide_on_pointer_hover": false,
+        "hover_delay_ms": 0
+    }"#;
+    let legacy: OrbConf = serde_json::from_str(json).unwrap();
+    assert!(legacy.ball_width.is_none());
+    assert!(legacy.ball_height.is_none());
+}
+
 #[cfg(feature = "slow-tests")]
 mod property {
     use super::*;

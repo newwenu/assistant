@@ -82,7 +82,7 @@
 | `src/services/` | 与后端交互的唯一边界 | 按领域分 `stream/` `chat/` `tool/` `desktop/` `system/`；无 UI 组件 |
 | `src/stores/` | Zustand 状态 | `chat/`（聚合 + 切片 + ports + 独立流式 store）· `agent/`（分段、模式、观测投影）· `system/`（语言 / 通知 / 主题 / 窗口模式）· 根级（历史 / 工具 / Provider / 设置 / MCP / 附件 / 悬浮球 / 截屏）。聚合与编排解耦，高频流式独立存放 |
 | `src/mascot/` | 形象与表情 | 策略表 + 多渲染器 + 与对话状态同步 |
-| `src/orb/` | 悬浮球 | 拖拽 / 吸附 / 展开 / 指针手势 / 配置同步 / 运行态标记 |
+| `src/orb/` | 悬浮球 | 拖拽 / 吸附 / 展开 / 指针手势 / 配置同步 / 运行态标记；`useOrbGeometry` 负责引擎固有尺寸上报（单飞串行）与后端回传几何的消费 |
 | `src/screenshot/` | 截屏提问 | 选区层 + 截屏会话 |
 | `src/components/` | 通用组件 | 错误边界、侧栏、标题栏、窗口按钮、命令面板 |
 | `src/hooks/` | 跨模块 Hook | 初始化、主题、导航监听、错误通知、文件拖放 |
@@ -130,7 +130,7 @@ main.rs → assistant_app::run()
 
 ### 4.2 命令层（`cmd/`）
 
-`cmd/mod.rs` 声明全部命令模块并扁平导出，同时维护 **conf applier 注册表**（`register_conf_applier` / `conf_side_effects`）：配置写入后按 group（`app` / `orb` / `mascot` / `vault`）触发后端副作用，vault 组由功能插件自行注册。命令函数只做参数校验、状态取用与错误翻译；feature 命令在其插件边界注册，不进宿主注册表。
+`cmd/mod.rs` 声明全部命令模块并扁平导出，同时维护 **conf applier 注册表**（`register_conf_applier` / `conf_side_effects`）：配置写入后按 group（`app` / `orb` / `mascot` / `vault`）触发后端副作用，vault 组由功能插件自行注册。命令函数只做参数校验、状态取用与错误翻译；feature 命令在其插件边界注册，不进宿主注册表。`cmd/orb.rs` 的 `apply_orb_artboard_size` 是 Orb 收起态几何的**唯一写入口**：接收前端上报的引擎画板尺寸，调 `assistant-config::ball_geometry` 派生球与窗口尺寸，再按当前态决定改窗或只落盘。
 
 ### 4.3 协议层（`protocol/`）
 
@@ -164,7 +164,7 @@ assistant-app (根包, src-tauri/src)
 
 | crate | 层 | 职责 |
 |---|---|---|
-| `assistant-config` | 基础设施 | 配置机制库（加载 / 保存 / 校验 / patch）与核心配置组 schema；不依赖 tauri 与业务 crate |
+| `assistant-config` | 基础设施 | 配置机制库（加载 / 保存 / 校验 / patch）与核心配置组 schema；另含 Orb 球/窗口几何的纯函数派生（`ball_geometry`：长边定长、短边按画板比例并设下限，含 `keep_center` 反推）；不依赖 tauri 与业务 crate |
 | `assistant-i18n` | 基础设施 | 后端文案与语言目录；构建期生成语言 revision，语言文件编译期嵌入 |
 | `assistant-crypto` | 基础设施 | 加密原语：Provider API Key、vault 加密、TOTP |
 | `assistant-storage` | 基础设施 | SQLite 持久化：会话、附件、工具历史、Provider、模式、工作区、MCP server、token 用量 |

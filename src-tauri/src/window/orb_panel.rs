@@ -7,10 +7,12 @@ use tauri::{
     AppHandle,
 };
 
+use assistant_config::ball_geometry::ball_from_window;
 use assistant_config::constant::{
-    ORB_CHROME_INSET, ORB_COLLAPSED_SIZE, ORB_COLLAPSED_WINDOW_SIZE, ORB_EXPANDED_HEIGHT,
-    ORB_EXPANDED_WIDTH, ORB_EXPANDED_WINDOW_HEIGHT, ORB_EXPANDED_WINDOW_WIDTH, WINDOW_ORB,
+    ORB_CHROME_INSET, ORB_EXPANDED_HEIGHT, ORB_EXPANDED_WIDTH, ORB_EXPANDED_WINDOW_HEIGHT,
+    ORB_EXPANDED_WINDOW_WIDTH, WINDOW_ORB,
 };
+use assistant_config::orb_conf::OrbConf;
 
 use super::create::get_or_error;
 
@@ -34,29 +36,30 @@ pub fn expand_orb_panel(
 
     let old_logical_w = old_size.width as f64 / scale;
     let old_logical_h = old_size.height as f64 / scale;
+    let ball = ball_from_window(
+        old_logical_w.round() as u32,
+        old_logical_h.round() as u32,
+        ORB_CHROME_INSET,
+    );
 
     let ball_x = if horizontal == "left" {
-        old_pos.x as f64 / scale + old_logical_w
-            - ORB_CHROME_INSET as f64
-            - ORB_COLLAPSED_SIZE as f64
+        old_pos.x as f64 / scale + old_logical_w - ORB_CHROME_INSET as f64 - ball.width as f64
     } else {
         old_pos.x as f64 / scale + ORB_CHROME_INSET as f64
     };
     let ball_y = if vertical == "up" {
-        old_pos.y as f64 / scale + old_logical_h
-            - ORB_CHROME_INSET as f64
-            - ORB_COLLAPSED_SIZE as f64
+        old_pos.y as f64 / scale + old_logical_h - ORB_CHROME_INSET as f64 - ball.height as f64
     } else {
         old_pos.y as f64 / scale + ORB_CHROME_INSET as f64
     };
 
     let new_x = if horizontal == "left" {
-        ball_x - (ORB_EXPANDED_WIDTH as f64 - ORB_COLLAPSED_SIZE as f64) - ORB_CHROME_INSET as f64
+        ball_x - (ORB_EXPANDED_WIDTH as f64 - ball.width as f64) - ORB_CHROME_INSET as f64
     } else {
         ball_x - ORB_CHROME_INSET as f64
     };
     let new_y = if vertical == "up" {
-        ball_y - (ORB_EXPANDED_HEIGHT as f64 - ORB_COLLAPSED_SIZE as f64) - ORB_CHROME_INSET as f64
+        ball_y - (ORB_EXPANDED_HEIGHT as f64 - ball.height as f64) - ORB_CHROME_INSET as f64
     } else {
         ball_y - ORB_CHROME_INSET as f64
     };
@@ -99,18 +102,17 @@ pub fn collapse_orb_panel(
 
     let old_logical_w = old_size.width as f64 / scale;
     let old_logical_h = old_size.height as f64 / scale;
+    let conf = OrbConf::load().map_err(|e| e.to_string())?;
+    let (window_w, window_h) = conf.ball_window_logical();
+    let ball = ball_from_window(window_w, window_h, ORB_CHROME_INSET);
 
     let ball_x = if horizontal == "left" {
-        old_pos.x as f64 / scale + old_logical_w
-            - ORB_CHROME_INSET as f64
-            - ORB_COLLAPSED_SIZE as f64
+        old_pos.x as f64 / scale + old_logical_w - ORB_CHROME_INSET as f64 - ball.width as f64
     } else {
         old_pos.x as f64 / scale + ORB_CHROME_INSET as f64
     };
     let ball_y = if vertical == "up" {
-        old_pos.y as f64 / scale + old_logical_h
-            - ORB_CHROME_INSET as f64
-            - ORB_COLLAPSED_SIZE as f64
+        old_pos.y as f64 / scale + old_logical_h - ORB_CHROME_INSET as f64 - ball.height as f64
     } else {
         old_pos.y as f64 / scale + ORB_CHROME_INSET as f64
     };
@@ -125,10 +127,7 @@ pub fn collapse_orb_panel(
         .set_position(tauri::PhysicalPosition::new(phys_x, phys_y))
         .map_err(|e| e.to_string())?;
     window
-        .set_size(tauri::LogicalSize::new(
-            ORB_COLLAPSED_WINDOW_SIZE as f64,
-            ORB_COLLAPSED_WINDOW_SIZE as f64,
-        ))
+        .set_size(tauri::LogicalSize::new(window_w as f64, window_h as f64))
         .map_err(|e| e.to_string())?;
     info!("Orb panel collapsed ({} {})", horizontal, vertical);
     Ok(())

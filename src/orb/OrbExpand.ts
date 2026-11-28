@@ -9,7 +9,6 @@ import { createLogger } from "@/services/system/logger";
 import { isOrbBusy } from "./orbBusy";
 import { closeOrbOverlays } from "./orbOverlays";
 import {
-  ORB_COLLAPSED_SIZE,
   ORB_EXPANDED_WIDTH,
   ORB_EXPANDED_HEIGHT,
   ORB_CHROME_INSET,
@@ -124,11 +123,12 @@ export function useOrbExpand(): UseOrbExpandReturn {
     let vertical: "up" | "down" = "down";
 
     try {
+      const { ballWidth, ballHeight } = useOrbStore.getState();
       const rect = await getWindowLogicalRect();
       const ballX = rect.x + ORB_CHROME_INSET;
       const ballY = rect.y + ORB_CHROME_INSET;
-      const ballCenterX = ballX + ORB_COLLAPSED_SIZE / 2;
-      const ballCenterY = ballY + ORB_COLLAPSED_SIZE / 2;
+      const ballCenterX = ballX + ballWidth / 2;
+      const ballCenterY = ballY + ballHeight / 2;
 
       const { screen } = await orbService.getScreenSize(
         ballCenterX,
@@ -144,9 +144,9 @@ export function useOrbExpand(): UseOrbExpandReturn {
       const panelH = ORB_EXPANDED_HEIGHT;
 
       const roomRight = screenPos.x + screenSize.width - ballX;
-      const roomLeft = ballX + ORB_COLLAPSED_SIZE - screenPos.x;
+      const roomLeft = ballX + ballWidth - screenPos.x;
       const roomDown = screenPos.y + screenSize.height - ballY;
-      const roomUp = ballY + ORB_COLLAPSED_SIZE - screenPos.y;
+      const roomUp = ballY + ballHeight - screenPos.y;
 
       const fitsRight = roomRight >= panelW;
       const fitsLeft = roomLeft >= panelW;

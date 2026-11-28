@@ -3,11 +3,11 @@ pub const APP_IDENTIFIER: &str = "com.assistant";
 pub const WINDOW_MAIN: &str = "main";
 pub const WINDOW_ORB: &str = "orb";
 
-pub const ORB_COLLAPSED_SIZE: u32 = 84;
+pub const ORB_BALL_LONG_EDGE: u32 = 84;
+pub const ORB_BALL_MIN_SHORT_EDGE: u32 = 24;
 pub const ORB_EXPANDED_WIDTH: u32 = 420;
 pub const ORB_EXPANDED_HEIGHT: u32 = 600;
 pub const ORB_CHROME_INSET: u32 = 2;
-pub const ORB_COLLAPSED_WINDOW_SIZE: u32 = ORB_COLLAPSED_SIZE + 2 * ORB_CHROME_INSET;
 pub const ORB_EXPANDED_WINDOW_WIDTH: u32 = ORB_EXPANDED_WIDTH + 2 * ORB_CHROME_INSET;
 pub const ORB_EXPANDED_WINDOW_HEIGHT: u32 = ORB_EXPANDED_HEIGHT + 2 * ORB_CHROME_INSET;
 
@@ -23,7 +23,6 @@ pub const MAIN_WINDOW_MINI_MIN_HEIGHT: f64 = 320.0;
 
 pub const WINDOW_EDGE_BUFFER: u32 = 4;
 
-pub const ORB_HITBOX_SIZE: u32 = ORB_COLLAPSED_WINDOW_SIZE;
 pub const ORB_SNAP_BORDER_X: i32 = 24;
 pub const ORB_SNAP_ANIMATION_MS: u64 = 250;
 

@@ -3,6 +3,13 @@ import { create } from "zustand";
 export type ExpandDirection = "left" | "right";
 export type ExpandVertical = "up" | "down";
 
+export interface OrbBallGeometry {
+  ballWidth: number;
+  ballHeight: number;
+  windowWidth: number;
+  windowHeight: number;
+}
+
 interface OrbState {
   isExpanded: boolean;
   isHovering: boolean;
@@ -12,6 +19,10 @@ interface OrbState {
   position: { x: number; y: number } | null;
   expandDirection: ExpandDirection;
   expandVertical: ExpandVertical;
+  ballWidth: number;
+  ballHeight: number;
+  windowWidth: number;
+  windowHeight: number;
   expand: () => void;
   collapse: () => void;
   setHovering: (v: boolean) => void;
@@ -21,6 +32,7 @@ interface OrbState {
   setPosition: (pos: { x: number; y: number }) => void;
   setExpandDirection: (dir: ExpandDirection) => void;
   setExpandVertical: (v: ExpandVertical) => void;
+  setBallGeometry: (g: OrbBallGeometry) => void;
 }
 
 export const useOrbStore = create<OrbState>((set) => ({
@@ -32,6 +44,10 @@ export const useOrbStore = create<OrbState>((set) => ({
   position: null,
   expandDirection: "right",
   expandVertical: "down",
+  ballWidth: 84,
+  ballHeight: 84,
+  windowWidth: 88,
+  windowHeight: 88,
 
   expand: () => {
     set({ isExpanded: true });
@@ -48,4 +64,11 @@ export const useOrbStore = create<OrbState>((set) => ({
   setPosition: (pos: { x: number; y: number }) => set({ position: pos }),
   setExpandDirection: (dir: ExpandDirection) => set({ expandDirection: dir }),
   setExpandVertical: (v: ExpandVertical) => set({ expandVertical: v }),
+  setBallGeometry: (g: OrbBallGeometry) =>
+    set({
+      ballWidth: g.ballWidth,
+      ballHeight: g.ballHeight,
+      windowWidth: g.windowWidth,
+      windowHeight: g.windowHeight,
+    }),
 }));

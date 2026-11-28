@@ -149,6 +149,12 @@ fn apply_orb_geometry(app: &AppHandle) {
             return;
         }
     };
+    if let Some(window) = app.get_webview_window(WINDOW_ORB) {
+        let (width, height) = conf.orb.ball_window_logical();
+        if let Err(e) = window.set_size(tauri::LogicalSize::new(width as f64, height as f64)) {
+            log::warn!("Failed to apply orb window size: {e}");
+        }
+    }
     super::placement::position_orb_window(app, &conf.orb);
     apply_orb_window_attrs(app, &conf.orb);
 }

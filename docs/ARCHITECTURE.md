@@ -47,7 +47,7 @@ Orb 是 AI 交互核心——桌面常驻透明小球，展开后为 AI 对话�
 }
 ```
 
-初始窗口 88×88（ORB_COLLAPSED_SIZE 84 + 2×ORB_CHROME_INSET 2）。展开时 Rust 端 reposition + resize 至 424×604（ORB_EXPANDED_WIDTH 420 + 2×2, ORB_EXPANDED_HEIGHT 600 + 2×2），CSS `transform` + `opacity` 做视觉过渡动画。
+初始窗口 88×88 是**正方形基线兜底**（球长边 `ORB_BALL_LONG_EDGE` 84 + 2×`ORB_CHROME_INSET` 2）：收起态窗口尺寸由渲染引擎的固有画板宽高比驱动——前端探测（Rive `rive.bounds` / manifest 声明、GIF `naturalWidth/Height`、SVG `VIEWBOX`）经 `apply_orb_artboard_size` 上报，Rust 侧 `ball_geometry` 派生球尺寸（长边恒 84、短边按比例且不低于 `ORB_BALL_MIN_SHORT_EDGE` 24）与窗口尺寸，前端只消费后端回传结果，派生公式不在前端重复实现。展开时 Rust 端 reposition + resize 至 424×604（ORB_EXPANDED_WIDTH 420 + 2×2, ORB_EXPANDED_HEIGHT 600 + 2×2），CSS `transform` + `opacity` 做视觉过渡动画。
 
 **点击穿透机制**：由配置项 `OrbConf.click_through`（默认 `false`）驱动——前端调用 `set_orb_click_through` → Rust `WebviewWindow::set_ignore_cursor_events()`，并用 `ORB_CLICK_THROUGH: AtomicBool` 缓存当前状态，值相同时跳过系统调用。Rust 侧**不做光标位置轮询**。
 

@@ -5,7 +5,7 @@ import type {
 } from "@rive-app/react-webgl2";
 import type { RiveManifestDto } from "@/types/protocol.contract";
 
-import { BUILTIN_FACES } from "../../core/types";
+import { BUILTIN_FACES, type MascotSize } from "../../core/types";
 
 export interface RivePropertyDescriptor {
   name: string;
@@ -84,6 +84,33 @@ function readList<T>(read: () => readonly T[] | null | undefined): T[] {
 
 function normalizeName(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** 画板包围盒来源；`Rive` 实例结构上满足该形状，测试可传普通对象。 */
+export interface ArtboardBoundsHolder {
+  bounds: { minX: number; minY: number; maxX: number; maxY: number };
+}
+
+/**
+ * 读引擎当前的画板 bounds（画板固有尺寸）。
+ *
+ * 画板尚未装载时 `rive.bounds` 会抛错，故整体兜住；宽高非有限正数视为无效。
+ */
+export function readArtboardSize(
+  rive: ArtboardBoundsHolder | null,
+): MascotSize | null {
+  if (!rive) return null;
+  try {
+    const bounds = rive.bounds;
+    if (!bounds) return null;
+    const width = bounds.maxX - bounds.minX;
+    const height = bounds.maxY - bounds.minY;
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return null;
+    if (width <= 0 || height <= 0) return null;
+    return { width, height };
+  } catch {
+    return null;
+  }
 }
 
 export function readRiveSchema(

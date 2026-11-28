@@ -139,9 +139,29 @@ fn read_sibling_manifest(src_path: &Path) -> Result<Option<RiveManifestDto>, Str
     if text.trim().is_empty() {
         return Ok(None);
     }
-    serde_json::from_str::<RiveManifestDto>(&text)
-        .map(Some)
-        .map_err(|e| format!("manifest invalid: {}", e))
+    let mut manifest = serde_json::from_str::<RiveManifestDto>(&text)
+        .map_err(|e| format!("manifest invalid: {}", e))?;
+    sanitize_artboard_declaration(&mut manifest);
+    Ok(Some(manifest))
+}
+
+/// 画板声明必须成对且均为有限正数（上限 8192）；只给一半视为无效声明，整组丢弃。
+fn sanitize_artboard_declaration(manifest: &mut RiveManifestDto) {
+    let valid_edge = |value: f64| value.is_finite() && value > 0.0 && value <= 8192.0;
+    let valid = match (manifest.artboard_width, manifest.artboard_height) {
+        (None, None) => true,
+        (Some(w), Some(h)) => valid_edge(w) && valid_edge(h),
+        _ => false,
+    };
+    if !valid {
+        log::warn!(
+            "manifest artboard declaration invalid, ignored: {:?} x {:?}",
+            manifest.artboard_width,
+            manifest.artboard_height
+        );
+        manifest.artboard_width = None;
+        manifest.artboard_height = None;
+    }
 }
 
 /// 把声明落到素材目录：有声明则写入，无声明则清除旧文件——

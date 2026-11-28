@@ -65,4 +65,11 @@ pub struct RiveManifestDto {
     #[serde(default)]
     #[ts(optional = nullable)]
     pub idle_pose_cycle: Option<Vec<String>>,
+    /// 素材作者声明的画板宽高（逻辑单位），可小数。
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub artboard_width: Option<f64>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub artboard_height: Option<f64>,
 }

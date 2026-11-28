@@ -2,9 +2,7 @@
 
 use tauri::Manager;
 
-use assistant_config::constant::{
-    ORB_CHROME_INSET, ORB_COLLAPSED_WINDOW_SIZE, ORB_HITBOX_SIZE, WINDOW_ORB,
-};
+use assistant_config::constant::{ORB_CHROME_INSET, WINDOW_ORB};
 use assistant_config::orb_conf::OrbConf;
 use assistant_orb::placement;
 
@@ -16,17 +14,20 @@ pub fn position_orb_window(handle: &tauri::AppHandle, conf: &OrbConf) {
 
     let screens = placement::get_available_screens(handle);
     let scale = window.scale_factor().unwrap_or(1.0);
-    let collapsed_phys = (ORB_COLLAPSED_WINDOW_SIZE as f64 * scale) as u32;
+    let (logical_w, logical_h) = conf.ball_window_logical();
+    let phys_w = (logical_w as f64 * scale).round() as u32;
+    let phys_h = (logical_h as f64 * scale).round() as u32;
 
     if let (Some(x), Some(y)) = (conf.position_x, conf.position_y) {
         if let Some(snapped) = placement::ensure_orb_on_screen(
             &screens,
             x,
             y,
-            collapsed_phys,
-            collapsed_phys,
+            phys_w,
+            phys_h,
             ORB_CHROME_INSET,
-            ORB_HITBOX_SIZE,
+            phys_w,
+            phys_h,
         ) {
             if let Err(e) = window.set_position(tauri::PhysicalPosition::new(snapped.x, snapped.y))
             {
@@ -43,7 +44,7 @@ pub fn position_orb_window(handle: &tauri::AppHandle, conf: &OrbConf) {
         return;
     };
     let edge_margin = 20;
-    let (x, y) = placement::anchor_bottom_right(&area, collapsed_phys, edge_margin);
+    let (x, y) = placement::anchor_bottom_right(&area, phys_w, phys_h, edge_margin);
     if let Err(e) = window.set_position(tauri::PhysicalPosition::new(x, y)) {
         log::warn!("position orb window (default) failed: {e}");
     }
@@ -76,7 +77,8 @@ pub fn spawn_screen_inspection(handle: tauri::AppHandle) {
             size.width,
             size.height,
             ORB_CHROME_INSET,
-            ORB_HITBOX_SIZE,
+            size.width,
+            size.height,
         ) else {
             continue;
         };

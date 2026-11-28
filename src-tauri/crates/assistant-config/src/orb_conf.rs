@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+use super::ball_geometry::{self, BallSize};
 use super::conf_group::{ConfGroup, LoadPolicy};
+use super::constant::{ORB_BALL_LONG_EDGE, ORB_BALL_MIN_SHORT_EDGE, ORB_CHROME_INSET};
 
 fn default_idle_opacity() -> u8 {
     85
@@ -19,6 +21,10 @@ pub struct OrbConf {
     pub position_x: Option<i32>,
     #[serde(default)]
     pub position_y: Option<i32>,
+    #[serde(default)]
+    pub ball_width: Option<u32>,
+    #[serde(default)]
+    pub ball_height: Option<u32>,
 }
 
 impl OrbConf {
@@ -32,6 +38,31 @@ impl OrbConf {
             idle_opacity_percent: 85,
             position_x: None,
             position_y: None,
+            ball_width: None,
+            ball_height: None,
+        }
+    }
+
+    /// 建窗 / 复位用的窗口逻辑尺寸：conf 有效则用，否则正方形兜底。
+    pub fn ball_window_logical(&self) -> (u32, u32) {
+        let fallback = (
+            ORB_BALL_LONG_EDGE + 2 * ORB_CHROME_INSET,
+            ORB_BALL_LONG_EDGE + 2 * ORB_CHROME_INSET,
+        );
+        match (self.ball_width, self.ball_height) {
+            (Some(w), Some(h))
+                if (ORB_BALL_MIN_SHORT_EDGE..=ORB_BALL_LONG_EDGE).contains(&w)
+                    && (ORB_BALL_MIN_SHORT_EDGE..=ORB_BALL_LONG_EDGE).contains(&h) =>
+            {
+                ball_geometry::window_size(
+                    BallSize {
+                        width: w,
+                        height: h,
+                    },
+                    ORB_CHROME_INSET,
+                )
+            }
+            _ => fallback,
         }
     }
 }
