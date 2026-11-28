@@ -46,7 +46,7 @@ Rust 侧本批次不改，不跑 `cargo test`。
 
 | 类型 | 例子 | 漂移后果 | 处理 |
 |---|---|---|---|
-| **事实副本**（期望值，独立判据） | `approvalRulesUi.test.ts` 的 `LEVELS` 硬编码 4 个审批级别，断言两份 locale 的键集恰好等于它 | 生产常量增删成员而文案没跟 → **测试失败** | 保留。若改成 `import APPROVAL_LEVELS`，新增级别但漏加文案会静默通过，测试退化为自我印证 |
+| **事实副本**（期望值，独立判据） | `approvalRulesUi.test.ts` 的 `LEVELS` 硬编码 4 个审批级别，断言两份 locale 的键集恰好等于它 | 生产常量增删成员而文案没跟 → **测试失败** | ~~保留~~ 改判：按 [I83](./I83-consistency-gate-elimination-design.md) §1.4 / S1，生产侧改为 `Record<ApprovalLevelDto, …>` 后键集与文案均由 `tsc` 断言，该键集断言改由 I83 P2 删除；文案**值**断言仍属事实副本，保留 |
 | **规则副本**（解析 / 归一化实现） | `flatten()` 与 `placeholders()` 在脚本与 2 个测试里共 3 份 | 两侧相等型断言：规则收紧后两侧同时缩小，仍然相等 → **静默漏检**；正向事实型断言：提取为空 → 测试失败 | 两侧相等型**删除**，交给脚本；正向事实型可保留 |
 
 依据：`docs/principle/CODE-REVIEW-PRINCIPLE.md` D2（契约单一来源）、D5（重复块收敛到单点）、D13（测试策略）；`docs/analysis/AGENT-OPERABLE-TESTING-ANALYSIS.md` §7「单一来源：三处文本解析不得各自维护规则；解析规则落后于源码形态时失败而非跳过」。
@@ -100,7 +100,7 @@ Rust 侧本批次不改，不跑 `cargo test`。
 |---|---|---|---|
 | 删除 `vitest.config.ts` 的 `scripts/**/*.test.mjs` | 该 include 有 2 个真实测试命中（见 §2 更正） | 该 include 下的测试数降为 0 | 本规格后续批次 |
 | 引入 `@testing-library` / `jsdom` 补组件渲染测试 | 与项目「逻辑下沉 + 纯函数测试」的既有路线冲突；成本远高于收益 | 出现无法用纯函数测试覆盖的交互回归（如事件冒泡 / 焦点 / 受控输入），且已复现两次以上 | 独立规格（需先裁定与「逻辑下沉」路线的关系） |
-| 合并前端 `src/chat/core/__tests__/protocolContract.test.ts` 与后端 `src-tauri/tests/protocol_contract.rs` | 三层职责不同：前端管类型（`tsc` 兜底）、后端管 serde 往返、`scripts/contract-check.mjs` 管生成物哈希；保留三层 | 三层中出现一层长期零失败且与另一层完全同构（连续 3 个版本无独立捕获） | 契约维护者裁定 |
+| ~~合并前端 `src/chat/core/__tests__/protocolContract.test.ts` 与后端 `src-tauri/tests/protocol_contract.rs`~~ | 改判：按 [I83](./I83-consistency-gate-elimination-design.md) §1.4，前端文件断言的是本地字面量自身的键（无第二真源），直接删除，由 I83 P1 承接；后端 `protocol_contract.rs` / `protocol_dto_roundtrip.rs` 与 `scripts/contract-check.mjs` 两层保留 | — | I83 P1 |
 | 把 Rust `src` 内联单测迁到 `tests/` | Rust 惯例允许内联单测访问私有项；无约定文档前不搬迁 | 出现「内联单测阻碍模块切分」的实例（I82 拆分时无法迁出私有项测试） | I82 拆分的同批任务 |
 | 改 `src-tauri/crates/assistant-*/tests/*` 内容 | 本批次无 Rust 侧问题项，不扩大范围 | 出现归属这些 crate 的失败项 | 下一批测试整改 |
 
