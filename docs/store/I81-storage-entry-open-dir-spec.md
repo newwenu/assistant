@@ -6,7 +6,7 @@
 | 日期 | 2026-11-27 |
 | 类型 | 设计规格（能力判据、命令契约、前端契约、不变量、验收） |
 | 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D1（确定行为）、D2（契约单一来源）、D3（失败可分类）、D4（职责边界）、D11（安全与隐私）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责）；[doc-naming-spec](./doc-naming-spec.md)（本文文件名） |
-| 关联 | [I77 工具临时区所有者规格](./I77-tool-scratch-owner-spec.md) OQ4：本文落地该保留条目，并取代其「只对 `RootScope::Local` 开放」的启发式（§13）；[I79 存储条目异步统计规格](./I79-storage-entry-stats-mode-spec.md)：`stats_mode` 与本文 `open_dir` 正交，互不改动；[I80 保险库审计摄取规格](./I80-vault-audit-ingest-spec.md)：`E11` 已删除，分区条目以本文 §3.3 为准；I61 存储管理器规格（已归档）：沿用「管理器是唯一发起通道、owner 是唯一执行者」与「core 不感知功能名」；I67 存储余量对账规格（已归档）：本文不改对账口径；I44 应用目录管理规格（已归档）§6.4：配置目录的「既有例外」与本文 §3.5 相邻缺陷相关，按 OQ7 方案 A 收编为 `Config` 基根；[I85 存储条目管理弹窗规格](./I85-storage-entry-manage-dialog-spec.md)：I85 R3 迁移本文 §6.2 的渲染落点（`EntryTable` → 管理弹窗），本文判据 `registry::openable`、命令契约、`canOpenDir` 字段与 V6–V12 全部不变 |
+| 关联 | I77 工具临时区所有者规格（已归档）OQ4：本文落地该保留条目，并取代其「只对 `RootScope::Local` 开放」的启发式（§13）；[I79 存储条目异步统计规格](./I79-storage-entry-stats-mode-spec.md)：`stats_mode` 与本文 `open_dir` 正交，互不改动；[I80 保险库审计摄取规格](./I80-vault-audit-ingest-spec.md)：`E11` 已删除，分区条目以本文 §3.3 为准；I61 存储管理器规格（已归档）：沿用「管理器是唯一发起通道、owner 是唯一执行者」与「core 不感知功能名」；I67 存储余量对账规格（已归档）：本文不改对账口径；I44 应用目录管理规格（已归档）§6.4：配置目录的「既有例外」与本文 §3.5 相邻缺陷相关，按 OQ7 方案 A 收编为 `Config` 基根；[I85 存储条目管理弹窗规格](./I85-storage-entry-manage-dialog-spec.md)：I85 R3 迁移本文 §6.2 的渲染落点（`EntryTable` → 管理弹窗），本文判据 `registry::openable`、命令契约、`canOpenDir` 字段与 V6–V12 全部不变 |
 | 影响范围 | 后端：`src-tauri/src/app_dirs/registry.rs`（新增 `openable`）、`src-tauri/src/cmd/storage/entries/view.rs`（`open_dir` 字段）、`src-tauri/src/cmd/storage/open_dir.rs`（新增）、`src-tauri/src/cmd/storage/mod.rs`、`src-tauri/src/ipc.rs`、`src-tauri/src/cmd/storage/entries/assemble.rs`、`src-tauri/crates/assistant-protocol/src/storage.rs`；文档：`docs/ARCHITECTURE.md` §5.2（结构树补两条目录）；前端：`src/services/desktop/storageService.ts`、`src/settings/pages/storage/{EntryTable.tsx, EntryBlock.tsx, entryColumns.ts, useOpenDir.ts（新增）, __tests__/fixtures.ts, __tests__/entryOpenDir.test.ts（新增）}`、`src/settings/styles/settings.css`、i18n 两份 locale、`src/types/protocol.contract.ts`（生成）。**不改**：`src-tauri/src/app_dirs/roots.rs`、`src-tauri/src/cmd/storage/section.rs`、`src-tauri/src/feature_plugins/vault_plugin.rs`、`src-tauri/tests/support/fake_section.rs`、`assistant-vault` crate。**无新增 crate、无新增第三方依赖**（复用已注册的 `tauri_plugin_opener`） |
 | 一句话 | 在存储管理器条目行提供「打开目录」入口：后端新增只收条目 `key` 的命令，路径由登记表拼出；条目是否可开由**登记表已有的结构事实**（`coverage`）派生，不新增任何逐条声明。 |
 
@@ -629,7 +629,7 @@ export function useOpenDir(): OpenDirHandle {
 
 | 文档 | 改动 | 时机 |
 |---|---|---|
-| `docs/store/I77-tool-scratch-owner-spec.md` §9 OQ4（及 §1 D7 状态） | 状态改「已落地（I81）」；删掉「只对 `RootScope::Local` 且非敏感条目开放」的启发式，改为「可开集合由 I81 §3.1 判据决定」 | R3（已落地） |
+| `I77-tool-scratch-owner-spec.md`（已归档）§9 OQ4（及 §1 D7 状态） | 状态改「已落地（I81）」；删掉「只对 `RootScope::Local` 且非敏感条目开放」的启发式，改为「可开集合由 I81 §3.1 判据决定」 | R3（已落地） |
 | `docs/ARCHITECTURE.md` §5.2 结构树 | 补 `tool-index/`、`tool-scratch/` 两条目录；`config_dir/` 段由「不归 `AppDirs` 拼串的既有例外」改为「`Config` 基根，由 `AppDirs` 拼串」（随 OQ7 落地，§3.6.3） | R3 |
 | `docs/store/I79-storage-entry-stats-mode-spec.md` | **不改**：`stats_mode` 与 `open_dir` 正交，互不影响取值与含义 | — |
 | `docs/store/I80-vault-audit-ingest-spec.md` | **不改**：`E11` 已删除，分区条目以本文 §3.3 为准 | — |

@@ -8,15 +8,15 @@
 
 | 域 | 内容 | 文件数 |
 |---|---|---|
-| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器 | 82 |
+| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器、工具临时区所有者 | 85 |
 | [vault/](./vault/) | 密码箱：密钥体系、条目加密、同步、审计、生物识别、恢复与 IPC 契约 | 38 |
 | [chat/](./chat/) | 对话与消息链路：服务拆分、流事件、历史、分支、重试、附件/多模态、截图提问、Token Usage、对话视图区域化与滚动 | 36 |
 | [ui/](./ui/) | Orb、主窗口与 mini 模式、设置系统、i18n、Mascot、时钟与布局、观测画布与存储管理器、Provider 设置页 | 47 |
-| [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没、启动分层、可选功能二进制编译 | 46 |
+| [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没、启动分层、可选功能二进制编译、串口调试特性 | 48 |
 
 ## 文档清单
 
-### agent/ (82)
+### agent/ (85)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -102,6 +102,9 @@
 | [`I73-path-reference-spec.md`](./agent/I73-path-reference-spec.md) | store | I73 — 路径引用体系规格（P1–P4b） |
 | [`I73-path-reference-tasklist.md`](./agent/I73-path-reference-tasklist.md) | store | I73 — 路径引用体系任务清单（全完成） |
 | [`I74-tool-approval-resume-running-spec.md`](./agent/I74-tool-approval-resume-running-spec.md) | store | I74 — 审批结束后工具恢复执行态 |
+| [`I76-process-resource-monitor-spec.md`](./agent/I76-process-resource-monitor-spec.md) | store | I76 — 进程资源监视规格（资源监视器页面容器 + 进程树 tab） |
+| [`I76-process-resource-monitor-tasklist.md`](./agent/I76-process-resource-monitor-tasklist.md) | store | I76 — 进程资源监视任务清单 |
+| [`I77-tool-scratch-owner-spec.md`](./agent/I77-tool-scratch-owner-spec.md) | store | I77 — 工具临时区所有者与用户清空规格 |
 
 ### vault/ (38)
 
@@ -239,7 +242,7 @@
 | [`STORAGE-MONITOR-ANALYSIS.md`](./ui/STORAGE-MONITOR-ANALYSIS.md) | analysis | 应用存储监视：观测机制合理性分析（时点快照） |
 | [`quicktask-provider-settings-ui-spec.md`](./ui/quicktask-provider-settings-ui-spec.md) | store | Provider 设置页列表与编辑 Drawer 规格（整行可点 + Drawer） |
 
-### infra/ (46)
+### infra/ (48)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -289,3 +292,5 @@
 | [`I75-startup-layering-spec.md`](./infra/I75-startup-layering-spec.md) | store | I75 — 启动链路分层机制规格 |
 | [`I75-startup-layering-tasklist.md`](./infra/I75-startup-layering-tasklist.md) | store | I75 — 启动链路分层任务清单 |
 | [`feature-optional-binary-spec.md`](./infra/feature-optional-binary-spec.md) | store | 可选功能二进制编译规格（契约 R/B/F、CI 门禁与新增特性序列） |
+| [`I78-serial-debug-spec.md`](./infra/I78-serial-debug-spec.md) | store | I78 — 串口调试工具规格（serial_debug） |
+| [`I78-serial-debug-tasklist.md`](./infra/I78-serial-debug-tasklist.md) | store | I78 — 串口调试工具任务清单 |

@@ -112,7 +112,7 @@ Rust 侧本批次不改，不跑 `cargo test`。
 - [x] 删除 `src/stores/__tests__/chatStreamCharacterization.test.ts`（14 例：2 例已迁移、11 例与 `chatStreamStore.test.ts` 重复、1 例 `manualCompact error handling — Bug FIXED` 未经错误处理器不计回归）
 - [x] `src/settings/__tests__/settingsSnapshot.golden.test.ts`：删除 `diff` 的 `toMatchFileSnapshot`，保留 `diff` 与 `vaultModule` 贡献的 `toEqual` 对账
 - [x] 删除 `src/settings/__tests__/fixtures/snapshot.diff.json`（由 `full` − `vaultless` 推导）
-- [x] `docs/store/I76-process-resource-monitor-spec.md` V4：`三份 golden fixture` 改为两份 + 显式差集断言
+- [x] `I76-process-resource-monitor-spec.md`（已归档）V4：`三份 golden fixture` 改为两份 + 显式差集断言
 - [x] `src/test-utils/paths.ts`：增加 `expectNonEmpty(value, label)`
 - [x] 扫描型门禁接入 `expectNonEmpty()`：`coreBoundary`、`confSlotContract`、`dependencyDirection`，`chat/attachment/__tests__/structure.test.ts` 两处循环内联自检；`approvalPresentation` 已以 `agentTools.size === 14` fail-safe，`startupBoundary` / `panelStructure` 只读固定文件，无需补
 

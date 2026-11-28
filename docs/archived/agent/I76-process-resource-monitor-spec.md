@@ -18,7 +18,7 @@
 
 **编号约定**：`P1–P6` 指标方向、`V1–V27` 验收判据、`R0` / `R1a` / `R1b` / `R1c` / `R2` 实施批次、`OQ1–OQ9` 开放问题。前缀互不重叠，正文内引用不再歧义。本文中的「必须 / 禁止」为可验收约束。
 
-**进度表**：`docs/store/I76-process-resource-monitor-tasklist.md` 只记「改哪里、改没改」，语义一律以本文为准。
+**进度表**：`./I76-process-resource-monitor-tasklist.md` 只记「改哪里、改没改」，语义一律以本文为准。
 
 ---
 

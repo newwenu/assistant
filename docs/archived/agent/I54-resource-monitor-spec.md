@@ -2,14 +2,14 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 已被 [I76](../../store/I76-process-resource-monitor-spec.md) 取代（历史参考，不实施） |
+| 状态 | 已被 [I76](./I76-process-resource-monitor-spec.md) 取代（历史参考，不实施） |
 | 日期 | 2026-11-25 |
 | 关联 | [TASK-RESOURCE-MANAGER-ANALYSIS](../../analysis/TASK-RESOURCE-MANAGER-ANALYSIS.md)（进程与自身占用；其 §8 是自监控的唯一来源）、任务级归因所需的进程登记表（**未立项，非本文前置**；最可能落点 I52-ext → P9 ADR，需求清单见附录 A）、I52 沙箱规格、I53（已归档）（进程树回收判据）、I73 路径引用规格（路径唯一解析点）、I75 启动分层规格（资源表与「可停止资源」的边界）、feature-optional-binary-spec（外部二进制产物边界）、[CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)。参考实现：Chromium（浏览器内核参考项目）与 openhuman（桌面端参考项目），均按需稀疏检出、不在仓内；本文取其任务管理器、进程度量、进程分类三处形态，标注「参考实现」的形态判断均出自这两处 |
 | 影响范围 | 前端：`src/settings/pages/StorageSettings.tsx`（改造为容器）、`src/settings/core/registry/builtinRegistry.ts`（页面 label 与 keywords）、新增 `src/services/desktop/resourceService.ts`、i18n 两份 locale、`src/settings/__tests__/fixtures/*.json`（golden 投影）。后端：新增 `src-tauri/src/cmd/resource.rs`（能力声明与两条转发）、`src-tauri/src/ipc.rs`（命令注册）、新增 `src-tauri/crates/assistant-resource-probe/`（进程内采样缝，不依赖 `dirs`）、新增 `src-tauri/src/bin/resource_report.rs`（进程外诊断二进制，不进 bundle）、DTO 落 `assistant-protocol`（I62 契约域） |
 
 > 一句话：本规格把「存储管理器」设置页升级为**资源监视器**：页面壳内**两个 tab**——存储与**进程树**（本文全部内容）。进程树 tab 走「**一个进程内采样缝、一个根、一棵子树、一张表**」：实时树与自身合计出自同一次采样，峰值区只能读外部产物。任何数字都不许用 `0` 冒充「读不到」，不许把不可加的量求和当作总量，也不许把不同单位的数相加成「总占用」。
 >
-> **本文已被 [I76](../../store/I76-process-resource-monitor-spec.md) 取代**：两者冲突时以 I76 为准，实施不参照本文；本文只保留作历史参考，不要求与 I76 保持同步。
+> **本文已被 [I76](./I76-process-resource-monitor-spec.md) 取代**：两者冲突时以 I76 为准，实施不参照本文；本文只保留作历史参考，不要求与 I76 保持同步。
 
 本文中的「必须 / 禁止」为可验收约束；「应当」为默认做法，偏离需在代码注释里写明理由。
 
