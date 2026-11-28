@@ -22,7 +22,8 @@
 | J3 | 前端 i18n 的域聚合走**生成的静态索引**（显式 `import` + 字面量合并），不用 `import.meta.glob` | `glob` 的返回类型是 `Record<string, unknown>`，会让 `I18nPath` 退化为 `string`，等于删掉全仓文案的类型检查（项目规则禁止 `Record<string, unknown>` 中转） |
 | J4 | 注册表自动收集只覆盖**核心**工具与设置页；特性工具、特性设置页由 `FeatureModule` 提供，不进 glob 根 | 特性代码一旦落进 core 的 glob 根，关闭态产物必然带上它的文案与符号，`feature-bundle-guard` 与 `assert-feature-absent` 同时红（N9 的 `aggregate` 已是正确范式） |
 | J5 | `assistant-tools` 先**消环**再谈拆 crate：`runtime` 与 `os` 今日互相引用，直接按目录拆 crate 会把模块环升级为 crate 环 | CODE-SPLIT-PRINCIPLE §6：出现 `A → B` 与 `B → A` 即说明归属错了，此时加 crate 只是把错误固化 |
-| J6 | 本规格只拆出两个 crate：`assistant-tool-contract`（零内部依赖）与 `assistant-mcp`（能力独立）。`runtime` 与 `os` 保留在同一 crate 内、用模块边界隔离 | 拆 crate 自身编译收益近零（workspace 自身仅占 6.5%，N12）；`runtime` 与 `os` 有真实双向调用，拆开无依赖裁剪收益却引入 crate 环 |
+| J6 | ~~本规格只拆出两个 crate：`assistant-tool-contract`（零内部依赖）与 `assistant-mcp`（能力独立）~~ **（P3a 后复审，见 J6′）** | 拆 crate 自身编译收益近零（workspace 自身仅占 6.5%，N12）；`runtime` 与 `os` 有真实双向调用，拆开无依赖裁剪收益却引入 crate 环 |
+| J6′ | **本规格最终不拆任何 crate**：P3a 消环即为 P3 的终态，`contract` 与 `mcp` 均保留在 `assistant-tools` 内、用模块边界隔离。两个候选都不满足 crate 内再拆口径——① 按「拆出后」计数均只有 1 个消费者（`contract` 的 app 侧消费经 `tools` 转发；`mcp` 拆后新增的唯一消费者是 `dto_bridge` 反向引用，属「拆出后引入新反向边」）；③ 均无依赖裁剪收益（`contract` 所需 `serde` / `serde_json` / `async-trait` / `tokio-util`、`mcp` 的 `sha2` / `hex` 本就在 `assistant-tools` 依赖面内）。拆出净效果为「crate 数 +1、编译单元 +1、公开面 +41 类型」 | 判据见 [crate-architecture.md](./crate-architecture.md) §5 / §5.1；P3a 已把「不得反向依赖」由 grep 约定提升为模块内事实，P3b/P3c 的增量收益只剩 Cargo 依赖图强制，成本高于收益 |
 | J7 | `cmd/storage` 下沉的落点是 `assistant-storage` 的 `ops` 模块（收 `&Connection`），**不新建中间服务层 crate** | `assistant-storage` 已有 `conversations/ops.rs` 同形范式；再加一层只增加一跳调用，与 CODE-SPLIT-PRINCIPLE §5「cmd 只做校验 + 调 domain + 发事件」不符 |
 | J8 | 大文件体检是**持续过程**而非一次性任务：每次新增 ≥900 非空行的文件即触发一次职责数判定；触发源统一为 `npm run docs:index -- --summary`（现生成、不入库，不会过期），不另写扫描脚本 | CODE-SPLIT-PRINCIPLE §2 只给初筛档位；凭印象挑文件拆，必然拆错对象 |
 | J9 | 生成物一律走脚本 + `git diff --exit-code` 新鲜度断言，不引入第二条构建链 | 与既有 `contract:gen` / `contract:verify` 同机制；I75 §6.2 已确立该范式 |
@@ -200,11 +201,11 @@ assistant-app             → 以上全部 + 既有 13 crate
 
 | 编号 | 契约 |
 |---|---|
-| K1 | `assistant-tool-contract` 的 workspace 内部依赖为空；不得反向依赖 `runtime` / `os` / `mcp` / `assistant-app` |
+| K1 | ~~`assistant-tool-contract` 的 workspace 内部依赖为空~~ **（J6′ 后改判）**：`contract` 保留为 `assistant-tools` 内的私有模块，其「零内部反向依赖」改为模块级断言——`contract/**` 不出现 `crate::(os|runtime|sandbox|mcp)::` |
 | K2 | `assistant-tools` 内 `runtime/**` 不出现 `use crate::os::`，`os/**` 不出现 `use crate::runtime::`（G7） |
-| K3 | `assistant-mcp` 不依赖 `os`；需要调用工具时经 `contract` 的 trait 对象 |
+| K3 | ~~`assistant-mcp` 不依赖 `os`~~ **（J6′ 后不适用）**：`mcp` 不拆出，边界改为模块级——`mcp/**` 不出现 `use crate::os::` |
 | K4 | 所有既有公开路径保持可解析：`assistant_tools::os::…` 等由原 crate 的 `pub use` 转发，或由 app 侧同步改 `use` 并一次性完成（CODE-SPLIT-PRINCIPLE §7「不改公开 API」按 crate 重导出兑现） |
-| K5 | 新增 crate 必须在 `src-tauri/Cargo.toml` 的 `members` 与 workspace 依赖表登记，并同步 `crate-architecture.md` 的统计 |
+| K5 | ~~新增 crate 必须登记 `members` 与 workspace 依赖表~~ **（J6′ 后不适用）**：P3 不新增 crate；若 X12 / X13 触发后重开，本条款恢复生效 |
 
 ### 4.4 命令层契约
 
@@ -295,7 +296,7 @@ assistant-app             → 以上全部 + 既有 13 crate
 | G4 | ~~Rust 目录化~~ **已撤销**（P0 修订）：Rust 目录是 81 行 / 49 键的独立小目录（N15），目录化收益为零，改为 X10；`build.rs` 指纹机制不改 |
 | G5 | 工具注册表收集 | `registry.ts` 无 `defineTool(` 字面量且使用 `import.meta.glob`；**已登记**条目（存在 `meta.ts` 的目录，排除 `framework` / `ui` / `__tests__`）须默认导出 `defineTool(...)`、`id` 唯一且等于目录名、`order` 唯一；`src/tools` 目录名与 `config/features.json` id 集合无交集（未接入草稿同样拦）。**两档分级**：`error` = 无默认导出 / 缺 `name` `description` `icon` `component` / `id` 缺失或不等于目录名 / `id` 重复 / 目录名撞特性 id / `registry.ts` 残留 `defineTool(` 或无 glob；`warn` = 目录无 `meta.ts`（未接入草稿，不显示即合法）/ `order` 未声明或重复 / 缺 `keywords`（分类退化） | 已落地（P2a，`check-tool-registry.mjs`；P2a 修订见 §13） |
 | G6 | 设置页收集 | `builtinRegistry.ts` 无 `definePage(` 字面量且使用 `import.meta.glob`，并把 `DEFAULT_SETTINGS_PAGE_ID` 从 `getBuiltinPages()` 剔除（默认落地页只经 `getOverviewPage()` 进 `pageMap`）；`pages/*.ts` 均默认导出 `definePage(...)`；`id` 等于文件名（字面量或本文件导出的常量均可）；`id` 唯一。**两档分级**：`error` = 未默认导出 / 缺 `categoryId` `label` `icon` `load` / `id` 无法解析或不等于文件名 / `id` 重复 / 注册表残留 `definePage(` 或无 glob / 未剔除默认页；`warn` = `order` 未声明或重复 / 缺 `keywords` | 已落地（P2b，`check-settings-registry.mjs`） |
-| G7 | crate 边界 | `cargo metadata` 断言 `assistant-tool-contract` 无 workspace 内部依赖；源码扫描 `runtime/**` 无 `use crate::os::`、`os/**` 无 `use crate::runtime::` | 现为双向引用（N10） |
+| G7 | crate 边界 | **P3a 已绿（模块级）**：源码扫描 `runtime/**` 无 `use crate::os::`、`os/**` 无 `use crate::runtime::`、`contract/**` 无 `crate::(os|runtime|sandbox|mcp)::`、`mcp/**` 无 `use crate::os::`。~~`cargo metadata` 断言 `assistant-tool-contract` 无 workspace 内部依赖~~ 随 J6′ 取消（P3 不新增 crate） | P3a 实测四项计数均为 0（N10 的双向引用已消解） |
 | G8 | 命令层薄 | 主 app 生产代码（`src-tauri/src/**` 的 `cmd/**`、`adapters/**`，`#[cfg(test)]` 段除外）的 SQL 关键字字面量与 `rusqlite` 读写 API 计数为 0；权限表的 SQL 只允许出现在 `assistant-storage/src/ops/permission.rs`（DML）与 `db.rs`（DDL / 迁移）。同一张表的 DML 不得跨 crate 分裂（`assistant-storage` 内部仍可按域分模块） | **P4 实测基线非 0**：`cmd/storage/ledger.rs` 1 处（已收口）+ 权限表 DML 散落 4 文件（P4b 收口）。收口后全主 app 生产代码为 0；`scripts/check-cmd-thin.mjs` 落地 |
 | G9 | Rust 目录内双语一致 | `assistant-i18n/locales/zh-CN.json` 与 `en-US.json` 的扁平键集合、占位符一致（与前端键集**不**比对，S7 / N15） | **P0-4 实测基线已一致**（各 49 键 / 10 域），但现无门禁 → P1 直接启用 |
 | G10 | 关闭态不回退 | 既有 `feature-bundle-guard` + `assert-feature-absent` 在 slim 态全绿；且新增断言：`src/tools` 与 `pages` 的 glob 结果不包含任何特性 id | 现全绿，改造后必须仍全绿 |
@@ -330,10 +331,10 @@ assistant-app             → 以上全部 + 既有 13 crate
 | A4 | 工具注册表收集完成 | `registry.ts` 行数下降且不含 `defineTool`；工具总数仍为 24（含特性工具关闭态下为 22）；工具页顺序与改造前快照一致 |
 | A5 | 设置页收集完成 | 9 页全部由 `pages/*.ts` 提供；设置页顺序与改造前一致；`order` 唯一 |
 | A6 | 特性归口正确 | 关闭 `timekeeper` / `serial_debug` 时，产物无其工具元数据、无其文案；开启时功能与改造前一致 |
-| A7 | crate 边界达成 | `assistant-tool-contract` 独立且零内部依赖；`runtime ↔ os` 环消失；`cargo build` 与全部既有测试通过 |
+| A7 | 边界达成（J6′ 后改判） | `runtime ↔ os` 双向引用消失（P3a 已达成）；`contract` 不反向依赖实现侧、`mcp` 不依赖 `os`（模块级断言）；`cargo build` 与全部既有测试通过。~~`assistant-tool-contract` 独立成 crate~~ 随 J6′ 取消 |
 | A8 | 命令层薄化达成 | 主 app 的 `cmd/**`、`adapters/**` 生产代码无 SQL 与 `rusqlite` 读写 API（P4 收口 `ledger.rs`，P4b 收口权限表全部 DML）；`assistant-storage` 内权限表只由 `ops::permission` 读写；前端零改动；存储相关测试全绿 |
 | A9 | 门禁全绿 | G1–G10 在默认态与 slim 态下均通过；`npm run contract:verify` 无差异 |
-| A10 | 文档同步 | `crate-architecture.md` 的 crate 数与统计已更新（若 P3 完成）；本规格的「现状取证」标注为快照，不追改 |
+| A10 | 文档同步 | `crate-architecture.md` 与 `CODE-STRUCTURE.md` 的 crate 数 / 依赖边 / 统计已更新为实测值（16 crate / 14 边）；本规格的「现状取证」标注为快照，不追改 |
 
 **验收不以编译耗时作为通过条件**（J6 / N12）：P3 若使增量编译变慢，只要 A7 达成即通过，并把实测记录写入任务清单，不回头改设计。
 
@@ -354,10 +355,12 @@ assistant-app             → 以上全部 + 既有 13 crate
 | X9 | 不改命令注册方式（`generate_handler!` / `CONF_APPLIERS`） | 后端已是单一来源 + 生成式宏（N13 / N14），无手写中心表问题 |
 | X10 | 暂不把 Rust 侧 locale 目录化（`assistant-i18n/locales/` 保持两份单文件） | P0 实测：10 域 / 49 键 / 81 行 / 2.3 KB，且键集与前端无交集（N15）；切 10 个文件只增文件数，变化原因本已单一（托盘 / 悬浮球 / agent 文案），J1 判据已满足 |
 | X11 | 不引入 i18n 类型生成器（`i18next-resources-for-ts` / `i18next-cli` / `typesafe-i18n`） | 生成器解决的是「TS 拿不到资源确切类型」；本项目资源在 `src/` 内、`resolveJsonModule` 已开，`typeof zhCN` 直接是字面量键树（S5 / S8）。生成版还要保留手写 `i18next.d.ts`，净增依赖 + 生成物 + 新鲜度门禁，`I18nPath` 精度零提升 |
+| X12 | 不拆 `assistant-tool-contract` crate | 拆出后 ① 只有 1 个消费者（app 侧消费经 `assistant-tools` 转发，不构成第二个 crate）；③ 所需 `serde` / `serde_json` / `async-trait` / `tokio-util` 本就在 `assistant-tools` 依赖面内，拆出不减包。净效果为「编译单元 +1、公开面 +41 类型」；P3a 已使 `contract/**` 对实现侧引用为 0，消环收益无需再靠 crate 边界兑现（J6′） |
+| X13 | 不拆 `assistant-mcp` crate | 实测与规格假设不符：`mcp/manager` 依赖 `crate::registry::ToolRegistry`，`dto_bridge.rs` 反向引用 `crate::mcp::McpServerStatus`；拆出后 `assistant-tools` 必须依赖 `assistant-mcp`，叶节点变中间层（「拆出后引入新反向边」）。③ `sha2` / `hex` 为小包、`tokio-util` 已被 `contract` 占用，依赖裁剪收益 ≈0（J6′ / K3 复审） |
 
 ### 10.1 不做项的重开条件
 
-X 表多数是原则性拒绝（X1–X3、X5、X6、X9、X11）——判据不成立或无第二消费者，不需要触发条件。四项带时间性的「暂不」必须给触发条件，否则等同永久不做：
+X 表多数是原则性拒绝（X1–X3、X5、X6、X9、X11–X13）——判据不成立或无第二消费者，不需要触发条件。四项带时间性的「暂不」必须给触发条件，否则等同永久不做：
 
 | 编号 | 重开触发条件 | 承接 |
 |---|---|---|
@@ -365,6 +368,8 @@ X 表多数是原则性拒绝（X1–X3、X5、X6、X9、X11）——判据不�
 | X7 | P0 / P5 体检认定 `assistant-agent` 或 `assistant-providers` 职责数 ≥3 **且**存在可断言的边界（模块环或依赖面），并把结论写入体检记录 | 另立规格；体检节奏见 J8 |
 | X8 | P1 完成后按 `git log` 统计一次 `settings` / `vault` 域的冲突频率（同一文件被并行改动次数），若 ≥ 每 20 次提交 1 次则重新评估域内二级切分 | 本规格后续批次或另立规格 |
 | X10 | Rust 侧 locale 出现 ≥2 个独立变化方向（如托盘与 agent 文案由不同批次改动），或单文件超过 200 行 / 100 键 | 本规格后续批次（P1 同构范式可直接复用） |
+| X12 | `contract` 出现**第二个 crate 级消费者**（如 `mcp` 或新拆出的能力 crate 直接 `use` 它），或 `assistant-tools` 引入一项仅 `contract` 需要、且可被 feature gate 跳过的重依赖 | 另立规格（本规格 J6′ 复审） |
+| X13 | `mcp` 的 `ToolRegistry` 依赖被 `contract` 的 trait 对象解耦，**且** `dto_bridge` 不再反向引用 `mcp` 类型（此时拆出后依赖边才真正变净） | 另立规格（本规格 J6′ 复审） |
 
 > 「暂不」与「不做」的差别只在有没有触发条件。X4 / X7 / X8 / X10 若无条件留在「不做」表里，等于把「等实测数据」写成「不做」，而实测数据（P0 / P5）本身没有节奏。X11 无触发条件：其前提（资源在 `src` 内 + `resolveJsonModule`）是本仓的既定结构，若资源移出 `src` 或改用 YAML / JSON5，应先另立规格改资源形态，再谈类型生成器。
 
@@ -379,7 +384,7 @@ X 表多数是原则性拒绝（X1–X3、X5、X6、X9、X11）——判据不�
 | R3 | 域文件误扁平化导致关闭态探针误报 | G1 禁止键名含 `.`；S3 写入契约 |
 | R4 | glob 收集顺序不确定，工具 / 设置页顺序漂移 | 显式 `order` + `id` 兜底排序；迁移时逐项回填现状序号；A4 / A5 用顺序快照比对 |
 | R5 | eager glob 让 registry chunk 变大 | meta 只含元数据与 lazy loader；`npm run build` 记录 chunk 体积变化写入任务清单，不设阈值（J1） |
-| R6 | crate 拆分让 `assembly_contract` / `coreBoundary` 里的路径常量失效 | 与拆分同批改常量，沿用 I75 §8.1 的做法；先跑一次全量测试确认基线 |
+| R6 | ~~crate 拆分让 `assembly_contract` / `coreBoundary` 里的路径常量失效~~ **P3a 已无此风险**：P3 不新增 crate，旧公开路径全部由 `pub use` 转发，`assembly_contract` / `coreBoundary` 常量未改；若 X12 / X13 触发后重开拆 crate，本条恢复生效 | 与拆分同批改常量，沿用 I75 §8.1 的做法；先跑一次全量测试确认基线 |
 | R7 | `cmd/storage` 机械搬移 5,856 行，diff 巨大易掩盖语义漂移 | 纯搬移单独提交（含 `git mv`），语义改写另一提交；搬移提交必须测试全绿（I5） |
 | R8 | 前后端两份 locale 目录本就不一致，G9 一启用即红 | P1 开工先实测；不一致则先收口差异再启用门禁（G9 基线列已注明） |
 | R9 | 特性工具迁移会改变 `assert-feature-absent` 的探针源目录 | 该脚本的探针根是候选集 `src/features/<id>/` 与 `src/tools/<id>/` 自动合并；迁到 `src/features/<id>/tool/` 仍落在候选集内，脚本无需改。若迁往其它路径，必须同批更新候选集常量；A6 覆盖关闭态与开启态双向验证 |
@@ -396,7 +401,7 @@ X 表多数是原则性拒绝（X1–X3、X5、X6、X9、X11）——判据不�
 | P0 | 体检取数全部复用既有工具：`npm run docs:index`（逐文件行数 / 角色 / 导出，现生成不入库）+ `npm run probe:structure`（crate 规模与依赖边）；只对初筛候选补算非空行与职责数；补测 9 个未统计文案域的叶子键数；实测 G8 / G9 基线。**已完成**（结论见任务清单「P0 结论」，据此修订本文 §2 / §3.2 / §3.5 / §4.1 / §4.4 / §5.1 / §5.5 / §7 / §9 / §10） | 无（产出记录进任务清单） | 低 |
 | P1 | 文案分域（仅前端）：13 域 × 2 语言目录化、生成索引、12 处硬编码路径改指向、G1–G3 / G9 / G11 落地、测试侧存在性断言按 S9 两分法收敛；Rust 侧不动（X10） | G1 G2 G3 G9 G11 | 低 |
 | P2 | 注册表收集：P2a 工具 meta 化 + 特性工具归口（含 G5 现状红项 `serial_debug` / `timekeeper`）；P2b 设置页文件化 + 章节 / 配置槽分离 | G5 G6 G10 | 中 |
-| P3 | crate 边界：P3a 消环（模块内）；P3b 拆 `assistant-tool-contract`；P3c 拆 `assistant-mcp` | G7 | 中高 |
+| P3 | crate 边界：P3a 消环（模块内）**已完成**；~~P3b 拆 `assistant-tool-contract` / P3c 拆 `assistant-mcp`~~ 经 J6′ 复审取消（X12 / X13） | G7 | 中（P3a 已完成；P3b/P3c 不做） |
 | P4 | 命令层薄化（第一阶段）：`cmd/storage` 的 SQL 下沉到 `assistant-storage::ops`（P0 实测仅 `ledger.rs` 1 处）；G8 落地 | G8 | 低 |
 | P4b | 命令层薄化（第二阶段，替代原 §3.5 的窄范围）：全主 app 的 SQL 与事务统一归口 `assistant-storage::ops`；核心对象为 `permission_grants` / `permission_audit` 两张表的完整读写（`ops::permission`），并把 `assistant-storage` 内部散落的同表清理逻辑一并收敛；命令名 / 事件名 / DTO 形状不变 | G8 | 中 |
 | P5 | 持续体检：按 J8 触发条件滚动执行；本规格不设终止点 | 无 | 低 |
@@ -415,3 +420,4 @@ X 表多数是原则性拒绝（X1–X3、X5、X6、X9、X11）——判据不�
 | 2026-11-27 | P2a 落地修订：§7 G5 改口径——「`src/tools/*/meta.ts` 与目录一一对应」收窄为「**已登记**条目必须合规」，无 `meta.ts` 的目录视为未接入草稿（glob 收集不到即不显示，属合法状态），并引入 `error` / `warn` 两档分级（草稿、`order` 缺失/重复、缺 `keywords` 降为 warn）；§7 G5 标记已落地 | P2a-7 实测；用户口径：功能未完成不想接入属正常行为，门禁不得拦 |
 | 2026-11-27 | P2b 落地修订：§4.2 C3 / C4 补「`id` 可用本文件导出的常量」与「默认落地页须从 `getBuiltinPages()` 剔除」；§7 G6 改为与 G5 同口径的两档分级并标记已落地 | P2b-1 / P2b-3 / P2b-4 实测；`builtinPages` 原为 8 项 + overview 单列，glob 收 9 个后必须显式剔除，否则默认页漏进导航 |
 | 2026-11-28 | P4b 范围修订（用户口径：新增阶段替代 §3.5 窄范围）：§2 新增 N18（权限表生命周期被切成两半）；§3.5 把命令层薄化从「`cmd/storage` 仅 `ledger.rs`」扩展到**全主 app**，并新增依赖方向硬约束（`assistant-storage` 不得反向依赖主 app）；§4.4 D1 / D2 同步扩范围；§5.5 新增权限表五行现状 / 目标；§7 G8 断言改为全主 app 生产代码为 0 且一张表一个 DML 归属；§9 A8 对齐；§12 新增 P4b 阶段 | 用户指令「主 app 直接做 SQL 操作本身不对，应由存储层 crate 管理」；P4b-1 实测 N18 |
+| 2026-11-28 | **P3 终态修订（J6 → J6′）**：P3a 消环完成后复审 P3b / P3c，两个候选 crate 均不满足「拆出后 ≥2 消费者」与「依赖面有变化」两条（`contract` 的 app 侧消费经 `tools` 转发；`mcp` 拆后新增的唯一消费者由 `dto_bridge` 反向引用制造，且 `mcp/manager` 依赖 `registry::ToolRegistry`）。据此：§4.3 K1 / K3 / K5 改为模块级断言；§7 G7 去掉 `cargo metadata` 断言、保留四项源码扫描；§9 A7 / A10 改判；§10 新增 X12 / X13 及重开条件；§11 R6 标注风险消解；§12 P3 标记 P3b / P3c 不做 | P3a-3 实测（`contract/**` 对实现侧引用为 0）；P3 复审实测（`mcp` 的两处反向耦合、依赖面零变化）；判据见 `crate-architecture.md` §5 |

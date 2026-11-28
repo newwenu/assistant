@@ -1,16 +1,22 @@
 #!/usr/bin/env node
 // 结构探测：为 docs/store/crate-architecture.md 与 docs/CODE-STRUCTURE.md 输出实测数字
-// 数据来源：cargo metadata（依赖/成员）+ 文件系统遍历（文件数/行数/模块/深度）
+// 数据来源：cargo metadata（依赖/成员）+ 文件系统遍历（文件数/行数/模块/深度/引用）
 //
 // 用法：
-//   node scripts/probe-structure.mjs              全量（rust + frontend）
+//   node scripts/probe-structure.mjs              全量（rust + frontend），报告含「引用视图」一节
 //   node scripts/probe-structure.mjs rust         仅 Rust workspace
 //   node scripts/probe-structure.mjs frontend     仅前端 src/
 //   node scripts/probe-structure.mjs --json       机器可读输出（默认 .json 后缀）
 //   node scripts/probe-structure.mjs --limit 30   调整长列表条数（默认 20）
 //   node scripts/probe-structure.mjs --out <path> 指定输出文件（默认 temp-backup/structure-probe.md）
 //
-// 报告写入文件，命令行只打印一行摘要。
+// 只查引用（不写文件、直接打印，且不跑 cargo metadata）：
+//   node scripts/probe-structure.mjs --refs                引用视图全量（外部 crate 消费者 / 内部模块引用 / 双向边）
+//   node scripts/probe-structure.mjs --refs --grep <正则>  过滤 + 附逐文件明细
+//   node scripts/probe-structure.mjs --refs --domain <域>  只看一个域（`cmd` 与 `app/cmd` 两种写法都接受）
+//   node scripts/probe-structure.mjs --refs --out <path>   改写到文件
+//
+// 报告写入文件，命令行只打印一行摘要（`--refs` 除外，默认直接打印）。
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -30,12 +36,26 @@ const SKIP_DIRS = new Set([
 const FRONTEND_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 
 function parseArgs(argv) {
-  const opts = { scope: "all", json: false, limit: 20, out: null };
+  const opts = {
+    scope: "all",
+    json: false,
+    limit: 20,
+    out: null,
+    outExplicit: false,
+    refs: false,
+    grep: null,
+    domain: null,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--json") opts.json = true;
     else if (arg === "--limit") opts.limit = Number(argv[++i]) || 20;
-    else if (arg === "--out") opts.out = argv[++i];
+    else if (arg === "--out") {
+      opts.out = argv[++i];
+      opts.outExplicit = true;
+    } else if (arg === "--refs") opts.refs = true;
+    else if (arg === "--grep") opts.grep = argv[++i];
+    else if (arg === "--domain") opts.domain = argv[++i];
     else if (!arg.startsWith("--")) opts.scope = arg;
   }
   return opts;
@@ -501,6 +521,318 @@ function probeFrontend() {
   };
 }
 
+// ---------------------------------------------------------------- refs
+
+// 引用视图：只做机械提取，回答「谁在用这个模块 / 有几个消费者 / 有没有双向边」。
+// 剥离行注释后按正则计数（`use` 与正文内联路径一并计入）；`super::` / `self::` 相对引用不计。
+// 不做语义判断：不做重命名解析、不求值条件编译、不区分是否落在 `#[cfg(test)]` 内。
+
+const RS_CRATE_REF_RE = /\bcrate::([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)?/g;
+const RS_CRATE_GLOB_RE = /\bcrate::\{([^}]*)\}/g;
+const RS_EXT_REF_RE = /\b(assistant_[a-z_]\w*)\b/g;
+
+/// 行注释按 `//` 截断；字符串内的 `//`（如 URL）同样被截断，属机械提取的已知噪声。
+function stripLineComments(text) {
+  return text
+    .split("\n")
+    .map((line) => {
+      const cut = line.indexOf("//");
+      return cut === -1 ? line : line.slice(0, cut);
+    })
+    .join("\n");
+}
+
+/// Rust 测试文件：`src-tauri/tests/**` 与任意 `tests/` 目录下。
+function isRustTestPath(rel) {
+  return rel.includes("/tests/");
+}
+
+/// 文件所属 crate 与模块目录：app 归到 `app`，子 crate 归到包名（连字符换下划线，便于与 `assistant_*` 比对）。
+function moduleDir(rel) {
+  const crateMatch = /^src-tauri\/crates\/([^/]+)\/src\/(.*)$/.exec(rel);
+  if (crateMatch) {
+    const segs = crateMatch[2].split("/");
+    return {
+      crate: crateMatch[1].replace(/-/g, "_"),
+      dir: segs.slice(0, -1).join("/") || "(根)",
+    };
+  }
+  const appMatch = /^src-tauri\/src\/(.*)$/.exec(rel);
+  if (appMatch) {
+    const segs = appMatch[1].split("/");
+    return { crate: "app", dir: segs.slice(0, -1).join("/") || "(根)" };
+  }
+  return null;
+}
+
+/// 消费者归属域：app 取模块目录首段（`cmd/storage` -> `cmd`），子 crate 取 crate 名。
+function entryDomain(crate, dir) {
+  if (crate !== "app") return crate;
+  return dir === "(根)" ? "src 根" : dir.split("/")[0];
+}
+
+function collectRefs(text) {
+  const body = stripLineComments(text);
+  const internal = [];
+  const external = [];
+  for (const m of body.matchAll(RS_CRATE_REF_RE)) {
+    if (m[1]) internal.push(m[1]);
+  }
+  for (const m of body.matchAll(RS_CRATE_GLOB_RE)) {
+    for (const raw of m[1].split(",")) {
+      const head = raw
+        .trim()
+        .split(/\s+as\s+/)[0]
+        .split("::")[0];
+      if (/^[A-Za-z_]\w*$/.test(head)) internal.push(head);
+    }
+  }
+  for (const m of body.matchAll(RS_EXT_REF_RE)) external.push(m[1]);
+  return { internal, external };
+}
+
+/// 目标路径按「最长已知目录前缀」归一：`cmd::storage::section::RiskTier` -> `cmd/storage`。
+function resolveDir(target, dirs) {
+  const segs = target.split("::");
+  for (let i = segs.length; i > 0; i -= 1) {
+    const candidate = segs.slice(0, i).join("/");
+    if (dirs.has(candidate)) return candidate;
+  }
+  return null;
+}
+
+/// 逐文件引用：`internal` / `external` 均为 `[名字, 次数]`，同文件多次出现累加。
+function buildRefs() {
+  const files = walkFiles(path.join(ROOT, "src-tauri"), (name) =>
+    name.endsWith(".rs"),
+  );
+  const raw = [];
+  const dirs = new Map();
+  for (const file of files) {
+    const rel = relPosix(file);
+    if (isRustTestPath(rel)) continue;
+    const key = moduleDir(rel);
+    if (!key) continue;
+    const set = dirs.get(key.crate) ?? new Set();
+    set.add(key.dir);
+    dirs.set(key.crate, set);
+    raw.push({ rel, ...key, text: readFile(file) });
+  }
+
+  const entries = [];
+  for (const item of raw) {
+    const { internal, external } = collectRefs(item.text);
+    const targets = new Map();
+    for (const target of internal) {
+      const dir = resolveDir(target, dirs.get(item.crate));
+      if (!dir || dir === item.dir) continue;
+      targets.set(dir, (targets.get(dir) ?? 0) + 1);
+    }
+    const crates = new Map();
+    for (const name of external) {
+      if (name === item.crate) continue;
+      crates.set(name, (crates.get(name) ?? 0) + 1);
+    }
+    entries.push({
+      rel: item.rel,
+      crate: item.crate,
+      dir: item.dir,
+      domain: entryDomain(item.crate, item.dir),
+      internal: [...targets],
+      external: [...crates],
+    });
+  }
+  return entries;
+}
+
+/// `--domain` 两种写法都接受：索引口径（`app/cmd`、`assistant-tools/contract`）与模块目录口径（`cmd`、`contract`）。
+function refsDomainMatch(entry, raw) {
+  const domain = raw.replace(/\/+$/, "");
+  const parts = domain.split("/");
+  const asCrate = parts[0].replace(/-/g, "_");
+  if (parts.length > 1) {
+    if (entry.crate !== asCrate) return false;
+    const dir = parts.slice(1).join("/");
+    return entry.dir === dir || entry.dir.startsWith(`${dir}/`);
+  }
+  return (
+    entry.crate === asCrate ||
+    entry.dir === domain ||
+    entry.dir.startsWith(`${domain}/`)
+  );
+}
+
+function refsMatch(entry, opts) {
+  if (opts.domain && !refsDomainMatch(entry, opts.domain)) return false;
+  if (opts.grep) {
+    const re = new RegExp(opts.grep);
+    const hay = [
+      entry.rel,
+      entry.dir,
+      ...entry.internal.map(([dir]) => dir),
+      ...entry.external.map(([name]) => name),
+    ];
+    if (!hay.some((value) => re.test(value))) return false;
+  }
+  return true;
+}
+
+function fmtPairs(pairs) {
+  return pairs.map(([name, count]) => `${name} ${count}`).join(" · ");
+}
+
+/// 父子目录（`boot` 与 `boot/build`）互为引用属正常结构：父模块声明子模块、子模块用父模块的公开项。
+/// 只有跨目录的双向引用才是需要处理的环。
+function isParentDir(a, b) {
+  return b.startsWith(`${a}/`) || a.startsWith(`${b}/`);
+}
+
+function renderRefs(entries, opts) {
+  const filtered = Boolean(opts.domain || opts.grep);
+  const scoped = filtered
+    ? entries.filter((entry) => refsMatch(entry, opts))
+    : entries;
+  const h = opts.standalone ? "#" : "##";
+  const sub = opts.standalone ? "##" : "###";
+
+  const external = new Map();
+  const internal = new Map();
+  const edges = new Map();
+  for (const entry of scoped) {
+    for (const [name, count] of entry.external) {
+      const agg = external.get(name) ?? {
+        files: 0,
+        refs: 0,
+        domains: new Map(),
+      };
+      agg.files += 1;
+      agg.refs += count;
+      agg.domains.set(
+        entry.domain,
+        (agg.domains.get(entry.domain) ?? 0) + count,
+      );
+      external.set(name, agg);
+    }
+    for (const [dir, count] of entry.internal) {
+      const agg = internal.get(dir) ?? { files: 0, refs: 0, from: new Map() };
+      agg.files += 1;
+      agg.refs += count;
+      agg.from.set(entry.dir, (agg.from.get(entry.dir) ?? 0) + count);
+      internal.set(dir, agg);
+      const key = `${entry.dir}->${dir}`;
+      const edge = edges.get(key) ?? {
+        crate: entry.crate,
+        from: entry.dir,
+        to: dir,
+        files: 0,
+        refs: 0,
+      };
+      edge.files += 1;
+      edge.refs += count;
+      edges.set(key, edge);
+    }
+  }
+
+  const cycles = [];
+  for (const edge of edges.values()) {
+    const reverse = edges.get(`${edge.to}->${edge.from}`);
+    if (!reverse || edge.from >= edge.to) continue;
+    if (isParentDir(edge.from, edge.to)) continue;
+    cycles.push([edge, reverse]);
+  }
+  cycles.sort((a, b) => b[0].refs + b[1].refs - (a[0].refs + a[1].refs));
+
+  const out = [
+    `${h} 引用视图（Rust，机械提取）`,
+    "",
+    "> 口径：剥离行注释后按正则计数，`use` 与正文内联路径一并计入；`super::` / `self::` 相对引用不计；测试文件跳过。",
+    "> 文件数 = 去重后的消费者文件数；引用数 = 出现次数（同一文件多次出现重复计）。",
+    "> 内部目标按「最长已知目录前缀」归一（`cmd::storage::section::RiskTier` -> `cmd/storage`）。",
+    "> 双向边只列跨目录对：父子目录（`boot` 与 `boot/build`）互引属正常结构，不计为环。",
+    "> 只做机械提取：不解析重命名、不求值条件编译，字符串内的 `//` 会截断该行（已知噪声）。",
+    "",
+  ];
+  if (filtered) {
+    out.push(
+      `> 已按过滤条件缩小：命中 ${scoped.length} 个文件（全量 ${entries.length}）。`,
+      "",
+    );
+  }
+
+  out.push(`${sub} 外部 crate 消费者（按 crate 汇总）`, "");
+  if (!external.size) {
+    out.push("- 无", "");
+  } else {
+    const sorted = [...external].sort(
+      (a, b) => b[1].files - a[1].files || a[0].localeCompare(b[0]),
+    );
+    for (const [name, agg] of sorted) {
+      const domains = [...agg.domains]
+        .sort((a, b) => b[1] - a[1])
+        .map(([domain, count]) => `${domain} ${count}`)
+        .join(" · ");
+      out.push(
+        `- \`${name}\` ${agg.files} 文件 / ${agg.refs} 处（${domains}）`,
+      );
+    }
+    out.push("");
+  }
+
+  out.push(`${sub} 内部模块引用（按目标聚合）`, "");
+  if (!internal.size) {
+    out.push("- 无", "");
+  } else {
+    const sorted = [...internal].sort(
+      (a, b) => b[1].files - a[1].files || a[0].localeCompare(b[0]),
+    );
+    for (const [dir, agg] of sorted) {
+      const from = [...agg.from]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6)
+        .map(([source, count]) => `${source} ${count}`)
+        .join(" · ");
+      const more = agg.from.size > 6 ? ` · +${agg.from.size - 6}` : "";
+      out.push(
+        `- \`${dir}\` <- ${agg.files} 文件 / ${agg.refs} 处（来自 ${from}${more}）`,
+      );
+    }
+    out.push("");
+  }
+
+  out.push(`${sub} 双向边（模块环）`, "");
+  if (!cycles.length) {
+    out.push("- 无：同 crate 内无双向引用。", "");
+  } else {
+    for (const [a, b] of cycles) {
+      out.push(
+        `- \`${a.from}\` <-> \`${a.to}\`（${a.from} -> ${a.to} ${a.files} 文件 / ${a.refs} 处；${b.from} -> ${b.to} ${b.files} 文件 / ${b.refs} 处）`,
+      );
+    }
+    out.push("");
+  }
+
+  if (filtered) {
+    out.push(`${sub} 逐文件`, "");
+    if (!scoped.length) {
+      out.push("- 无命中：换一个 --grep 关键字或 --domain 值。", "");
+    } else {
+      for (const entry of scoped) {
+        const parts = [];
+        if (entry.internal.length)
+          parts.push(`内部 ${fmtPairs(entry.internal)}`);
+        if (entry.external.length)
+          parts.push(`外部 ${fmtPairs(entry.external)}`);
+        out.push(
+          `- \`${entry.rel}\` [${entry.dir}] ${parts.join(" · ") || "无外部引用"}`,
+        );
+      }
+      out.push("");
+    }
+  }
+
+  return out.join("\n");
+}
+
 // ------------------------------------------------------------- output
 
 function moduleText(mod) {
@@ -733,6 +1065,19 @@ function buildFrontend(frontend, limit) {
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.refs) {
+    const text = renderRefs(buildRefs(), { ...opts, standalone: true });
+    const body = `${text.replace(/\n+$/, "")}\n`;
+    if (opts.outExplicit) {
+      const outPath = path.resolve(ROOT, opts.out);
+      fs.mkdirSync(path.dirname(outPath), { recursive: true });
+      fs.writeFileSync(outPath, body, "utf8");
+      console.log(`已写入 ${relPosix(outPath)}`);
+    } else {
+      process.stdout.write(body);
+    }
+    return;
+  }
   const scope = opts.scope === "src" ? "frontend" : opts.scope;
   const payload = {};
   if (scope === "all" || scope === "rust") payload.rust = probeRust();
@@ -755,7 +1100,10 @@ function main() {
       `> 生成时间：${new Date().toISOString()}｜脚本：scripts/probe-structure.mjs｜范围：${scope}`,
       "",
     ];
-    if (payload.rust) lines.push(...buildRust(payload.rust));
+    if (payload.rust) {
+      lines.push(...buildRust(payload.rust));
+      lines.push(renderRefs(buildRefs(), { ...opts, standalone: false }));
+    }
     if (payload.frontend)
       lines.push(...buildFrontend(payload.frontend, opts.limit));
     if (payload.rust || payload.frontend)

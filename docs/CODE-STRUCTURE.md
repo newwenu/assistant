@@ -14,10 +14,10 @@
 |---|---|---|
 | `src/` | 前端 | React Webview 侧全部代码（领域目录 + `main.tsx` / `App.tsx`） |
 | `src-tauri/src/` | 应用层 | 窗口、菜单、托盘、IPC 注册、DTO、宿主适配 |
-| `src-tauri/crates/` | 业务能力层 | 12 个独立 crate（见 §4.5） |
+| `src-tauri/crates/` | 业务能力层 | 16 个独立 crate（见 §4.5） |
 | `src-tauri/tests/` | 契约与集成测试 | 协议绑定、装配契约、MCP 端到端、审批时序、权限策略、工具解析、应用目录、时钟运行时 |
 | `src-tauri/capabilities/` | 权限清单 | 插件与窗口能力声明（vault 命令权限在 `vault.json`） |
-| `src-tauri/tauri.conf.json` / `Cargo.toml` | 应用配置 | 窗口定义、打包、feature 声明（`default = ["vault"]`） |
+| `src-tauri/tauri.conf.json` / `Cargo.toml` | 应用配置 | 窗口定义、打包、feature 声明（`default = ["vault", "timekeeper", "serial_debug"]`） |
 | `config/features.json` | 功能清单 | 可选功能唯一事实源；前端 Vite define 与后端 Cargo feature 都据此派生 |
 | `scripts/` | 构建与维护脚本 | 构建前处理、契约校验、统一检查入口、规模探测、结构索引生成（`structure-index.mjs` → `npm run docs:index`，产物不入库）、可选功能构建校验、工具聚类、字体与图标生成 |
 | `docs/` | 文档 | `archived/`（按域分目录，冻结）、`store/`（活跃设计）、`analysis/`（预分析）、`principle/`（规范）、`achievement/`（待归档） |
@@ -42,7 +42,7 @@
         │ crate 调用
 ┌───────▼─────────────────────────────────────┐
 │ 业务能力层              src-tauri/crates/     │
-│  12 个子 crate（存储、Provider、Agent、工具等）│
+│  16 个子 crate（存储、Provider、Agent、工具等）│
 └─────────────────────────────────────────────┘
 ```
 
@@ -50,7 +50,7 @@
 |---|---|---|---|
 | Webview 前端 | `src/` | React 19、Zustand、antd、i18next | 只经 `src/services/` 调后端；组件不直接 `invoke` |
 | Tauri 应用层 | `src-tauri/src/` | 窗口 / 菜单 / 托盘、IPC、DTO、宿主适配 | 只做参数校验、状态取用与错误翻译；业务规则下沉 crate |
-| 业务能力层 | `src-tauri/crates/` | 12 个 crate（见 §4.5） | 不回指 `assistant-app` |
+| 业务能力层 | `src-tauri/crates/` | 16 个 crate（见 §4.5） | 不回指 `assistant-app` |
 
 | 通道 | 载体 | 说明 |
 |---|---|---|
@@ -140,30 +140,35 @@ DTO 按域拆成 `dto/` 下的子模块，由 `dto/mod.rs` 汇总并承载 ts-rs
 
 Agent kernel 只定义端口，宿主实现全部集中在 `adapters/`，一类端口对应一组文件：轮次装配、事件与压缩输出、消息持久化、用户输入、审批、提问、权限策略与授权存取、工具执行与解析、工具层级、系统时钟。
 
-### 4.5 Rust workspace（`src-tauri/crates/`，12 个）
+### 4.5 Rust workspace（`src-tauri/crates/`，16 个）
 
-**依赖图**（仅 workspace 内部边，共 6 条，无环、无跨层回指）：
+**依赖图**（仅 workspace 内部边，共 14 条，无环、无跨层回指）：
 
 ```
 assistant-app (根包, src-tauri/src)
-├── assistant-config        叶子
 ├── assistant-i18n          叶子
 ├── assistant-crypto        叶子
 ├── assistant-orb           叶子（唯一依赖 tauri 的子 crate）
-├── assistant-tools         叶子
-├── assistant-storage       叶子
 ├── assistant-crash         叶子
-├── assistant-providers     叶子
 ├── assistant-sync          叶子
+├── assistant-protocol      纯叶子（契约层，只依赖 serde / serde_json / ts-rs）
+├── assistant-config    → assistant-protocol
+├── assistant-tools     → assistant-protocol
+├── assistant-storage   → assistant-protocol
+├── assistant-providers → assistant-protocol
+├── assistant-clock     → assistant-protocol
+├── assistant-serial    → assistant-protocol
+├── assistant-resource-probe → assistant-protocol
 ├── assistant-security  → assistant-crypto
-├── assistant-agent     → assistant-providers, assistant-storage
+├── assistant-agent     → assistant-providers, assistant-storage, assistant-protocol
 └── assistant-vault     → assistant-crypto, assistant-sync, assistant-config
 ```
 
-**分层**：基础设施 `config` / `i18n` / `crypto` / `storage` / `crash` / `tools`；能力 `providers` / `orb` / `sync`；领域 `agent` / `security` / `vault`；应用 `assistant-app`（只做 IPC、编排、状态装配）。
+**分层**：契约 `protocol`；基础设施 `config` / `i18n` / `crypto` / `storage` / `crash` / `tools`；能力 `providers` / `orb` / `sync` / `clock` / `serial` / `resource-probe`；领域 `agent` / `security` / `vault`；应用 `assistant-app`（只做 IPC、编排、状态装配）。
 
 | crate | 层 | 职责 |
 |---|---|---|
+| `assistant-protocol` | 契约 | wire DTO 与 `ts-rs` 生成入口；零业务语义、零 tauri，被 app 与 8 个域 crate 依赖 |
 | `assistant-config` | 基础设施 | 配置机制库（加载 / 保存 / 校验 / patch）与核心配置组 schema；另含 Orb 球/窗口几何的纯函数派生（`ball_geometry`：长边定长、短边按画板比例并设下限，含 `keep_center` 反推）；不依赖 tauri 与业务 crate |
 | `assistant-i18n` | 基础设施 | 后端文案与语言目录；构建期生成语言 revision，语言文件编译期嵌入 |
 | `assistant-crypto` | 基础设施 | 加密原语：Provider API Key、vault 加密、TOTP |
@@ -173,6 +178,9 @@ assistant-app (根包, src-tauri/src)
 | `assistant-providers` | 能力 | 各家 LLM 请求构造、SSE 解析、工具调用累积、视觉与模型目录 |
 | `assistant-orb` | 能力 | 悬浮球纯计算（几何 / 悬停 / 屏幕放置），唯一触达 tauri 的子 crate |
 | `assistant-sync` | 能力 | Git 同步底层：仓库操作、SSH 凭据、敏感信息脱敏 |
+| `assistant-clock` | 能力 | 时钟与时区事件 DTO；由 `timekeeper` feature 门控 |
+| `assistant-serial` | 能力 | 串口调试能力；由 `serial_debug` feature 门控 |
+| `assistant-resource-probe` | 能力 | 资源采样（`sysinfo`）：CPU / 内存 / 进程分类，可脱 tauri 独立测试 |
 | `assistant-agent` | 领域 | Agent 运行时与对话编排：kernel 抽象 + 循环执行 + 请求组装 |
 | `assistant-security` | 领域 | 剪贴板 / 揭示守卫、SSH Agent、屏幕锁定、HIBP、原生解锁对话框 |
 | `assistant-vault` | 领域 | 保险库领域实现：加密库、文件格式、同步引擎、生物识别、恢复密钥、审计 |
@@ -184,15 +192,17 @@ assistant-app (根包, src-tauri/src)
 ### 4.7 可选功能的后端挂载
 
 ```
-config/features.json (vault)
-  ├─ Cargo.toml: default = ["vault"]
-  │    └─ vault feature = dep:assistant-vault + dep:assistant-sync + dep:assistant-security
-  ├─ lib.rs / plugins.rs: feature_mounts::mounts() 遍历 → 挂载 vault 插件
-  ├─ feature_plugins/mod.rs → feature_plugins/vault_plugin.rs: cfg(feature = "vault") 内注册命令与 conf applier
-  └─ capabilities/vault.json: vault 插件命令权限（作用于 main / orb 窗口）
+config/features.json (vault / timekeeper / serial_debug，三者默认 true)
+  ├─ Cargo.toml: default = ["vault", "timekeeper", "serial_debug"]
+  │    ├─ vault       = dep:assistant-vault + dep:assistant-sync + dep:assistant-security
+  │    ├─ timekeeper  = dep:assistant-clock
+  │    └─ serial_debug = dep:assistant-serial
+  ├─ lib.rs / plugins.rs: feature_mounts::mounts() 遍历 → 挂载各插件
+  ├─ feature_plugins/{vault,timekeeper,serial_debug}_plugin.rs: cfg(feature = "...") 内注册命令与 conf applier
+  └─ capabilities/vault.json 等: 对应插件命令权限（作用于 main / orb 窗口）
 ```
 
-关闭 feature 时：可选依赖不编译、vault 命令不注册、`cmd/vault` 不参与编译；前端对应常量 `__VAULT_ENABLED__ = false`，动态 import 不执行。
+关闭 feature 时：可选依赖不编译、对应命令不注册、`cmd/vault` 等不参与编译；前端对应常量（如 `__VAULT_ENABLED__ = false`），动态 import 不执行。
 
 ---
 
@@ -213,7 +223,7 @@ config/features.json (vault)
 | 路径 | 领域 | 约定 |
 |---|---|---|
 | `src/**/__tests__/` | 前端 | 就近放置；Vitest，夹具在 `src/test-utils/` |
-| `src/services/__tests__/commandNames.test.ts` | 命令一致性 | 扫描前端命令名字面量，与 `rustCommands.ts` 双向差集校验 |
+| `src/services/__tests__/commandNames.test.ts` | 命令一致性 | 扫描前端命令名字面量，与生成物 `src/types/commands.contract.ts` 双向差集校验 |
 | `src/settings/__tests__/fixtures/*.json` | 配置快照 | golden（full / vaultless / diff） |
 | `src-tauri/crates/*/tests/` | crate 集成测试 | 共享夹具放 `tests/common/mod.rs` |
 | `src-tauri/tests/` | 应用层 | 契约、装配与跨模块集成；MCP 测试服务在 `tests/fixtures/` |
@@ -242,7 +252,7 @@ config/features.json (vault)
 | 需求 | 位置 |
 |---|---|
 | 新增 IPC 命令 | `src-tauri/src/cmd/<domain>/` + `src-tauri/src/ipc.rs`（宿主）或功能插件边界（feature） |
-| 新增前端命令封装 | `src/services/<domain>/`（命令名字面量写在调用处）+ `src/test-utils/rustCommands.ts` 声明清单 |
+| 新增前端命令封装 | `src/services/<domain>/`（命令名字面量写在调用处）+ 生成物 `src/types/commands.contract.ts`（`npm run contract:gen` 由 `ipc.rs` 与 ACL 产物派生，禁止手改） |
 | 新增设置项 | 核心 group 在 `assistant-config` 的配置组 struct；特性 group 在特性 crate 的 `conf.rs` + 特性契约域 DTO + 设置字段声明 → `npm run contract:gen` |
 | 新增设置页 | `src/settings/pages/` + 内置页注册表登记 |
 | 新增工具箱工具 | `src/tools/<tool>/`（三件套）+ 工具注册表登记 |

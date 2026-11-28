@@ -153,23 +153,29 @@
 >
 > **P3a-4 实测（2026-11-28，R6 基线）**：`cargo build -p assistant-tools`、`cargo check --workspace --all-targets`、`cargo clippy -p assistant-tools --all-targets`、`cargo fmt --all -- --check` 均零 error 零 warning；`cargo test -p assistant-tools` 全部通过（353 单元 + 26 集成套件）；`cargo test --workspace` 全绿。`docs/CODE-INDEX.md` 已重新生成（`assistant-tools` 130 文件 / 31458 行，`contract` 23 / 4332）。
 
-### P3b 拆 `assistant-tool-contract`
+### P3b 拆 `assistant-tool-contract`（不做，J6′ / X12）
 
-- [ ] P3b-1 新建 `src-tauri/crates/assistant-tool-contract`，迁入 `contract/`，workspace 内部依赖为空（K1）
-- [ ] P3b-2 `assistant-tools` 依赖 `assistant-tool-contract` 并 `pub use` 转发既有公开路径（K4）
-- [ ] P3b-3 同步 `src-tauri/Cargo.toml` 的 `members` 与 workspace 依赖表（K5）
-- [ ] P3b-4 同步 `assembly_contract` / `coreBoundary` 的路径常量（R6）
+- [x] P3b-0 **复审结论：不拆**。拆出后 ① 只有 1 个消费者（app 侧消费经 `assistant-tools` 转发，不构成第二个 crate）；③ 所需 `serde` / `serde_json` / `async-trait` / `tokio-util` 本就在 `assistant-tools` 依赖面内，拆出不减包；净效果为「编译单元 +1、公开面 +41 类型」。`contract` 保持 `mod contract;` 私有模块，P3a 已取得的消环收益无需再靠 crate 边界兑现
+- [ ] ~~P3b-1 新建 crate 并迁入 `contract/`~~（取消）
+- [ ] ~~P3b-2 `pub use` 转发~~（取消，现状已是 `lib.rs` 转发）
+- [ ] ~~P3b-3 登记 `members`~~（取消）
+- [ ] ~~P3b-4 同步路径常量~~（取消）
 
-### P3c 拆 `assistant-mcp`
+> 重开条件（X12）：`contract` 出现第二个 **crate 级**消费者，或 `assistant-tools` 引入一项仅 `contract` 需要且可被 feature gate 跳过的重依赖。
 
-- [ ] P3c-1 新建 `src-tauri/crates/assistant-mcp`，迁入 `mcp/`，只依赖 `contract`（K3）
-- [ ] P3c-2 `assistant-tools` 与 app 侧 `use` 路径同步；`assistant_tools::mcp::…` 保留转发或一次性改齐（K4）
-- [ ] P3c-3 新增 `scripts/check-crate-boundary.mjs`（G7）：`cargo metadata` 依赖边 + 源码 `use` 边双断言
+### P3c 拆 `assistant-mcp`（不做，J6′ / X13）
+
+- [x] P3c-0 **复审结论：不拆**。实测与规格假设不符：① `mcp/manager/mod.rs` 依赖 `crate::registry::ToolRegistry`；② `dto_bridge.rs` 反向引用 `crate::mcp::McpServerStatus`，拆出后 `assistant-tools` 必须依赖 `assistant-mcp`，叶节点变中间层（「拆出后引入新反向边」）；③ `sha2` / `hex` 为小包、`tokio-util` 已被 `contract` 占用，依赖裁剪收益 ≈0。`mcp` 留 crate 内用模块边界隔离（`mcp/**` 不出现 `use crate::os::`）
+- [ ] ~~P3c-1 新建 crate，只依赖 `contract`~~（取消）
+- [ ] ~~P3c-2 app 侧 `use` 路径同步~~（取消）
+- [ ] P3c-3 `scripts/check-crate-boundary.mjs`（G7）：**改为纯源码扫描**——四项断言 `runtime/**` 无 `use crate::os::`、`os/**` 无 `use crate::runtime::`、`contract/**` 无 `crate::(os|runtime|sandbox|mcp)::`、`mcp/**` 无 `use crate::os::`；不做 `cargo metadata` 依赖边断言（P3 不新增 crate）
+
+> 重开条件（X13）：`mcp` 的 `ToolRegistry` 依赖被 `contract` 的 trait 对象解耦，**且** `dto_bridge` 不再反向引用 `mcp` 类型。
 
 ### P3d 验收与记录
 
-- [ ] P3d-1 A7 判定：`assistant-tool-contract` 独立且零内部依赖；环消失；`cargo build` 与全部测试通过
-- [ ] P3d-2 更新 `crate-architecture.md` 的 crate 数与统计（A10）
+- [x] P3d-1 A7 判定：`runtime ↔ os` 双向引用消失（P3a-3 实测 0/0）；`contract` 不反向依赖实现侧（0）；`cargo build` 与全部既有测试通过（P3a-4 实测）
+- [x] P3d-2 更新 `crate-architecture.md` 与 `CODE-STRUCTURE.md` 的 crate 数与统计（A10）：16 crate / 14 内部依赖边 / 规模排序与模块清单按 2026-11-28 实测
 - [ ] P3d-3 实测记录：clean / 增量编译耗时前后对比（仅记录，不作验收条件）
 
 ---
