@@ -44,7 +44,7 @@ const CORE_EXTENSIONS = /\.(ts|tsx|rs|json|toml)$/;
 const RESERVED_COMMAND_GROUPS = ["core"];
 
 // 足迹豁免：只登记「无法用无名词表达」的装配点，其余一律改代码消除
-// （新特性不得复制这份历史豁免，见 feature-optional-binary-spec §8.1）。
+// （新特性不得复制这份历史豁免，见 docs/store/feature-gating-spec.md §7.1）。
 //
 // 豁免粒度是**行**不是文件：`markers` 是「该行必须包含的片段」，未列入的命中行
 // 一律判违规。整文件放行会让门禁对该文件的其余部分失效（例如 `use assistant_vault`
@@ -446,6 +446,72 @@ describe("特性扩展边界（新增特性改动 core 文件数 = 0）", () => 
           problems.push(
             `${name}: 豁免 ${allowance.file} 的 markers 失效 [${deadMarkers.join(", ")}]（死豁免，必须删除条目）`,
           );
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("CI lane 覆盖每个清单特性（关闭态证据不留空洞）", () => {
+    const ci = read(".github/workflows/ci.yml");
+    const problems: string[] = [];
+    if (!/\n\s+run: npm run build\s*\n/.test(ci)) {
+      problems.push("ci.yml 缺少 full 前端构建步骤（npm run build）");
+    }
+    for (const name of names) {
+      const lanes = [
+        `cargo check -p assistant-app --no-default-features --features ${name}`,
+        `cargo test -p assistant-app --no-default-features --features ${name} --test assembly_contract`,
+        `node ../scripts/assert-feature-shed.mjs --features ${name}`,
+      ];
+      for (const lane of lanes) {
+        if (!ci.includes(lane)) {
+          problems.push(`ci.yml 缺少 lane：${lane}`);
+        }
+      }
+      const probe = `node scripts/assert-feature-absent.mjs --feature ${name}`;
+      if (!ci.includes(probe)) {
+        problems.push(`ci.yml 缺少关闭态字符串探针：${name}`);
+      }
+      const prefix = FEATURE_PROBE_PREFIX[name];
+      if (prefix !== undefined && !ci.includes(`${probe} --prefix ${prefix}`)) {
+        problems.push(`ci.yml 的 ${name} 探针未带 --prefix ${prefix}`);
+      }
+      if (!ci.includes(`${featureEnv(name)}=0`)) {
+        problems.push(`ci.yml 的 slim 构建未关闭 ${featureEnv(name)}`);
+      }
+      if (
+        features[name].default !== true &&
+        !ci.includes(`${featureEnv(name)}=1`)
+      ) {
+        problems.push(
+          `ci.yml 的 full 构建未显式开启 ${featureEnv(name)}（清单 default 为 false）`,
+        );
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("三张按特性增长的手工表不留残键、不漏登记", () => {
+    const problems: string[] = [];
+    for (const name of names) {
+      if (
+        !Object.prototype.hasOwnProperty.call(FEATURE_FOOTPRINT_ALLOWLIST, name)
+      ) {
+        problems.push(
+          `FEATURE_FOOTPRINT_ALLOWLIST 缺少 ${name}（无豁免也要显式写空数组）`,
+        );
+      }
+    }
+    const tables: Array<[string, Record<string, unknown>]> = [
+      ["FEATURE_FOOTPRINT_ALLOWLIST", FEATURE_FOOTPRINT_ALLOWLIST],
+      ["FEATURE_PROBE_PREFIX", FEATURE_PROBE_PREFIX],
+      ["FEATURE_ALIASES", FEATURE_ALIASES],
+    ];
+    for (const [tableName, table] of tables) {
+      for (const key of Object.keys(table)) {
+        if (!names.includes(key)) {
+          problems.push(`${tableName} 残留已下线特性 ${key}`);
         }
       }
     }

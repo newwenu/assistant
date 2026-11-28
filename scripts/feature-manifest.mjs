@@ -101,3 +101,117 @@ export function disabledFeatureIds(entries, env = process.env) {
     .filter(({ id, spec }) => !featureEnabled(id, spec, env))
     .map(({ id }) => id);
 }
+
+const PRESET_KEYS = ["features"];
+
+/**
+ * 预置一致性判定（纯函数，便于用构造输入做负向自测）。
+ *
+ * @param {FeatureEntry[]} entries
+ * @param {unknown} presets
+ * @returns {string[]}
+ */
+export function presetProblems(entries, presets) {
+  /** @type {string[]} */
+  const problems = [];
+  if (
+    presets === null ||
+    typeof presets !== "object" ||
+    Array.isArray(presets)
+  ) {
+    return ["预置表必须是对象"];
+  }
+  /** @type {Record<string, unknown>} */
+  const table = presets;
+  const names = Object.keys(table);
+  if (names.length === 0) {
+    return ["预置表为空（空表等于断言失效）"];
+  }
+  const known = entries.map(({ id }) => id);
+  const knownSorted = [...known].sort().join(",");
+  /** @type {Set<string>} */
+  const singleFeaturePresets = new Set();
+
+  for (const name of names) {
+    const preset = table[name];
+    if (
+      preset === null ||
+      typeof preset !== "object" ||
+      Array.isArray(preset)
+    ) {
+      problems.push(`预置 '${name}' 必须是对象`);
+      continue;
+    }
+    for (const key of Object.keys(preset)) {
+      if (!PRESET_KEYS.includes(key)) {
+        problems.push(`预置 '${name}' 含未知键 '${key}'，只允许 features`);
+      }
+    }
+    if (!Object.hasOwn(preset, "features")) {
+      problems.push(`预置 '${name}' 缺少 features 字段`);
+      continue;
+    }
+    const features = /** @type {Record<string, unknown>} */ (preset).features;
+    if (
+      !Array.isArray(features) ||
+      features.some((id) => typeof id !== "string")
+    ) {
+      problems.push(`预置 '${name}' 的 features 必须是字符串数组`);
+      continue;
+    }
+    /** @type {string[]} */
+    const ids = features;
+    if (new Set(ids).size !== ids.length) {
+      problems.push(`预置 '${name}' 含重复特性`);
+    }
+    for (const id of ids) {
+      if (!known.includes(id)) {
+        problems.push(
+          `预置 '${name}' 含未知特性 '${id}'，可用值：${known.join(", ")}`,
+        );
+      }
+    }
+    if (name === "full" && [...ids].sort().join(",") !== knownSorted) {
+      problems.push(`预置 full 必须等于清单全集 [${knownSorted}]`);
+    }
+    if (name === "slim" && ids.length > 0) {
+      problems.push("预置 slim 必须为空集合");
+    }
+    if (ids.length === 1 && known.includes(ids[0])) {
+      singleFeaturePresets.add(ids[0]);
+    }
+  }
+
+  for (const name of ["full", "slim"]) {
+    if (!names.includes(name)) {
+      problems.push(`缺少隐式两态预置 '${name}'`);
+    }
+  }
+  for (const id of known) {
+    if (!singleFeaturePresets.has(id)) {
+      problems.push(
+        `特性 '${id}' 没有单特性预置（features 恰为该 id 的一条），变体无法逐个枚举`,
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * 读 `config/presets.json` 并判定；与 `scripts/feature-build.ps1` 的
+ * `Get-PresetFeatures` 同口径，但返回问题清单而不是抛首个错误。
+ *
+ * @param {FeatureEntry[]} entries
+ * @param {string} presetsPath
+ * @returns {string[]}
+ */
+export function featurePresetProblems(entries, presetsPath) {
+  /** @type {unknown} */
+  let presets;
+  try {
+    presets = JSON.parse(fs.readFileSync(presetsPath, "utf8"));
+  } catch (error) {
+    return [`${presetsPath} 不可解析：${error.message}`];
+  }
+  return presetProblems(entries, presets);
+}

@@ -5,7 +5,7 @@
 | 状态 | 现行（§7 的 G2 / G3 / G4 尚未接入门禁，见 §9 T1–T2） |
 | 日期 | 2026-11-22 |
 | 适用 | `src-tauri/**/*.rs`、`src/**/*.{ts,tsx}`、`scripts/**/*.mjs`；生成物与 JSON 配置只作为被约束对象 |
-| 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D5（注释判据唯一来源）、D4（`SAFETY`）、D6（注释与代码一致）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（文件职责）；feature-optional-binary-spec（已归档）§8.2（下线不留注释残骸）；[PROJECT-DESIGN-GUIDELINES](../analysis/PROJECT-DESIGN-GUIDELINES.md) §2（跨 slice 只读注释） |
+| 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D5（注释判据唯一来源）、D4（`SAFETY`）、D6（注释与代码一致）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（文件职责）；[feature-gating-spec](./feature-gating-spec.md) §7.2（下线不留注释残骸）；[PROJECT-DESIGN-GUIDELINES](../analysis/PROJECT-DESIGN-GUIDELINES.md) §2（跨 slice 只读注释） |
 | 关联 | I65 吞没整改（已归档，`best-effort:` 门禁来源）；I67（已归档，编号引用约定） |
 
 > 一句话：注释只回答代码回答不了的问题——**为什么这样写、不变量是什么、和哪条规格对齐**。代码里一眼可见的逻辑（做了什么、按什么顺序执行、参数与返回值是什么）一律不注释；注释不是代码的复述、不是变更日志、不是待办仓库、不是设计文档的替身。
@@ -152,7 +152,7 @@
 | 无主 `TODO` / `FIXME` / `HACK` / `XXX` | 无主人、无关闭条件 | D5 / G2 |
 | 变更日志式注释（日期、作者、「本次修改」） | 历史归 git，注释只留当前事实 | §1.2 |
 | 注释代替校验 / 测试（「这里不会为 `None`」） | 应写断言或类型约束，不是注释 | D1 |
-| 注释掩盖下线残留 | 下线是「真删除」，不用注释或 `#[allow]` 掩盖 | feature-optional-binary-spec §8.2 |
+| 注释掩盖下线残留 | 下线是「真删除」，不用注释或 `#[allow]` 掩盖 | [feature-gating-spec](./feature-gating-spec.md) §7.2 |
 | 手改生成物注释 | 改 Rust 源后重新生成 | C11 |
 | JSON 伪注释字段（`_comment`） | JSON 无注释语法 | C12 |
 | 调试残留（`dbg!` / `println!` / `console.log`） | 不进主干 | D5 |

@@ -1,6 +1,7 @@
 {
-  "full": { "features": ["vault", "timekeeper"] },
+  "full": { "features": ["vault", "timekeeper", "serial_debug"] },
   "slim": { "features": [] },
   "vault-only": { "features": ["vault"] },
-  "timekeeper-only": { "features": ["timekeeper"] }
+  "timekeeper-only": { "features": ["timekeeper"] },
+  "serial-debug-only": { "features": ["serial_debug"] }
 }
