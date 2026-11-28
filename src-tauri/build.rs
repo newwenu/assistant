@@ -1,38 +1,20 @@
 // 参考: feature-mount-traversal-spec.md（已归档） §4 S8 — build.rs 从插件真源派生命令清单
 
 use std::fs;
-use std::path::Path;
 
-const SRC_DIR: &str = "src";
 const PLUGIN_DIR: &str = "src/feature_plugins";
 const PLUGIN_SUFFIX: &str = "_plugin.rs";
 const HANDLER_OPEN: &str = "generate_handler![";
-const COMMAND_PREFIX_TEMPLATE: &str = "crate::cmd::{}::";
 
 fn main() {
-    println!("cargo:rerun-if-changed={}", SRC_DIR);
     println!("cargo:rerun-if-changed={}", PLUGIN_DIR);
 
     let mut attributes = tauri_build::Attributes::new();
     for id in plugin_ids() {
-        println!(
-            "cargo:rerun-if-changed={}/{}{}",
-            PLUGIN_DIR, id, PLUGIN_SUFFIX
-        );
-
-        let commands: &'static [&'static str] = Box::leak(
-            plugin_commands(&id)
-                .into_iter()
-                .map(|name| Box::leak(name.into_boxed_str()) as &'static str)
-                .collect::<Vec<&'static str>>()
-                .into_boxed_slice(),
-        );
-
-        let plugin_name: &'static str = acl_plugin_name(&id);
         attributes = attributes.plugin(
-            plugin_name,
+            acl_plugin_name(&id),
             tauri_build::InlinedPlugin::new()
-                .commands(commands)
+                .commands(plugin_commands(&id))
                 .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
         );
     }
@@ -63,10 +45,10 @@ fn plugin_ids() -> Vec<String> {
     ids
 }
 
-fn plugin_commands(id: &str) -> Vec<String> {
+fn plugin_commands(id: &str) -> &'static [&'static str] {
     let relative = format!("{}/{}{}", PLUGIN_DIR, id, PLUGIN_SUFFIX);
-    let prefix = COMMAND_PREFIX_TEMPLATE.replace("{}", id);
-    let text = fs::read_to_string(Path::new(&relative))
+    let prefix = format!("crate::cmd::{}::", id);
+    let text = fs::read_to_string(&relative)
         .unwrap_or_else(|e| panic!("无法读取命令真源 {}: {}", relative, e));
     if text.matches(HANDLER_OPEN).count() != 1 {
         panic!(
@@ -83,21 +65,21 @@ fn plugin_commands(id: &str) -> Vec<String> {
         .find(']')
         .unwrap_or_else(|| panic!("{} 的 {} 注册块未闭合", relative, HANDLER_OPEN));
 
-    let mut commands: Vec<String> = Vec::new();
+    let mut commands: Vec<&'static str> = Vec::new();
     for entry in body[..close].split(',') {
         let entry = entry.trim();
         let Some(rest) = entry.strip_prefix(&prefix) else {
             continue;
         };
-        let name: String = rest
-            .chars()
-            .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
-            .collect();
+        let name = rest
+            .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .next()
+            .unwrap_or("");
         if name.is_empty() {
             panic!("{} 出现无法解析的注册条目: {:?}", relative, entry);
         }
         if !commands.iter().any(|existing| existing == &name) {
-            commands.push(name);
+            commands.push(Box::leak(name.to_string().into_boxed_str()));
         }
     }
 
@@ -108,5 +90,5 @@ fn plugin_commands(id: &str) -> Vec<String> {
         );
     }
 
-    commands
+    Box::leak(commands.into_boxed_slice())
 }
