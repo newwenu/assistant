@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-11-27 |
 | 类型 | 设计规格（机制与契约） |
-| 关联 | [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（拆分唯一判据）、[crate-architecture](./crate-architecture.md)（规模与依赖现状）、[compile-time-attribution](./compile-time-attribution.md)（编译耗时归属实测）、feature-optional-binary-spec（已归档）（特性门控与关闭态验证）、I75-startup-layering-spec（已归档）（同系列格式范式）、[doc-naming-spec](./doc-naming-spec.md) |
+| 关联 | [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（拆分唯一判据）、[crate-architecture](./crate-architecture.md)（规模与依赖现状）、[compile-time-attribution](./compile-time-attribution.md)（编译耗时归属实测）、[feature-gating-spec](./feature-gating-spec.md)（特性门控与关闭态验证）、I75-startup-layering-spec（已归档）（同系列格式范式）、[doc-naming-spec](./doc-naming-spec.md) |
 | 一句话 | 把「代码多了就不好分头改」收敛成四个可断言的边界：文案按域切文件、注册表按目录收集、crate 按依赖面切、命令层只做转发 |
 
 编号前缀约定：`N` 现状、`J` 判定、`S` 文案结构契约、`C` 注册表契约、`K` crate 契约、`D` 命令层契约、`F` 前端改动、`G` 门禁、`I` 不变式、`A` 验收、`X` 不做、`R` 风险、`P` 阶段。前缀互不重叠，正文内引用不再歧义。`P` 序号仅用于本文档内部排序，不等同于全库实施阶段编号。
@@ -26,7 +26,7 @@
 | J7 | `cmd/storage` 下沉的落点是 `assistant-storage` 的 `ops` 模块（收 `&Connection`），**不新建中间服务层 crate** | `assistant-storage` 已有 `conversations/ops.rs` 同形范式；再加一层只增加一跳调用，与 CODE-SPLIT-PRINCIPLE §5「cmd 只做校验 + 调 domain + 发事件」不符 |
 | J8 | 大文件体检是**持续过程**而非一次性任务：每次新增 ≥900 非空行的文件即触发一次职责数判定；触发源统一为 `npm run docs:index -- --summary`（现生成、不入库，不会过期），不另写扫描脚本 | CODE-SPLIT-PRINCIPLE §2 只给初筛档位；凭印象挑文件拆，必然拆错对象 |
 | J9 | 生成物一律走脚本 + `git diff --exit-code` 新鲜度断言，不引入第二条构建链 | 与既有 `contract:gen` / `contract:verify` 同机制；I75 §6.2 已确立该范式 |
-| J10 | 全部改动不得改变关闭态产物断言、slim 态 CI 流程与双语对齐门禁的判定口径 | feature-optional-binary-spec 是既有硬约束；本规格只允许**扩展**门禁覆盖范围，不允许放宽 |
+| J10 | 全部改动不得改变关闭态产物断言、slim 态 CI 流程与双语对齐门禁的判定口径 | [feature-gating-spec](./feature-gating-spec.md) 是既有硬约束；本规格只允许**扩展**门禁覆盖范围，不允许放宽 |
 
 ---
 
@@ -184,8 +184,8 @@ assistant-app             → 以上全部 + 既有 13 crate
 |---|---|
 | C1 | `src/tools/<id>/meta.ts` 默认导出一个 `defineTool(...)` 结果；`id` 与目录名一致。未接入的草稿目录可不提供 `meta.ts`（glob 收集不到即不显示，G5 判 warn） |
 | C2 | `src/tools/framework/registry.ts` 只做 glob + 排序 + 导出，不含任何 `defineTool` 字面量调用（G5） |
-| C3 | `src/settings/core/registry/pages/<id>.ts` 默认导出一个 `definePage(...)` 结果；`id` 与文件名一致；`order` 唯一（G6） |
-| C4 | `builtinRegistry.ts` 只做 glob + 排序 + 聚合导出 + 章节 / 配置槽定义，不含 `definePage` 字面量调用（G6） |
+| C3 | `src/settings/core/registry/pages/<id>.ts` 默认导出一个 `definePage(...)` 结果；`id` 与文件名一致（字面量或本文件导出的常量，常量须在该文件内声明以避免反向依赖注册表）；`order` 唯一（G6） |
+| C4 | `builtinRegistry.ts` 只做 glob + 排序 + 聚合导出 + 章节 / 配置槽定义，不含 `definePage` 字面量调用（G6）；默认落地页（`DEFAULT_SETTINGS_PAGE_ID`）只经 `getOverviewPage()` 进 `pageMap`，须从 `getBuiltinPages()` 剔除 |
 | C5 | 特性条目的唯一入口是 `FeatureModule`（`tools` / `pages` / `confs`），由 `loadFeatures()` 在编译期常量门控下收集；核心 glob 根不得包含特性目录（J4） |
 | C6 | `defineTool` / `definePage` 的**签名与语义不变**，`ToolDefinition` 仅新增可选 `order`（公开 API 兼容） |
 
@@ -282,7 +282,7 @@ assistant-app             → 以上全部 + 既有 13 crate
 | G3 | 双语对齐（沿用） | `check-i18n-parity.mjs` 按**域文件名**配对遍历两语言目录，逐域比对键集 / 占位符 / 空文案；它是**跨语言存在性的唯一门禁**，逐特性的 en-US 存在性循环不得重复（S9） | 已按域遍历（P1a 落地）；测试侧重复断言已清理（P1c） |
 | G4 | ~~Rust 目录化~~ **已撤销**（P0 修订）：Rust 目录是 81 行 / 49 键的独立小目录（N15），目录化收益为零，改为 X10；`build.rs` 指纹机制不改 |
 | G5 | 工具注册表收集 | `registry.ts` 无 `defineTool(` 字面量且使用 `import.meta.glob`；**已登记**条目（存在 `meta.ts` 的目录，排除 `framework` / `ui` / `__tests__`）须默认导出 `defineTool(...)`、`id` 唯一且等于目录名、`order` 唯一；`src/tools` 目录名与 `config/features.json` id 集合无交集（未接入草稿同样拦）。**两档分级**：`error` = 无默认导出 / 缺 `name` `description` `icon` `component` / `id` 缺失或不等于目录名 / `id` 重复 / 目录名撞特性 id / `registry.ts` 残留 `defineTool(` 或无 glob；`warn` = 目录无 `meta.ts`（未接入草稿，不显示即合法）/ `order` 未声明或重复 / 缺 `keywords`（分类退化） | 已落地（P2a，`check-tool-registry.mjs`；P2a 修订见 §13） |
-| G6 | 设置页收集 | `builtinRegistry.ts` 无 `definePage(` 字面量；`pages/*.ts` 与 `definePage` 一一对应；`id` 等于文件名；`order` 唯一 | 现为 9 处硬编码 |
+| G6 | 设置页收集 | `builtinRegistry.ts` 无 `definePage(` 字面量且使用 `import.meta.glob`，并把 `DEFAULT_SETTINGS_PAGE_ID` 从 `getBuiltinPages()` 剔除（默认落地页只经 `getOverviewPage()` 进 `pageMap`）；`pages/*.ts` 均默认导出 `definePage(...)`；`id` 等于文件名（字面量或本文件导出的常量均可）；`id` 唯一。**两档分级**：`error` = 未默认导出 / 缺 `categoryId` `label` `icon` `load` / `id` 无法解析或不等于文件名 / `id` 重复 / 注册表残留 `definePage(` 或无 glob / 未剔除默认页；`warn` = `order` 未声明或重复 / 缺 `keywords` | 已落地（P2b，`check-settings-registry.mjs`） |
 | G7 | crate 边界 | `cargo metadata` 断言 `assistant-tool-contract` 无 workspace 内部依赖；源码扫描 `runtime/**` 无 `use crate::os::`、`os/**` 无 `use crate::runtime::` | 现为双向引用（N10） |
 | G8 | 命令层薄 | `cmd/storage/**` 的 `rusqlite` 符号与 SQL 关键字字面量计数为 0 | **P0-3 实测基线非 0**：仅 `ledger.rs` 1 处（1 `.prepare(` + 1 `.query_map(` + 内联 JOIN SQL），其余 28 文件已无 SQL。P4 只需收口这一处，非「未测」状态 |
 | G9 | Rust 目录内双语一致 | `assistant-i18n/locales/zh-CN.json` 与 `en-US.json` 的扁平键集合、占位符一致（与前端键集**不**比对，S7 / N15） | **P0-4 实测基线已一致**（各 49 键 / 10 域），但现无门禁 → P1 直接启用 |
@@ -400,3 +400,4 @@ X 表多数是原则性拒绝（X1–X3、X5、X6、X9、X11）——判据不�
 | 2026-11-27 | P0 实测修订：§2 更正 N1 / N2 行数字节数，重写 N11，新增 N15（Rust locale 是独立小目录）、N16（12 处硬编码 locale 路径）、N17（`src/tools` 与特性 id 相交现状红）；§3.2 补全 13 域叶子键数（合计 2,082）；§3.5 / §4.4 / §5.5 收窄「命令层薄」到「SQL 与事务」（实测仅 1 处 SQL）；§4.1 S1 / S6 / S7 与 §7 G4 / G9 改写（撤销 Rust 目录化，G9 改为 Rust 目录内双语一致）；§5.1 增补硬编码路径改动面；§9 A1 / A8 对齐；§10 新增 X10 及重开条件；§12 阶段表更新（P1 仅前端、P4 降为低风险） | P0-1 / P0-2 / P0-3 / P0-4 实测；P0-6 规则（结论与取证冲突先改规格） |
 | 2026-11-27 | P1c 落地修订：§4.1 S9 改口径（`translateKey` 入参**保持 `string`**，收窄实测连带 38 文件 / 83 处动态键调用报错，与 I1 冲突；字面量键改由 G11 脚本兜底）；§7 G1 / G2 / G3 / G11 标记已落地并改写 G11 断言范围；§12 P1 阶段补 G11 与测试收敛 | P1c-6 / P1c-7 实测；I1 公开 API 不变 |
 | 2026-11-27 | P2a 落地修订：§7 G5 改口径——「`src/tools/*/meta.ts` 与目录一一对应」收窄为「**已登记**条目必须合规」，无 `meta.ts` 的目录视为未接入草稿（glob 收集不到即不显示，属合法状态），并引入 `error` / `warn` 两档分级（草稿、`order` 缺失/重复、缺 `keywords` 降为 warn）；§7 G5 标记已落地 | P2a-7 实测；用户口径：功能未完成不想接入属正常行为，门禁不得拦 |
+| 2026-11-27 | P2b 落地修订：§4.2 C3 / C4 补「`id` 可用本文件导出的常量」与「默认落地页须从 `getBuiltinPages()` 剔除」；§7 G6 改为与 G5 同口径的两档分级并标记已落地 | P2b-1 / P2b-3 / P2b-4 实测；`builtinPages` 原为 8 项 + overview 单列，glob 收 9 个后必须显式剔除，否则默认页漏进导航 |

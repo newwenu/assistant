@@ -103,6 +103,11 @@ const PHASE1 = [
     commands: [`"${process.execPath}" scripts/check-tool-registry.mjs`],
   },
   {
+    id: "settings-registry",
+    label: "设置注册表",
+    commands: [`"${process.execPath}" scripts/check-settings-registry.mjs`],
+  },
+  {
     id: "i18n",
     label: "文案",
     commands: [

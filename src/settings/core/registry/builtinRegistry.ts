@@ -1,14 +1,5 @@
-import {
-  SettingOutlined,
-  FormatPainterOutlined,
-  ThunderboltOutlined,
-  ApiOutlined,
-  RobotOutlined,
-  DatabaseOutlined,
-  CloudServerOutlined,
-  InfoCircleOutlined,
-} from "@ant-design/icons";
-import { definePage } from "./definePage";
+import overviewPage, { DEFAULT_SETTINGS_PAGE_ID } from "./pages/overview";
+import { AGENT_SETTINGS_PAGE_ID } from "./pages/agents";
 import { insertUnique as insertUniqueEntry } from "../runtime/insertUnique";
 import type {
   SettingDefinition,
@@ -17,161 +8,30 @@ import type {
 } from "../field/fieldRegistry";
 import type {
   SettingsCategoryId,
-  SettingsPageId,
   SettingsPageManifest,
 } from "../types/pageTypes";
 import type { ConfSlot } from "../types/confSlot";
 
-export const DEFAULT_SETTINGS_PAGE_ID: SettingsPageId = "overview";
+export { DEFAULT_SETTINGS_PAGE_ID, AGENT_SETTINGS_PAGE_ID };
 
-/** 代理模式设置页 id：会话面板的「去设置编辑」按此跳转，避免两处各写一份字面量。 */
-export const AGENT_SETTINGS_PAGE_ID: SettingsPageId = "agents";
+interface PageModule {
+  default: SettingsPageManifest;
+}
 
-const overview = definePage({
-  id: "overview",
-  categoryId: "general",
-  label: "common.navigation.settings",
-  keywords: ["overview", "dashboard", "总览", "仪表盘"],
-  icon: SettingOutlined,
-  order: 0,
-  load: () =>
-    import("../../overview/SettingsOverview").then((m) => ({
-      default: m.SettingsOverview,
-    })),
+const pageModules = import.meta.glob<PageModule>("./pages/*.ts", {
+  eager: true,
 });
 
-const general = definePage({
-  id: "general",
-  categoryId: "general",
-  label: "common.navigation.general.title",
-  keywords: ["language", "launch", "tray", "top", "startup"],
-  icon: SettingOutlined,
-  order: 10,
-  load: () =>
-    import("../../pages/GeneralSettings").then((m) => ({
-      default: m.GeneralSettings,
-    })),
-});
+function byPageOrder(a: SettingsPageManifest, b: SettingsPageManifest): number {
+  if (a.order !== b.order) return a.order - b.order;
+  return a.id.localeCompare(b.id);
+}
 
-const appearance = definePage({
-  id: "appearance",
-  categoryId: "general",
-  label: "common.navigation.appearance.title",
-  keywords: ["mascot", "渲染", "颜色"],
-  icon: FormatPainterOutlined,
-  order: 20,
-  load: () =>
-    import("../../pages/AppearanceSettings").then((m) => ({
-      default: m.AppearanceSettings,
-    })),
-});
-
-const shortcuts = definePage({
-  id: "shortcuts",
-  categoryId: "general",
-  label: "common.navigation.shortcuts.title",
-  keywords: ["keyboard", "shortcut", "keybinding", "hotkey"],
-  icon: ThunderboltOutlined,
-  order: 30,
-  load: () =>
-    import("../../pages/ShortcutSettings").then((m) => ({
-      default: m.ShortcutSettings,
-    })),
-});
-
-const providers = definePage({
-  id: "providers",
-  categoryId: "provider",
-  label: "common.navigation.providers.title",
-  keywords: ["provider", "api", "model", "openai", "preset"],
-  icon: ApiOutlined,
-  order: 40,
-  emptyPage: true,
-  load: () =>
-    import("../../provider/ProviderManager").then((m) => ({
-      default: m.ProviderManager,
-    })),
-});
-
-const agents = definePage({
-  id: AGENT_SETTINGS_PAGE_ID,
-  categoryId: "provider",
-  label: "common.navigation.agents.title",
-  keywords: ["agent", "mode", "kind", "quick", "deep"],
-  icon: RobotOutlined,
-  order: 50,
-  emptyPage: true,
-  load: () =>
-    import("../../pages/agentMode").then((m) => ({
-      default: m.AgentModeSettings,
-    })),
-});
-
-const mcpServers = definePage({
-  id: "mcp-servers",
-  categoryId: "provider",
-  label: "common.navigation.mcp.title",
-  keywords: ["mcp", "server", "stdio", "tool", "外部工具", "服务"],
-  icon: CloudServerOutlined,
-  order: 55,
-  emptyPage: true,
-  load: () =>
-    import("../../mcp/McpServerSettings").then((m) => ({
-      default: m.McpServerSettings,
-    })),
-});
-
-const about = definePage({
-  id: "about",
-  categoryId: "about",
-  label: "common.navigation.about.title",
-  keywords: ["version", "rustc", "build", "about"],
-  icon: InfoCircleOutlined,
-  order: 70,
-  load: () =>
-    import("../../pages/AboutSettings").then((m) => ({
-      default: m.AboutSettings,
-    })),
-});
-
-const resource = definePage({
-  id: "resource",
-  categoryId: "general",
-  label: "common.navigation.resource.title",
-  keywords: [
-    "storage",
-    "attachment",
-    "orphan",
-    "disk",
-    "存储",
-    "附件",
-    "孤儿",
-    "resource",
-    "process",
-    "cpu",
-    "memory",
-    "资源",
-    "进程",
-  ],
-  icon: DatabaseOutlined,
-  order: 60,
-  emptyPage: true,
-  load: () =>
-    import("../../pages/StorageSettings").then((m) => ({
-      default: m.StorageSettings,
-    })),
-});
-
-const builtinPages: readonly SettingsPageManifest[] = [
-  general,
-  appearance,
-  shortcuts,
-  providers,
-  agents,
-  mcpServers,
-  resource,
-  about,
-];
+/** 默认落地页只在 pageMap 中可见（`/settings/overview`），不进分类导航与命令面板。 */
+const builtinPages: readonly SettingsPageManifest[] = Object.values(pageModules)
+  .map((module) => module.default)
+  .filter((page) => page.id !== DEFAULT_SETTINGS_PAGE_ID)
+  .sort(byPageOrder);
 
 export interface BuiltinCategory {
   id: SettingsCategoryId;
@@ -273,7 +133,7 @@ export function getSettingTypeRenderer(
 }
 
 export function getOverviewPage(): SettingsPageManifest {
-  return overview;
+  return overviewPage;
 }
 
 export function getBuiltinPages(): readonly SettingsPageManifest[] {

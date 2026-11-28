@@ -81,11 +81,19 @@
 
 ### P2b 设置页注册表
 
-- [ ] P2b-1 9 个设置页各建 `src/settings/core/registry/pages/<id>.ts`，默认导出 `definePage(...)`
+- [x] P2b-1 9 个设置页各建 `src/settings/core/registry/pages/<id>.ts`，默认导出 `definePage(...)`
 - [ ] P2b-2 章节定义拆到 `sections.ts`，配置槽定义拆到 `confSlots.ts`
-- [ ] P2b-3 `builtinRegistry.ts` 改为 glob 收集 + 按 `order` 排序（`id` 兜底），删除 `definePage` 字面量
-- [ ] P2b-4 新增 `scripts/check-settings-registry.mjs`（G6）
-- [ ] P2b-5 A5 判定：9 页全部由文件提供；顺序一致；`order` 唯一
+- [x] P2b-3 `builtinRegistry.ts` 改为 glob 收集 + 按 `order` 排序（`id` 兜底），删除 `definePage` 字面量
+- [x] P2b-4 新增 `scripts/check-settings-registry.mjs`（G6）
+- [x] P2b-5 A5 判定：9 页全部由文件提供；顺序一致；`order` 唯一
+
+> P2b 实测（2026-11-27，P2b-2 除外）：
+> ① 页面文件化：9 个文件 `pages/{overview,general,appearance,shortcuts,providers,agents,mcp-servers,resource,about}.ts`，`order` 照抄 0/10/20/30/40/50/55/60/70；`builtinRegistry.ts` 305 行 → 166 行，`definePage` 字面量 9 → 0。
+> ② 默认落地页处理（方案 A）：`overview` 不进 `builtinPages`，只由 `getOverviewPage()` 静态导出并进入 `pageMap`，与改造前「`builtinPages` 只有 8 项 + `[getOverviewPage(), ...pages]` 拼 pageMap」完全等价；过滤条件用既有常量 `DEFAULT_SETTINGS_PAGE_ID`，`SettingsPageManifest` 类型零改动。
+> ③ 常量归属：`DEFAULT_SETTINGS_PAGE_ID` / `AGENT_SETTINGS_PAGE_ID` 移到各自页面文件（`pages/overview.ts` / `pages/agents.ts`）并在 `builtinRegistry.ts` 原地 `export {}` 转发，4 个外部引用（`pageRegistry` / `ConversationView` 等）零改动，且避免「页面文件反向依赖注册表」的循环。
+> ④ 等价校验：`settingsSnapshot.golden.test.ts` / `confSlotContract.test.ts` / `startupBoundary.test.ts` 全绿（178 项），快照零差异。
+> ⑤ G6 分级：**error** = 页面文件未默认导出 `definePage` / 缺 `categoryId` `label` `icon` `load` / `id` 无法解析或与文件名不一致 / `id` 重复 / `builtinRegistry.ts` 残留 `definePage(` 或未用 `import.meta.glob` / 未把 `DEFAULT_SETTINGS_PAGE_ID` 从 `getBuiltinPages()` 剔除（默认页会漏进导航）；**warn** = `order` 未声明或重复 / 缺 `keywords`。实测 9 页零 error、零 warn。
+> ⑥ 顺序快照：`src/settings/__tests__/pageRegistryOrder.test.ts` 固化改造前 8 页序列与 9 个 order 值，断言 `order` 唯一。
 
 ### P2c 关闭态复核
 
