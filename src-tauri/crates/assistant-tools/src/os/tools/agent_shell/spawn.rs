@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::runtime::scratch::ToolScratchStore;
+use crate::contract::scratch::ToolScratchStore;
 use crate::sandbox::SandboxPlan;
 
 use super::schema::ShellInput;

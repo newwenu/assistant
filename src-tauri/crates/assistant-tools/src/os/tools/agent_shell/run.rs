@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use crate::context::ToolUseContext;
+use crate::contract::scratch::ToolScratchStore;
 use crate::result::{ToolErrorKind, ToolResult};
-use crate::runtime::scratch::ToolScratchStore;
 use crate::sandbox::{
     self, KillHandle, SandboxChild, SandboxDimension, SandboxEnforcement, SandboxError,
     SandboxProbe,

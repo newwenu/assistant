@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 use crate::context::ToolUseContext;
+use crate::contract::args::optional_u64;
 use crate::os::footer;
 use crate::os::output::human_bytes;
 use crate::os::path;
@@ -15,7 +16,6 @@ use crate::r#trait::{
     ValidationResult,
 };
 use crate::result::ToolResult;
-use crate::runtime::args::optional_u64;
 use crate::storage::{
     ReadReceipt, ReadReceiptKey, ReadReceiptStore, DEFAULT_LINE_WINDOW_MAX_CHARS,
 };

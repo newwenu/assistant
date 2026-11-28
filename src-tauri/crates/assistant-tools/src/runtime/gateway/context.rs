@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::approval_key::ApprovalKey;
 use super::stores::redact_resource;
 use crate::context::ToolUseContext;
-use crate::os::path::{workspace_membership, WorkspaceMembership};
+use crate::contract::path::{workspace_membership, WorkspaceMembership};
 use crate::policy::{PermissionEffect, PermissionRule, ResolvedPermissionPolicy, RuleOrigin};
 use crate::r#trait::{ApprovalPreview, BehaviorHints, PermissionIntent, Tool, ToolTier};
 use crate::sandbox::SandboxEnforcement;
@@ -421,7 +421,7 @@ mod tests {
         // 入参按契约必须已归一，且必须与 `ensure_within_root` 用同一个归一函数：
         // `std::fs::canonicalize` 在 Windows 会带 `\\?\` 前缀、macOS 的 `/var` 是指向
         // `/private/var` 的符号链接，两种形态都会与根比较不上而被误判成「区外」。
-        let root = crate::os::path::canonicalize_lenient(dir.path()).expect("canonical root");
+        let root = crate::contract::path::canonicalize_lenient(dir.path()).expect("canonical root");
         let context = context_with_root(&root);
         let inside = root.join("a.txt");
         std::fs::write(&inside, b"x").unwrap();

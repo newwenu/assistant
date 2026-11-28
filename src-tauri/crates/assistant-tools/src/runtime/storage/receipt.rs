@@ -103,7 +103,8 @@ impl ReadReceiptStore for InMemoryReadReceiptStore {
     }
 
     async fn invalidate_path(&self, path: &Path) {
-        self.receipts
-            .retain(|key, _| !crate::os::path::is_component_prefix(Path::new(&key.path), path));
+        self.receipts.retain(|key, _| {
+            !crate::contract::path::is_component_prefix(Path::new(&key.path), path)
+        });
     }
 }

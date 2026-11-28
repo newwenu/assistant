@@ -5,10 +5,8 @@ pub mod mcp;
 pub mod os;
 pub mod sandbox;
 
-pub use contract::{catalog, context, definition, escalation, r#trait, result};
-pub use runtime::{
-    args, compact, exec, gateway, pipeline, policy, question, registry, scratch, storage,
-};
+pub use contract::{args, catalog, context, definition, escalation, r#trait, result, scratch};
+pub use runtime::{compact, exec, gateway, pipeline, policy, question, registry, storage};
 
 pub use catalog::*;
 pub use context::*;

@@ -127,7 +127,9 @@ fn canonical_path_for_key(raw: &str) -> Option<String> {
     }
     let path = Path::new(trimmed);
     let canonical = dunce::canonicalize(path)
-        .or_else(|_| crate::os::path::canonicalize_lenient(path).map_err(std::io::Error::other))
+        .or_else(|_| {
+            crate::contract::path::canonicalize_lenient(path).map_err(std::io::Error::other)
+        })
         .ok()?;
     canonical.to_str().map(str::to_string)
 }

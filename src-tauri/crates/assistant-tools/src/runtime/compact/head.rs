@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::os::output::human_bytes;
+use crate::contract::output::human_bytes;
 use crate::result::{ToolErrorKind, ToolResult};
 
 use super::access::{args_str, data_bool, data_str, data_u64};

@@ -16,7 +16,7 @@ pub(crate) mod proof;
 
 use std::path::Path;
 
-use crate::runtime::storage::{dir_tree_stats, purge_tree_files, DirStats, PurgeReport};
+use crate::contract::storage::{dir_tree_stats, purge_tree_files, DirStats, PurgeReport};
 
 /// 落盘索引文件的扩展名（`format::index_file_name` 的唯一后缀）。
 const INDEX_SUFFIX: &str = ".idx";

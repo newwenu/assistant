@@ -1,9 +1,6 @@
-mod naming;
 mod preview;
 mod receipt;
-mod retention;
 mod sink;
-mod tree;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -11,10 +8,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 
-use self::naming::{result_file_name, safe_component, unique_prefix};
 use self::sink::FileSpillSink;
+use crate::contract::storage::{result_file_name, safe_component, unique_prefix};
 
-pub use naming::{scratch_root_for, session_namespace};
+pub use crate::contract::storage::{
+    cleanup_expired_results, collect_expired, delete_candidates, CleanupReport, DeleteReport,
+    ExpiredCandidate,
+};
+pub use crate::contract::storage::{result_stats, DirStats, PersistedRef, PurgeReport};
+pub use crate::contract::storage::{scratch_root_for, session_namespace};
 pub use preview::{
     persisted_reference, persisted_reference_from_tail, select_persist_targets,
     select_persist_targets_with_limits, PER_ROUND_LIMIT_CHARS, PER_TOOL_LIMIT_CHARS, PREVIEW_CHARS,
@@ -24,16 +26,10 @@ pub use receipt::{
     InMemoryReadReceiptStore, ReadReceipt, ReadReceiptKey, ReadReceiptStore,
     DEFAULT_LINE_WINDOW_MAX_CHARS,
 };
-pub use retention::{
-    cleanup_expired_results, collect_expired, delete_candidates, CleanupReport, DeleteReport,
-    ExpiredCandidate,
-};
 pub use sink::{
     OutputEncoding, OutputStream, SpilledOutput, ToolResultSink, ENCODING_PROBE_BYTES,
     MAX_SPILL_BYTES, SPILL_TRUNCATED_MARKER, STDERR_RING_CHARS,
 };
-pub(crate) use tree::{dir_tree_stats, purge_tree_files};
-pub use tree::{result_stats, DirStats, PurgeReport};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PersistToolResult {
@@ -42,27 +38,6 @@ pub struct PersistToolResult {
     /// 会话 id；用于目录命名空间（I46 compact §2.9 D9）。`None` 归入共享桶。
     pub session_id: Option<String>,
     pub content: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PersistedRef {
-    /// 绝对路径：内部 IO、条目统计与测试都以它为入口（I73 §3.6 R4）。
-    pub path: String,
-    pub bytes: usize,
-}
-
-impl PersistedRef {
-    /// 模型可见的引用（I73 §3.6 R1）：由 `path` 的文件名派生，不新增字段、不改落盘格式。
-    ///
-    /// 映射是结构性恒等式而非查表——落盘文件平铺在会话命名空间目录下，
-    /// 因此 `tool_output_root.join(file_name)` 就是原路径（I73 §3.7）。
-    pub fn model_ref(&self) -> String {
-        let file_name = Path::new(&self.path)
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.path.clone());
-        crate::os::path::tool_output_ref(&file_name)
-    }
 }
 
 #[async_trait]

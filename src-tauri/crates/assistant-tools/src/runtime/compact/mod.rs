@@ -158,7 +158,7 @@ mod tests {
     /// 门禁 4（round-trip）：渲染出的三态提示必须能被 `parse_truncation` 原样读回。
     #[test]
     fn rendered_truncation_notice_round_trips_across_strategies() {
-        use crate::os::output::{truncate_output, OutputLimits, TruncationStrategy};
+        use crate::contract::output::{truncate_output, OutputLimits, TruncationStrategy};
 
         let text = "one\ntwo\nthree\nfour\n";
         for strategy in [

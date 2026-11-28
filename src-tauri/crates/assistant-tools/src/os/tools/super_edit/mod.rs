@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use crate::context::ToolUseContext;
+use crate::contract::args::{optional_bool, optional_u64, required_u64};
 use crate::os::agent_read::{file_revision, LINE_NUMBER_SEPARATOR, LINE_NUMBER_WIDTH};
 use crate::os::footer;
 use crate::os::path;
@@ -28,7 +29,6 @@ use crate::r#trait::{
     ValidationResult,
 };
 use crate::result::ToolResult;
-use crate::runtime::args::{optional_bool, optional_u64, required_u64};
 use crate::storage::{
     ReadReceipt, ReadReceiptKey, ReadReceiptStore, DEFAULT_LINE_WINDOW_MAX_CHARS,
 };

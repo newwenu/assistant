@@ -541,7 +541,7 @@ mod tests {
         let real = dir.path().join("real");
         std::fs::create_dir(&real).expect("create real dir");
         let link = dir.path().join("link");
-        if !crate::os::test_support::link::dir_link(&real, &link) {
+        if !crate::contract::test_support::link::dir_link(&real, &link) {
             return;
         }
         let context = context_with_root(&link);

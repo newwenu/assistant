@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 
-use crate::os::footer;
+use super::footer;
 
 /// 裁切方向（I46 compact §2.7 D7）。
 ///

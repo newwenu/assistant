@@ -2,10 +2,10 @@ use globset::GlobSet;
 use grep_searcher::Encoding as SearcherEncoding;
 use serde_json::Value;
 
+use crate::contract::args::optional_u64;
 use crate::os::agent_glob;
 use crate::os::path;
 use crate::os::text_encoding::parse_optional_encoding;
-use crate::runtime::args::optional_u64;
 
 use super::{DEFAULT_CONTEXT, MAX_CONTEXT};
 

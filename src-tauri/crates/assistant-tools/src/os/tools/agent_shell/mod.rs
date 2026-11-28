@@ -18,12 +18,12 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 use crate::context::ToolUseContext;
+use crate::contract::scratch::ToolScratchStore;
 use crate::r#trait::{
     ApprovalPreview, BehaviorHints, PermissionIntent, Tool, ToolAudience, ToolTier,
     ValidationResult,
 };
 use crate::result::ToolResult;
-use crate::runtime::scratch::ToolScratchStore;
 use crate::sandbox::{SandboxEnforcement, SandboxProbe};
 use crate::storage::ToolResultStorage;
 

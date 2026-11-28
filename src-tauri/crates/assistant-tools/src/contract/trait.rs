@@ -4,7 +4,8 @@ use serde_json::Value;
 
 use crate::context::ToolUseContext;
 use crate::result::ToolResult;
-use crate::sandbox::SandboxEnforcement;
+
+use super::sandbox::SandboxEnforcement;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

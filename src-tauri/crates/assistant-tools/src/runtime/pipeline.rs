@@ -7,12 +7,12 @@ use serde_json::Value;
 use crate::catalog::ToolCatalog;
 use crate::compact::{args_preview, build_compact, ToolResultCompact};
 use crate::context::ToolUseContext;
+use crate::contract::args;
 use crate::exec::{self, DEFAULT_TOOL_TIMEOUT};
 use crate::gateway::{AuditOutcome, GatewayDecision, ToolGateway};
 use crate::policy::ResolvedPermissionPolicy;
 use crate::registry::ToolRegistry;
 use crate::result::{ToolErrorKind, ToolResult};
-use crate::runtime::args;
 use crate::storage::{
     persisted_reference, select_persist_targets_with_limits, PersistToolResult, PersistedRef,
     ToolResultStorage,

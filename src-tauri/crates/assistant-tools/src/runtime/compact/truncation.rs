@@ -1,5 +1,5 @@
 use super::types::{PersistedInfo, TruncatedInfo, TruncatedUnit};
-use crate::os::footer;
+use crate::contract::footer;
 
 /// `[truncated: showing 2 of 4 lines, 8 of 100 bytes]` → 三态。
 ///
