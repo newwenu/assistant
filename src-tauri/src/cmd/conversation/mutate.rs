@@ -155,16 +155,19 @@ fn patch_conversation_blocking(
             Some(path) => assistant_tools::redact_resource(path),
             None => "none".to_string(),
         };
-        if let Err(err) = tx.execute(
-            "INSERT INTO permission_audit (tool, action, resource, outcome, at_millis)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            rusqlite::params![
-                "workspace",
-                "switch",
+        if let Err(err) = assistant_storage::ops::permission::append_audit(
+            &tx,
+            &assistant_storage::ops::permission::AuditRecord {
+                tool: "workspace".to_string(),
+                action: "switch".to_string(),
                 resource,
-                "allowed",
-                Utc::now().timestamp_millis()
-            ],
+                outcome: "allowed".to_string(),
+                at_millis: Utc::now().timestamp_millis(),
+                conversation_id: None,
+                turn_id: None,
+                iteration: None,
+                source: None,
+            },
         ) {
             log::warn!("workspace switch audit write failed: {err}");
         }

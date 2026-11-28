@@ -1,32 +1,9 @@
 use log::info;
-use rusqlite::{params, Connection};
+use rusqlite::Connection;
 use std::path::Path;
 
 use crate::agent_modes;
 use crate::migrations;
-
-/// 按保留期删除 `permission_audit` 的过期行，返回删除行数。
-///
-/// `retention_days = 0` 表示不清理（与 `result_retention_days` 的「0 = 禁用」一致）。
-/// 审计是只追加表，没有删除机制就会随使用时间单调增长；清理只在启动时跑一次，
-/// 不做后台定时，避免与工具决策的高频写入争用同一把连接锁。
-///
-/// `now_millis` 由调用方注入而非内部取时钟：边界行为可在单测里确定性验证。
-pub fn cleanup_expired_audit(
-    conn: &Connection,
-    retention_days: u32,
-    now_millis: i64,
-) -> Result<usize, String> {
-    if retention_days == 0 {
-        return Ok(0);
-    }
-    let cutoff = now_millis.saturating_sub(i64::from(retention_days) * 86_400_000);
-    conn.execute(
-        "DELETE FROM permission_audit WHERE at_millis < ?1",
-        params![cutoff],
-    )
-    .map_err(|e| e.to_string())
-}
 
 pub fn init_db(db_path: &Path) -> Result<Connection, String> {
     init_db_localized(db_path, &|key| key.to_string())
@@ -154,8 +131,8 @@ pub fn init_db_localized(
         );
 
         -- 审批授权与审计（D14）：幂等建表，不做 ALTER 迁移。
-        -- `grant_key` 为 `ApprovalKey` 的规范 JSON；审计只追加不更新，
-        -- 过期行由 `cleanup_expired_audit` 按保留期删除。
+        -- 本文件只负责表结构；`grant_key` 的编码、增删改查与清理全在 `ops::permission`，
+        -- 过期行由 `ops::permission::cleanup_expired_audit` 按保留期删除。
         -- 归属坐标（conversation_id / turn_id / iteration）必须与决策同行落库：
         -- 靠时间戳事后关联不可行（毫秒既非唯一标识也不单调）。
         CREATE TABLE IF NOT EXISTS permission_grants (
@@ -572,54 +549,6 @@ fn migrate_chain_parent_ids(_conn: &Connection) -> Result<(), String> {
 #[cfg(test)]
 mod audit_retention_tests {
     use super::*;
-
-    fn temp_conn() -> (Connection, tempfile::TempDir) {
-        let dir = tempfile::tempdir().unwrap();
-        let conn = init_db(&dir.path().join("audit.db")).unwrap();
-        (conn, dir)
-    }
-
-    fn insert(conn: &Connection, at_millis: i64) {
-        conn.execute(
-            "INSERT INTO permission_audit (tool, action, resource, outcome, at_millis)
-             VALUES ('agent_write', 'write', '…/a.txt', 'allowed', ?1)",
-            params![at_millis],
-        )
-        .unwrap();
-    }
-
-    fn count(conn: &Connection) -> i64 {
-        conn.query_row("SELECT COUNT(*) FROM permission_audit", [], |row| {
-            row.get(0)
-        })
-        .unwrap()
-    }
-
-    /// `0` 是「不清理」而不是「删光」：与 `result_retention_days` 的约定一致。
-    #[test]
-    fn zero_retention_keeps_everything() {
-        let (conn, _dir) = temp_conn();
-        insert(&conn, 0);
-        assert_eq!(
-            cleanup_expired_audit(&conn, 0, 10_000_000_000_000).unwrap(),
-            0
-        );
-        assert_eq!(count(&conn), 1);
-    }
-
-    /// 边界行（恰好 `retention_days` 天前）必须保留：判据是严格早于截断点。
-    #[test]
-    fn deletes_rows_older_than_cutoff_and_keeps_boundary() {
-        let (conn, _dir) = temp_conn();
-        let day = 86_400_000i64;
-        let now = 100 * day;
-        insert(&conn, now - 91 * day);
-        insert(&conn, now - 90 * day);
-        insert(&conn, now);
-
-        assert_eq!(cleanup_expired_audit(&conn, 90, now).unwrap(), 1);
-        assert_eq!(count(&conn), 2);
-    }
 
     /// 存量库没有归属列时必须由迁移补齐：`CREATE TABLE IF NOT EXISTS` 不会改结构。
     #[test]

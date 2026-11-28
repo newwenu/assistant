@@ -6,7 +6,7 @@ use crate::boot::ctx::StartupCtx;
 use crate::boot::resources::{CapErr, CapValue};
 use crate::db_state::DbState;
 use assistant_storage::attachment_store::AttachmentStore;
-use assistant_storage::db;
+use assistant_storage::ops::permission;
 use assistant_tools::cleanup_expired_results;
 
 /// 审计裁剪 + 工具结果清理 + 附件临时区清理：纯本地 I/O，放在首帧之后执行，失败只降档不阻断。
@@ -21,7 +21,11 @@ pub fn build(ctx: &StartupCtx<'_>) -> Result<CapValue, CapErr> {
         .0
         .lock()
         .map_err(|e| CapErr::build("storage_maintenance", format!("db lock: {e}")))?;
-    match db::cleanup_expired_audit(&conn, retention_days, chrono::Utc::now().timestamp_millis()) {
+    match permission::cleanup_expired_audit(
+        &conn,
+        retention_days,
+        chrono::Utc::now().timestamp_millis(),
+    ) {
         // 零删除是常态：`info` 只留给真有动作的那次，常态在 dev 档留一行「已跑过」，
         // 否则排查「清理到底有没有执行」时无从判断。
         Ok(0) => {

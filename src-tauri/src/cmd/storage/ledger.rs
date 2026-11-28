@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::db_state::DbState;
 use crate::protocol::dto::{AttachmentSummary, ConversationAttachmentSummary};
-use assistant_storage::attachment_store::{self, AttachmentEntry};
+use assistant_storage::attachment_store::AttachmentEntry;
 
 use super::entries::BreakdownBase;
 
@@ -22,37 +22,25 @@ pub(super) struct ConvAttachmentRow {
 }
 
 /// 一次连接、一条 JOIN 拿全：标题与 `updated_at` 随行带回，避免逐会话回查（N+1）。
+///
+/// SQL 归口在 `ops::ledger`；这里只取锁并做领域结构 → DTO 字段的装配。
 pub(super) fn load_attachment_refs(db: &DbState) -> Result<AttachmentRefs, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-
-    let referenced = attachment_store::get_all_referenced_attachment_ids(&conn)?
-        .into_iter()
-        .collect();
-
-    let mut stmt = conn
-        .prepare(
-            "SELECT ar.conversation_id, ar.attachment_id, \
-                    COALESCE(c.title, ar.conversation_id), COALESCE(c.updated_at, 0) \
-             FROM attachment_refs ar \
-             LEFT JOIN conversations c ON c.id = ar.conversation_id \
-             ORDER BY ar.conversation_id",
-        )
-        .map_err(|e| e.to_string())?;
-
-    let rows = stmt
-        .query_map([], |row| {
-            Ok(ConvAttachmentRow {
-                conversation_id: row.get(0)?,
-                attachment_id: row.get(1)?,
-                title: row.get(2)?,
-                updated_at: row.get(3)?,
+    let refs =
+        assistant_storage::ops::ledger::load_attachment_refs(&conn).map_err(|e| e.to_string())?;
+    Ok(AttachmentRefs {
+        referenced: refs.referenced,
+        rows: refs
+            .rows
+            .into_iter()
+            .map(|row| ConvAttachmentRow {
+                conversation_id: row.conversation_id,
+                attachment_id: row.attachment_id,
+                title: row.title,
+                updated_at: row.updated_at,
             })
-        })
-        .map_err(|e| e.to_string())?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())?;
-
-    Ok(AttachmentRefs { referenced, rows })
+            .collect(),
+    })
 }
 
 fn summary(entry: &AttachmentEntry) -> AttachmentSummary {

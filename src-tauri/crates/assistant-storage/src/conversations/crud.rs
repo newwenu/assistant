@@ -85,13 +85,8 @@ pub fn delete_conversation(conn: &Connection, id: &str) -> Result<(), String> {
         params![id],
     )
     .map_err(|e| e.to_string())?;
-    // 会话级授权随会话删除级联清理：`s:<conversationId>|<key>` 前缀由 Rust 侧唯一维护。
-    let session_prefix = format!("s:{id}|");
-    tx.execute(
-        "DELETE FROM permission_grants WHERE instr(grant_key, ?1) = 1",
-        params![session_prefix],
-    )
-    .map_err(|e| e.to_string())?;
+    // 会话级授权随会话删除级联清理：前缀编码与 SQL 归口在 `ops::permission`。
+    crate::ops::permission::clear_session_grants(&tx, id).map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(())
 }

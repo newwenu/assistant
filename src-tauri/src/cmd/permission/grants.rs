@@ -1,12 +1,13 @@
+use assistant_storage::ops::permission as permission_ops;
 use assistant_tools::{ApprovalKey, ApprovalScope, GrantScope};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::Connection;
 use tauri::{command, AppHandle, Manager};
 
 use crate::adapters::{decode_grant_key, encode_grant_key};
 use crate::protocol::{GrantScopeDto, PermissionGrantDto, SetGrantScopeArgsDto};
 
 use super::audit::{
-    audit_resource_from_key, write_grant_audit, GRANT_ACTION_CLEAR, GRANT_ACTION_REVOKE,
+    audit_resource_from_key, grant_audit_record, GRANT_ACTION_CLEAR, GRANT_ACTION_REVOKE,
     GRANT_ACTION_SCOPE, GRANT_AUDIT_NO_RESOURCE,
 };
 use super::{short_hash, tier_label};
@@ -76,34 +77,20 @@ fn grant_scope_summary(key_json: &str) -> String {
 pub fn list_permission_grants(app: AppHandle) -> Result<Vec<PermissionGrantDto>, String> {
     let state = app.state::<crate::db_state::DbState>();
     let conn = super::super::get_db_conn(&state)?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT grant_key, tool, created_at FROM permission_grants
-             ORDER BY created_at DESC",
-        )
-        .map_err(|e| e.to_string())?;
-    let rows = stmt
-        .query_map([], |row| {
-            let grant_key: String = row.get(0)?;
-            let tool: String = row.get(1)?;
-            let created_at: i64 = row.get(2)?;
-            Ok((grant_key, tool, created_at))
-        })
-        .map_err(|e| e.to_string())?;
+    let rows = permission_ops::list_grants(&conn).map_err(|e| e.to_string())?;
     let mut grants = Vec::new();
     for row in rows {
-        let (grant_key, tool, created_at) = row.map_err(|e| e.to_string())?;
-        let (scope, conversation_id, key_json) = decode_grant_key(&grant_key);
+        let (scope, conversation_id, key_json) = decode_grant_key(&row.grant_key);
         let scope = scope_to_dto(scope);
         let conversation_id = conversation_id.map(str::to_string);
         let scope_summary = grant_scope_summary(key_json);
         grants.push(PermissionGrantDto {
-            grant_key,
-            tool,
+            grant_key: row.grant_key,
+            tool: row.tool,
             scope,
             conversation_id,
             scope_summary,
-            created_at,
+            created_at: row.created_at,
         });
     }
     Ok(grants)
@@ -117,25 +104,10 @@ pub fn revoke_permission_grant(app: AppHandle, grant_key: String) -> Result<bool
     revoke_grant_row(&conn, &grant_key)
 }
 
-/// `revoke_permission_grant` 的纯库层实现（事务 + 审计都在这里，便于单测）。
+/// `revoke_permission_grant` 的库层入口（审计内容在这里组装，事务与 SQL 在存储层）。
 fn revoke_grant_row(conn: &Connection, grant_key: &str) -> Result<bool, String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    let affected = tx
-        .execute(
-            "DELETE FROM permission_grants WHERE grant_key = ?1",
-            params![grant_key],
-        )
-        .map_err(|e| e.to_string())?;
-    // 目标已不存在（并发撤销 / 已清除）时没有真实变更，不写审计行。
-    if affected > 0 {
-        write_grant_audit(
-            &tx,
-            GRANT_ACTION_REVOKE,
-            &audit_resource_from_key(grant_key),
-        );
-    }
-    tx.commit().map_err(|e| e.to_string())?;
-    Ok(affected > 0)
+    let audit = grant_audit_record(GRANT_ACTION_REVOKE, &audit_resource_from_key(grant_key));
+    permission_ops::revoke_grant(conn, grant_key, &audit).map_err(|e| e.to_string())
 }
 
 /// 修改已有授权的作用域（单事务 delete + insert）。
@@ -152,74 +124,21 @@ pub fn set_permission_grant_scope(
     move_grant_scope(&conn, &args)
 }
 
-/// `set_permission_grant_scope` 的纯库层实现（事务 + 审计都在这里，便于单测）。
+/// `set_permission_grant_scope` 的库层入口：目标键在这里编码，迁移与审计在存储层。
 fn move_grant_scope(conn: &Connection, args: &SetGrantScopeArgsDto) -> Result<bool, String> {
-    let (source_scope, _, key_json) = decode_grant_key(&args.grant_key);
-    let key_json = key_json.to_string();
-    let target_scope = scope_from_dto(args.scope);
-    let target_key = encode_grant_key(&key_json, target_scope, args.conversation_id.as_deref())?;
-    let source = conn
-        .query_row(
-            "SELECT tool, created_at FROM permission_grants WHERE grant_key = ?1",
-            params![args.grant_key],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
-        )
-        .optional()
-        .map_err(|e| e.to_string())?;
-    let Some((tool, created_at)) = source else {
-        return Ok(false);
-    };
-
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-
-    // 升级到全局时删除该键所有会话级行：全局已覆盖它们，保留只会产生同键多行。
-    if target_scope == GrantScope::Global && source_scope == GrantScope::Session {
-        let session_keys: Vec<String> = {
-            let mut stmt = tx
-                .prepare("SELECT grant_key FROM permission_grants")
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map([], |row| row.get::<_, String>(0))
-                .map_err(|e| e.to_string())?;
-            let mut keys = Vec::new();
-            for row in rows {
-                let key = row.map_err(|e| e.to_string())?;
-                let (scope, _, json) = decode_grant_key(&key);
-                if scope == GrantScope::Session && json == key_json {
-                    keys.push(key);
-                }
-            }
-            keys
-        };
-        for key in session_keys {
-            tx.execute(
-                "DELETE FROM permission_grants WHERE grant_key = ?1",
-                params![key],
-            )
-            .map_err(|e| e.to_string())?;
-        }
-    }
-
-    tx.execute(
-        "DELETE FROM permission_grants WHERE grant_key = ?1",
-        params![args.grant_key],
-    )
-    .map_err(|e| e.to_string())?;
-    tx.execute(
-        "INSERT OR IGNORE INTO permission_grants (grant_key, tool, created_at)
-         VALUES (?1, ?2, ?3)",
-        params![target_key, tool, created_at],
-    )
-    .map_err(|e| e.to_string())?;
+    let (_, _, key_json) = decode_grant_key(&args.grant_key);
+    let target_key = encode_grant_key(
+        key_json,
+        scope_from_dto(args.scope),
+        args.conversation_id.as_deref(),
+    )?;
     // `resource` 记**变更前**的源键（脱敏后）：追溯面板要能对上「哪一条授权被改了作用域」。
-    write_grant_audit(
-        &tx,
+    let audit = grant_audit_record(
         GRANT_ACTION_SCOPE,
         &audit_resource_from_key(&args.grant_key),
     );
-    tx.commit().map_err(|e| e.to_string())?;
-
-    Ok(true)
+    permission_ops::move_grant_scope(conn, &args.grant_key, &target_key, &audit)
+        .map_err(|e| e.to_string())
 }
 
 #[command]
@@ -229,23 +148,18 @@ pub fn clear_permission_grants(app: AppHandle) -> Result<(), String> {
     clear_grant_rows(&conn)
 }
 
-/// `clear_permission_grants` 的纯库层实现（事务 + 审计都在这里，便于单测）。
+/// `clear_permission_grants` 的库层入口：审计内容在这里组装，事务与 SQL 在存储层。
 fn clear_grant_rows(conn: &Connection) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    let affected = tx
-        .execute("DELETE FROM permission_grants", [])
-        .map_err(|e| e.to_string())?;
-    // 表本来就空时不写审计：没有变更就没有可追溯的管理动作。
-    if affected > 0 {
-        write_grant_audit(&tx, GRANT_ACTION_CLEAR, GRANT_AUDIT_NO_RESOURCE);
-    }
-    tx.commit().map_err(|e| e.to_string())?;
-    Ok(())
+    let audit = grant_audit_record(GRANT_ACTION_CLEAR, GRANT_AUDIT_NO_RESOURCE);
+    permission_ops::clear_grants(conn, &audit)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod grant_tests {
     use super::*;
+    use rusqlite::params;
 
     fn temp_conn() -> (Connection, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();

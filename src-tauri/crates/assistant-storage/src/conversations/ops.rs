@@ -385,11 +385,7 @@ pub fn purge_all(conn: &Connection) -> Result<(), String> {
     conn.execute("DELETE FROM conversations", [])
         .map_err(|e| e.to_string())?;
     // 会话全部清空后会话级授权全部失效；全局授权保留，直到用户撤销。
-    conn.execute(
-        "DELETE FROM permission_grants WHERE substr(grant_key, 1, 2) = 's:'",
-        [],
-    )
-    .map_err(|e| e.to_string())?;
+    crate::ops::permission::purge_session_grants(conn).map_err(|e| e.to_string())?;
     Ok(())
 }
 

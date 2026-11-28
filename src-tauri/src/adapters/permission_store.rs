@@ -1,12 +1,10 @@
+use assistant_storage::ops::permission::{self, AuditRecord, GrantScopeKind};
 use assistant_tools::{
     ApprovalKey, AuditEntry, AuditOutcome, GrantScope, PermissionAuditStore, PermissionGrantStore,
 };
 use async_trait::async_trait;
-use rusqlite::{params, Connection};
+use rusqlite::Connection;
 use tauri::Manager;
-
-const GLOBAL_PREFIX: &str = "g|";
-const SESSION_PREFIX: &str = "s:";
 
 fn with_conn<T>(
     app: &tauri::AppHandle,
@@ -21,36 +19,37 @@ fn grant_key_json(key: &ApprovalKey) -> Result<String, String> {
     serde_json::to_string(key).map_err(|e| e.to_string())
 }
 
-/// 按作用域编码存储主键：全局 `g|<json>`，会话级 `s:<conversationId>|<json>`。
+/// `GrantScope`（工具侧契约）→ 存储侧作用域：只做类型翻译，编码规则在 `ops::permission`。
+fn scope_kind(scope: GrantScope) -> GrantScopeKind {
+    match scope {
+        GrantScope::Global => GrantScopeKind::Global,
+        GrantScope::Session => GrantScopeKind::Session,
+    }
+}
+
+fn scope_from_kind(kind: GrantScopeKind) -> GrantScope {
+    match kind {
+        GrantScopeKind::Global => GrantScope::Global,
+        GrantScopeKind::Session => GrantScope::Session,
+    }
+}
+
+/// 按作用域编码存储主键：编码规则与 SQL 同处 `ops::permission`（G1）。
 pub(crate) fn encode_grant_key(
     json: &str,
     scope: GrantScope,
     conversation_id: Option<&str>,
 ) -> Result<String, String> {
-    match scope {
-        GrantScope::Global => Ok(format!("{GLOBAL_PREFIX}{json}")),
-        GrantScope::Session => {
-            let conversation_id = conversation_id
-                .ok_or_else(|| "session grant requires conversation id".to_string())?;
-            Ok(format!("{SESSION_PREFIX}{conversation_id}|{json}"))
-        }
-    }
+    permission::encode_grant_key(json, scope_kind(scope), conversation_id)
+        .map_err(|e| e.to_string())
 }
 
 /// 解析存储主键的「作用域前缀 + 键 JSON」。
 ///
 /// 历史无前缀行按 `global` 兼容读取，不迁移、不改写。
 pub(crate) fn decode_grant_key(raw: &str) -> (GrantScope, Option<&str>, &str) {
-    if let Some(rest) = raw.strip_prefix(GLOBAL_PREFIX) {
-        (GrantScope::Global, None, rest)
-    } else if let Some(rest) = raw.strip_prefix(SESSION_PREFIX) {
-        match rest.split_once('|') {
-            Some((conversation_id, json)) => (GrantScope::Session, Some(conversation_id), json),
-            None => (GrantScope::Global, None, raw),
-        }
-    } else {
-        (GrantScope::Global, None, raw)
-    }
+    let (kind, conversation_id, json) = permission::decode_grant_key(raw);
+    (scope_from_kind(kind), conversation_id, json)
 }
 
 pub(crate) fn outcome_str(outcome: AuditOutcome) -> &'static str {
@@ -87,24 +86,19 @@ impl PermissionGrantStore for DbPermissionGrantStore {
         let json = match grant_key_json(key) {
             Ok(json) => json,
             Err(e) => {
-                log::warn!("permission grant key encode failed: {e}");
+                log::warn!("permission grant key serialize failed: {e}");
                 return false;
             }
         };
-        let global = encode_grant_key(&json, GrantScope::Global, None)
-            .unwrap_or_else(|_| format!("{GLOBAL_PREFIX}{json}"));
+        let Ok(global) = encode_grant_key(&json, GrantScope::Global, None) else {
+            log::warn!("permission global grant key encode failed");
+            return false;
+        };
         let session = conversation_id
             .and_then(|id| encode_grant_key(&json, GrantScope::Session, Some(id)).ok())
             .unwrap_or_default();
         match with_conn(&self.app, |conn| {
-            let hits: i64 = conn
-                .query_row(
-                    "SELECT COUNT(*) FROM permission_grants WHERE grant_key = ?1 OR grant_key = ?2",
-                    params![global, session],
-                    |row| row.get(0),
-                )
-                .map_err(|e| e.to_string())?;
-            Ok(hits > 0)
+            permission::is_granted(conn, &global, &session).map_err(|e| e.to_string())
         }) {
             Ok(granted) => granted,
             Err(e) => {
@@ -124,13 +118,13 @@ impl PermissionGrantStore for DbPermissionGrantStore {
         let grant_key = encode_grant_key(&json, scope, conversation_id)?;
         let tool = key.tool.clone();
         with_conn(&self.app, |conn| {
-            conn.execute(
-                "INSERT OR REPLACE INTO permission_grants (grant_key, tool, created_at)
-                 VALUES (?1, ?2, ?3)",
-                params![grant_key, tool, chrono::Utc::now().timestamp_millis()],
+            permission::save_grant(
+                conn,
+                &grant_key,
+                &tool,
+                chrono::Utc::now().timestamp_millis(),
             )
-            .map_err(|e| e.to_string())?;
-            Ok(())
+            .map_err(|e| e.to_string())
         })
     }
 }
@@ -152,25 +146,19 @@ impl PermissionAuditStore for DbPermissionAuditStore {
     async fn log_decision(&self, entry: AuditEntry) -> Result<(), String> {
         let outcome = outcome_str(entry.outcome);
         let source = entry.source.map(|value| value.as_str());
+        let record = AuditRecord {
+            tool: entry.tool,
+            action: entry.action,
+            resource: entry.resource,
+            outcome: outcome.to_string(),
+            at_millis: entry.at_millis,
+            conversation_id: entry.conversation_id,
+            turn_id: entry.turn_id,
+            iteration: entry.iteration,
+            source: source.map(str::to_string),
+        };
         with_conn(&self.app, |conn| {
-            conn.execute(
-                "INSERT INTO permission_audit
-                   (tool, action, resource, outcome, at_millis, conversation_id, turn_id, iteration, source)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                params![
-                    entry.tool,
-                    entry.action,
-                    entry.resource,
-                    outcome,
-                    entry.at_millis,
-                    entry.conversation_id,
-                    entry.turn_id,
-                    entry.iteration.map(i64::from),
-                    source
-                ],
-            )
-            .map_err(|e| e.to_string())?;
-            Ok(())
+            permission::append_audit(conn, &record).map_err(|e| e.to_string())
         })
     }
 }

@@ -141,14 +141,9 @@ pub fn set_conversation_workspace(
 
 /// 删除该会话全部会话级授权（`s:<conversationId>|` 前缀），全局授权不动（I38h §6.2）。
 ///
-/// 与工作区写入同事务调用；按会话 id 前缀匹配，不按资源路径过滤。
+/// 与工作区写入同事务调用；前缀编码与 SQL 归口在 `ops::permission`。
 pub fn clear_session_grants(conn: &Connection, conversation_id: &str) -> Result<usize, String> {
-    let prefix = format!("s:{conversation_id}|");
-    conn.execute(
-        "DELETE FROM permission_grants WHERE instr(grant_key, ?1) = 1",
-        params![prefix],
-    )
-    .map_err(|e| e.to_string())
+    crate::ops::permission::clear_session_grants(conn, conversation_id).map_err(|e| e.to_string())
 }
 
 /// 读取会话工作区绑定值（空串 = 未配置）。会话不存在返回 `None`。

@@ -1,5 +1,6 @@
+use assistant_storage::ops::permission::{self as permission_ops, AuditRecord};
 use assistant_tools::{redact_resource, ApprovalKey, ApprovalScope, AuditEntry};
-use rusqlite::{params, params_from_iter, Connection};
+use rusqlite::Connection;
 use tauri::{command, AppHandle, Manager};
 
 use crate::adapters::outcome_str;
@@ -69,25 +70,21 @@ pub(super) fn audit_resource_from_key(grant_key: &str) -> String {
     }
 }
 
-/// 写一条授权管理审计行，调用方必须已开启事务（审计与授权变更同进同退）。
+/// 授权管理动作的审计行：`tool = "grant"`、`outcome = allowed`、无归属坐标。
 ///
-/// 失败只 `warn` 不返回错误：审计不得阻断业务（§3.6 与 §4 的边界）。
-/// 因此签名返回 `()`，调用点无法用 `?` 把写失败升级成前端可见错误。
-pub(super) fn write_grant_audit(conn: &Connection, action: &str, resource: &str) {
+/// 事务边界在存储层（与授权变更同进同退），这里只负责内容。
+pub(super) fn grant_audit_record(action: &str, resource: &str) -> AuditRecord {
     let entry = AuditEntry::allowed(GRANT_AUDIT_TOOL, action, resource);
-    if let Err(err) = conn.execute(
-        "INSERT INTO permission_audit
-           (tool, action, resource, outcome, at_millis, conversation_id, turn_id, iteration, source)
-         VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, NULL, NULL)",
-        params![
-            entry.tool,
-            entry.action,
-            entry.resource,
-            outcome_str(entry.outcome),
-            entry.at_millis
-        ],
-    ) {
-        log::warn!("permission grant audit write failed ({action}): {err}");
+    AuditRecord {
+        tool: entry.tool,
+        action: entry.action,
+        resource: entry.resource,
+        outcome: outcome_str(entry.outcome).to_string(),
+        at_millis: entry.at_millis,
+        conversation_id: None,
+        turn_id: None,
+        iteration: None,
+        source: None,
     }
 }
 
@@ -126,59 +123,27 @@ pub fn query_permission_audit(
     until: Option<i64>,
     offset: i64,
 ) -> Result<PermissionAuditPageDto, String> {
-    let mut sql = String::from(
-        "SELECT tool, action, resource, outcome, at_millis, conversation_id, turn_id, iteration, source \
-         FROM permission_audit",
-    );
-    let mut bounds: Vec<&str> = Vec::new();
-    if since.is_some() {
-        bounds.push("at_millis >= ?");
-    }
-    if until.is_some() {
-        bounds.push("at_millis <= ?");
-    }
-    if !bounds.is_empty() {
-        sql.push_str(" WHERE ");
-        sql.push_str(&bounds.join(" AND "));
-    }
-    sql.push_str(" ORDER BY at_millis DESC, id DESC LIMIT ? OFFSET ?");
-
-    let mut args: Vec<i64> = Vec::new();
-    if let Some(since_ms) = since {
-        args.push(since_ms);
-    }
-    if let Some(until_ms) = until {
-        args.push(until_ms);
-    }
-    args.push(limit.max(0).saturating_add(1));
-    args.push(offset.max(0));
-
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-    let rows = stmt
-        .query_map(params_from_iter(args.iter()), |row| {
-            Ok(PermissionAuditEntryDto {
-                tool: row.get(0)?,
-                action: row.get(1)?,
-                resource: row.get(2)?,
-                outcome: row.get(3)?,
-                at_millis: row.get(4)?,
-                conversation_id: row.get(5)?,
-                turn_id: row.get(6)?,
-                iteration: row.get(7)?,
-                source: row.get(8)?,
-            })
-        })
+    let page = permission_ops::query_audit(conn, limit, since, until, offset)
         .map_err(|e| e.to_string())?;
-
-    let mut entries = Vec::new();
-    for row in rows {
-        entries.push(row.map_err(|e| e.to_string())?);
-    }
-
-    let keep = limit.max(0) as usize;
-    let has_more = entries.len() > keep;
-    entries.truncate(keep);
-    Ok(PermissionAuditPageDto { entries, has_more })
+    let entries = page
+        .entries
+        .into_iter()
+        .map(|entry| PermissionAuditEntryDto {
+            tool: entry.tool,
+            action: entry.action,
+            resource: entry.resource,
+            outcome: entry.outcome,
+            at_millis: entry.at_millis,
+            conversation_id: entry.conversation_id,
+            turn_id: entry.turn_id,
+            iteration: entry.iteration,
+            source: entry.source,
+        })
+        .collect();
+    Ok(PermissionAuditPageDto {
+        entries,
+        has_more: page.has_more,
+    })
 }
 
 /// 权限审计追溯查询（规格 §3.7 F2）。
@@ -204,6 +169,7 @@ pub fn list_permission_audit(
 #[cfg(test)]
 mod audit_tests {
     use super::*;
+    use rusqlite::params;
 
     fn temp_conn() -> (Connection, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();

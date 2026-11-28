@@ -98,6 +98,11 @@ const PHASE1 = [
     commands: [`"${process.execPath}" scripts/check-error-swallow.mjs`],
   },
   {
+    id: "cmd-thin",
+    label: "命令层薄",
+    commands: [`"${process.execPath}" scripts/check-cmd-thin.mjs`],
+  },
+  {
     id: "registry",
     label: "注册表",
     commands: [`"${process.execPath}" scripts/check-tool-registry.mjs`],
