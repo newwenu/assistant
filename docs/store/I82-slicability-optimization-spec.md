@@ -80,6 +80,7 @@
 | N15 | Rust 侧 locale 是**独立小目录**，不是前端目录的副本：10 个顶级域 / 49 个叶子键 / 每文件 81 行 / 2.3 KB 与 3.5 KB，键集合（`app` / `tray` / `orb` / `chat` / `conversation` / `window` / `timekeeper` / `error` / `agent` / `agent_mode`）与前端 13 域**无交集**（P0 实测：`onlyRust` 49、`onlyFe` 2,082） | `src-tauri/crates/assistant-i18n/locales/` |
 | N16 | 12 个文件硬编码 locale JSON 路径，直接 `import zhCN from "@/i18n/locales/zh-CN.json"`：`src/i18n/i18next.d.ts`、`src/i18n/index.ts` 与 10 个测试文件（`vault/core/__tests__/vaultEvents.test.ts`、`settings/__tests__/permissionOutcomes.test.ts`、`settings/pages/storage/__tests__/{entryManageDialog,entryOpenDir,lexicon}.test.ts`、`features/orchestration/__tests__/cardKinds.test.ts`、`features/canvas/__tests__/preset.test.ts`、`chat/tool/__tests__/{approvalPresentation,approvalRulesUi}.test.ts`、`chat/tool/__tests__/panelStructure.test.ts` 用路径字符串数组） | 见左列 |
 | N17 | `src/tools` 的 27 个目录中 `serial_debug` / `timekeeper` 与 `config/features.json` 的 id 集合相交（G5 的「无交集」断言现状即红）；`framework` / `ui` / `__tests__` 三个目录不是工具条目，G5 的「目录与 `meta.ts` 一一对应」需排除名单 | `src/tools/`、`config/features.json` |
+| N18 | `permission_grants` / `permission_audit` 两张表的生命周期被切成两半：建表与过期清理在 `assistant-storage`（`db.rs`），而全部 DML 在主 app——`cmd/permission/grants.rs`（列表 / 撤销 / 改作用域 / 全清 + 事务 + 审计）、`cmd/permission/audit.rs`（分页查询 + 审计写入）、`adapters/permission_store.rs`（授权判定 / 保存 / 审计写入）、`cmd/conversation/mutate.rs`（工作区切换审计行）；同时 `assistant-storage` 内部 `workspaces.rs` / `conversations/{crud,ops}.rs` / `db.rs` 各自复制了同一张表的清理 SQL 与 `s:<id>|` 前缀拼接 | `src-tauri/src/cmd/permission/`、`src-tauri/src/adapters/permission_store.rs`、`src-tauri/crates/assistant-storage/src/` |
 
 **取证结论**：四个根因按 ROI 排序为
 
@@ -151,14 +152,20 @@ assistant-app             → 以上全部 + 既有 13 crate
 
 ### 3.5 命令层薄化模型
 
-`cmd/storage` 的职责收窄为三段，**原始 SQL**下沉到 `assistant-storage`（P0 实测只剩 1 处，N11）：
+主 app（`src-tauri/src/**`）的命令层与适配器层职责收窄为三段，**表的读写实现**一律下沉到 `assistant-storage`：
 
 | 层 | 只允许 | 禁止 |
 |---|---|---|
-| `cmd/storage/*.rs` | 取 `State<DbState>`、参数校验、调 `assistant_storage::*`、DTO 映射、发事件、DTO 侧装配与遍历计算 | SQL 语句、`rusqlite` 符号、事务编排 |
-| `assistant_storage::ops::*` | 收 `&Connection`，完成读写与事务，返回领域结构 | 依赖 `tauri`、依赖 DTO、发事件 |
+| `cmd/**`、`adapters/**` | 取 `State<DbState>` / `AppHandle`、参数校验、调 `assistant_storage::*`、DTO 映射、发事件、DTO 侧装配与遍历计算、领域结构 → 契约类型的翻译、`unchecked_transaction()` 作为**本层业务流程**的原子边界（事务体内只调 storage） | SQL 语句字面量、`rusqlite` 读写 API（`prepare` / `query` / `query_row` / `query_map` / `execute` / `execute_batch`）、DDL / 迁移、主键编码规则、事务体内出现 SQL |
+| `assistant_storage::ops::*` | 收 `&Connection`（或 `&Transaction`），完成读写与事务，返回领域结构 | 依赖 `tauri`、依赖 DTO、发事件、反向依赖主 app |
 
-> 口径澄清（P0 修订）：本规格不要求把 `cmd/storage` 的 6,064 行全部搬到 `assistant-storage`。只有「SQL 与事务」属于越界职责；`entries/assemble`（607 行）、`sample/cache`（680 行）、`inventory/walk`（419 行）等是面向 DTO 的装配与计算，留在命令层不违反「命令层薄」——它们不含 SQL，也不改多表顺序。
+> 口径澄清（P0 修订）：本规格不要求把命令层与适配器层的全部代码搬进 `assistant-storage`。只有「表的读写实现」属于越界职责；`entries/assemble`（607 行）、`sample/cache`（680 行）、`inventory/walk`（419 行）等是面向 DTO 的装配与计算，留在命令层不违反「命令层薄」——它们不含 SQL，也不改多表顺序。
+
+> 事务口径（P4b）：**单表读写的事务**必须在 `ops` 内（如「删授权行 + 写审计行」这类同域原子操作）；**跨多个 storage 调用的业务流程原子边界**留在调用方，因为它同时包含取号、状态推进、事件与错误文案等业务判定，下沉只会把业务流程搬进存储层。
+
+> 范围修订（P4b）：P0 基线把范围写成「`cmd/storage` 仅 `ledger.rs` 1 处」。实测**全主 app 的 SQL 并不只这一处**：`permission_grants` / `permission_audit` 两张表的 DML 散落在 `cmd/permission/{grants,audit}.rs`、`adapters/permission_store.rs`、`cmd/conversation/mutate.rs`，而建表与清理却在 `assistant-storage`——同一张表的生命周期被切成两半，编译器无法强制「改表结构时两侧同步」。因此 G8 的适用范围扩展到**整个主 app**，并以权限表作为核心落地对象。
+
+> 依赖方向（P4b 硬约束）：`assistant-storage` 是纯存储领域 crate，只能被主 app 侧调用。`assistant-storage` 内部已有模块（`workspaces.rs` / `conversations/*` / `db.rs`）与主 app 侧（`cmd/**` / `adapters/**`）**都**调用 `ops::permission`，方向恒为「外层 → ops」，禁止出现 ops 反向引用外层、或主 app 侧逻辑被存储 crate 引用。
 
 ---
 
@@ -203,8 +210,8 @@ assistant-app             → 以上全部 + 既有 13 crate
 
 | 编号 | 契约 |
 |---|---|
-| D1 | `cmd/storage/*.rs` 不出现 `rusqlite` 符号（`prepare(` / `execute(` / `transaction(` / `query_map(` / `query_row`）与 SQL 关键字字面量（G8）；DTO 侧装配与遍历计算不在约束范围内（§3.5） |
-| D2 | `assistant_storage::ops` 不依赖 `tauri`、不依赖 `assistant-protocol` 的 DTO、不发事件 |
+| D1 | 主 app 的 `cmd/**`、`adapters/**` 生产代码不出现 `rusqlite` 读写 API（`prepare(` / `query(` / `query_row` / `query_map` / `execute(` / `execute_batch(`）与 SQL 关键字字面量（G8）；`&Connection` 类型本身可作参数与调用入口；`unchecked_transaction()` 允许作业务流程原子边界，但事务体内不得出现 SQL；DTO 侧装配与遍历计算不在约束范围内（§3.5） |
+| D2 | `assistant_storage::ops` 不依赖 `tauri`、不依赖 `assistant-protocol` 的 DTO、不发事件，且不反向引用主 app 侧逻辑 |
 | D3 | 命令签名、命令名、事件名、DTO 形状全部不变（前端零改动） |
 
 ---
@@ -253,6 +260,11 @@ assistant-app             → 以上全部 + 既有 13 crate
 | `cmd/storage/ledger.rs` 直接持有 1 处 SQL（LEFT JOIN `attachment_refs` × `conversations`） | 该查询迁到 `assistant-storage/src/ops/ledger.rs`（收 `&Connection`）；命令体只剩取锁 + 调用 + DTO 装配 |
 | 其余 28 个文件已是纯计算，无 SQL（N11） | **不动**：`entries/assemble`、`sample/cache`、`inventory/walk` 等是 DTO 侧装配与遍历计算，下沉只会搬家不减少职责；D1 只约束 SQL 与 `rusqlite` 符号 |
 | `cmd/storage/mod.rs` 213 行汇总 | 保持为子模块声明与命令入口清单，行数目标不设（J1） |
+| `cmd/permission/grants.rs` 持有 `permission_grants` 的全部 DML、事务与审计写入 | 全部迁到 `assistant-storage/src/ops/permission.rs`；命令体只保留 DTO 映射、摘要计算与目标键编码 |
+| `cmd/permission/audit.rs` 持有 `permission_audit` 的分页查询与写入 | 查询与写入迁到 `ops::permission`（`query_audit` / `append_audit`）；命令层保留 `limit` / `offset` 夹取与 DTO 映射 |
+| `adapters/permission_store.rs` 持有授权判定与保存、审计写入的 SQL | 改为调用 `ops::permission`（`is_granted` / `save_grant` / `append_audit`）；主键编码规则也归 `ops::permission` |
+| `cmd/conversation/mutate.rs` 直接写工作区切换审计行 | 改为调用 `ops::permission::append_audit`，事务边界不变 |
+| `assistant-storage` 内部 `workspaces.rs` / `conversations/{crud,ops}.rs` / `db.rs` 各自复制权限表清理 SQL 与主键前缀 | 统一调用 `ops::permission`（`clear_session_grants` / `purge_session_grants` / `cleanup_expired_audit`），对外签名不变；`db.rs` 只保留表结构 |
 
 ---
 
@@ -284,7 +296,7 @@ assistant-app             → 以上全部 + 既有 13 crate
 | G5 | 工具注册表收集 | `registry.ts` 无 `defineTool(` 字面量且使用 `import.meta.glob`；**已登记**条目（存在 `meta.ts` 的目录，排除 `framework` / `ui` / `__tests__`）须默认导出 `defineTool(...)`、`id` 唯一且等于目录名、`order` 唯一；`src/tools` 目录名与 `config/features.json` id 集合无交集（未接入草稿同样拦）。**两档分级**：`error` = 无默认导出 / 缺 `name` `description` `icon` `component` / `id` 缺失或不等于目录名 / `id` 重复 / 目录名撞特性 id / `registry.ts` 残留 `defineTool(` 或无 glob；`warn` = 目录无 `meta.ts`（未接入草稿，不显示即合法）/ `order` 未声明或重复 / 缺 `keywords`（分类退化） | 已落地（P2a，`check-tool-registry.mjs`；P2a 修订见 §13） |
 | G6 | 设置页收集 | `builtinRegistry.ts` 无 `definePage(` 字面量且使用 `import.meta.glob`，并把 `DEFAULT_SETTINGS_PAGE_ID` 从 `getBuiltinPages()` 剔除（默认落地页只经 `getOverviewPage()` 进 `pageMap`）；`pages/*.ts` 均默认导出 `definePage(...)`；`id` 等于文件名（字面量或本文件导出的常量均可）；`id` 唯一。**两档分级**：`error` = 未默认导出 / 缺 `categoryId` `label` `icon` `load` / `id` 无法解析或不等于文件名 / `id` 重复 / 注册表残留 `definePage(` 或无 glob / 未剔除默认页；`warn` = `order` 未声明或重复 / 缺 `keywords` | 已落地（P2b，`check-settings-registry.mjs`） |
 | G7 | crate 边界 | `cargo metadata` 断言 `assistant-tool-contract` 无 workspace 内部依赖；源码扫描 `runtime/**` 无 `use crate::os::`、`os/**` 无 `use crate::runtime::` | 现为双向引用（N10） |
-| G8 | 命令层薄 | `cmd/storage/**` 的 `rusqlite` 符号与 SQL 关键字字面量计数为 0 | **P0-3 实测基线非 0**：仅 `ledger.rs` 1 处（1 `.prepare(` + 1 `.query_map(` + 内联 JOIN SQL），其余 28 文件已无 SQL。P4 只需收口这一处，非「未测」状态 |
+| G8 | 命令层薄 | 主 app 生产代码（`src-tauri/src/**` 的 `cmd/**`、`adapters/**`，`#[cfg(test)]` 段除外）的 SQL 关键字字面量与 `rusqlite` 读写 API 计数为 0；权限表的 SQL 只允许出现在 `assistant-storage/src/ops/permission.rs`（DML）与 `db.rs`（DDL / 迁移）。同一张表的 DML 不得跨 crate 分裂（`assistant-storage` 内部仍可按域分模块） | **P4 实测基线非 0**：`cmd/storage/ledger.rs` 1 处（已收口）+ 权限表 DML 散落 4 文件（P4b 收口）。收口后全主 app 生产代码为 0；`scripts/check-cmd-thin.mjs` 落地 |
 | G9 | Rust 目录内双语一致 | `assistant-i18n/locales/zh-CN.json` 与 `en-US.json` 的扁平键集合、占位符一致（与前端键集**不**比对，S7 / N15） | **P0-4 实测基线已一致**（各 49 键 / 10 域），但现无门禁 → P1 直接启用 |
 | G10 | 关闭态不回退 | 既有 `feature-bundle-guard` + `assert-feature-absent` 在 slim 态全绿；且新增断言：`src/tools` 与 `pages` 的 glob 结果不包含任何特性 id | 现全绿，改造后必须仍全绿 |
 | G11 | 文案引用完整性 | `scripts/check-i18n-usage.mjs` 扫描 `src/**` 中 `translateKey("…")` / `t("…")` 的**字面量**键，必须存在于 zh-CN 键表；动态键（模板串 / 变量 / 注册表派生）不在扫描范围，靠 `I18nPath` 与 G3 兜底；豁免清单 `EXEMPT_LITERALS` 显式登记在脚本内并写理由 | 已落地（P1c）。实测 1,451 处字面量键全命中，零豁免 |
@@ -319,7 +331,7 @@ assistant-app             → 以上全部 + 既有 13 crate
 | A5 | 设置页收集完成 | 9 页全部由 `pages/*.ts` 提供；设置页顺序与改造前一致；`order` 唯一 |
 | A6 | 特性归口正确 | 关闭 `timekeeper` / `serial_debug` 时，产物无其工具元数据、无其文案；开启时功能与改造前一致 |
 | A7 | crate 边界达成 | `assistant-tool-contract` 独立且零内部依赖；`runtime ↔ os` 环消失；`cargo build` 与全部既有测试通过 |
-| A8 | 命令层薄化达成 | `cmd/storage` 无 SQL 与 rusqlite 符号（P0 基线仅 `ledger.rs` 1 处，收口后为 0）；前端零改动；存储相关测试全绿 |
+| A8 | 命令层薄化达成 | 主 app 的 `cmd/**`、`adapters/**` 生产代码无 SQL 与 `rusqlite` 读写 API（P4 收口 `ledger.rs`，P4b 收口权限表全部 DML）；`assistant-storage` 内权限表只由 `ops::permission` 读写；前端零改动；存储相关测试全绿 |
 | A9 | 门禁全绿 | G1–G10 在默认态与 slim 态下均通过；`npm run contract:verify` 无差异 |
 | A10 | 文档同步 | `crate-architecture.md` 的 crate 数与统计已更新（若 P3 完成）；本规格的「现状取证」标注为快照，不追改 |
 
@@ -385,7 +397,8 @@ X 表多数是原则性拒绝（X1–X3、X5、X6、X9、X11）——判据不�
 | P1 | 文案分域（仅前端）：13 域 × 2 语言目录化、生成索引、12 处硬编码路径改指向、G1–G3 / G9 / G11 落地、测试侧存在性断言按 S9 两分法收敛；Rust 侧不动（X10） | G1 G2 G3 G9 G11 | 低 |
 | P2 | 注册表收集：P2a 工具 meta 化 + 特性工具归口（含 G5 现状红项 `serial_debug` / `timekeeper`）；P2b 设置页文件化 + 章节 / 配置槽分离 | G5 G6 G10 | 中 |
 | P3 | crate 边界：P3a 消环（模块内）；P3b 拆 `assistant-tool-contract`；P3c 拆 `assistant-mcp` | G7 | 中高 |
-| P4 | 命令层薄化：`cmd/storage` 的 SQL 下沉到 `assistant-storage::ops`（P0 实测仅 `ledger.rs` 1 处）；G8 落地 | G8 | 低 |
+| P4 | 命令层薄化（第一阶段）：`cmd/storage` 的 SQL 下沉到 `assistant-storage::ops`（P0 实测仅 `ledger.rs` 1 处）；G8 落地 | G8 | 低 |
+| P4b | 命令层薄化（第二阶段，替代原 §3.5 的窄范围）：全主 app 的 SQL 与事务统一归口 `assistant-storage::ops`；核心对象为 `permission_grants` / `permission_audit` 两张表的完整读写（`ops::permission`），并把 `assistant-storage` 内部散落的同表清理逻辑一并收敛；命令名 / 事件名 / DTO 形状不变 | G8 | 中 |
 | P5 | 持续体检：按 J8 触发条件滚动执行；本规格不设终止点 | 无 | 低 |
 
 阶段内的具体任务、勾选状态与实测记录见 [I82-slicability-optimization-tasklist](./I82-slicability-optimization-tasklist.md)。该清单是执行台账，本规格是口径；两者冲突以本规格为准。
@@ -401,3 +414,4 @@ X 表多数是原则性拒绝（X1–X3、X5、X6、X9、X11）——判据不�
 | 2026-11-27 | P1c 落地修订：§4.1 S9 改口径（`translateKey` 入参**保持 `string`**，收窄实测连带 38 文件 / 83 处动态键调用报错，与 I1 冲突；字面量键改由 G11 脚本兜底）；§7 G1 / G2 / G3 / G11 标记已落地并改写 G11 断言范围；§12 P1 阶段补 G11 与测试收敛 | P1c-6 / P1c-7 实测；I1 公开 API 不变 |
 | 2026-11-27 | P2a 落地修订：§7 G5 改口径——「`src/tools/*/meta.ts` 与目录一一对应」收窄为「**已登记**条目必须合规」，无 `meta.ts` 的目录视为未接入草稿（glob 收集不到即不显示，属合法状态），并引入 `error` / `warn` 两档分级（草稿、`order` 缺失/重复、缺 `keywords` 降为 warn）；§7 G5 标记已落地 | P2a-7 实测；用户口径：功能未完成不想接入属正常行为，门禁不得拦 |
 | 2026-11-27 | P2b 落地修订：§4.2 C3 / C4 补「`id` 可用本文件导出的常量」与「默认落地页须从 `getBuiltinPages()` 剔除」；§7 G6 改为与 G5 同口径的两档分级并标记已落地 | P2b-1 / P2b-3 / P2b-4 实测；`builtinPages` 原为 8 项 + overview 单列，glob 收 9 个后必须显式剔除，否则默认页漏进导航 |
+| 2026-11-28 | P4b 范围修订（用户口径：新增阶段替代 §3.5 窄范围）：§2 新增 N18（权限表生命周期被切成两半）；§3.5 把命令层薄化从「`cmd/storage` 仅 `ledger.rs`」扩展到**全主 app**，并新增依赖方向硬约束（`assistant-storage` 不得反向依赖主 app）；§4.4 D1 / D2 同步扩范围；§5.5 新增权限表五行现状 / 目标；§7 G8 断言改为全主 app 生产代码为 0 且一张表一个 DML 归属；§9 A8 对齐；§12 新增 P4b 阶段 | 用户指令「主 app 直接做 SQL 操作本身不对，应由存储层 crate 管理」；P4b-1 实测 N18 |

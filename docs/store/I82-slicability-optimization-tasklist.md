@@ -82,18 +82,19 @@
 ### P2b 设置页注册表
 
 - [x] P2b-1 9 个设置页各建 `src/settings/core/registry/pages/<id>.ts`，默认导出 `definePage(...)`
-- [ ] P2b-2 章节定义拆到 `sections.ts`，配置槽定义拆到 `confSlots.ts`
+- [x] P2b-2 章节定义拆到 `sections.ts`，配置槽定义拆到 `confSlots.ts`（数据数组 + 注册表统一注册，见实测 ⑦）
 - [x] P2b-3 `builtinRegistry.ts` 改为 glob 收集 + 按 `order` 排序（`id` 兜底），删除 `definePage` 字面量
 - [x] P2b-4 新增 `scripts/check-settings-registry.mjs`（G6）
 - [x] P2b-5 A5 判定：9 页全部由文件提供；顺序一致；`order` 唯一
 
-> P2b 实测（2026-11-27，P2b-2 除外）：
+> P2b 实测（2026-11-27）：
 > ① 页面文件化：9 个文件 `pages/{overview,general,appearance,shortcuts,providers,agents,mcp-servers,resource,about}.ts`，`order` 照抄 0/10/20/30/40/50/55/60/70；`builtinRegistry.ts` 305 行 → 166 行，`definePage` 字面量 9 → 0。
 > ② 默认落地页处理（方案 A）：`overview` 不进 `builtinPages`，只由 `getOverviewPage()` 静态导出并进入 `pageMap`，与改造前「`builtinPages` 只有 8 项 + `[getOverviewPage(), ...pages]` 拼 pageMap」完全等价；过滤条件用既有常量 `DEFAULT_SETTINGS_PAGE_ID`，`SettingsPageManifest` 类型零改动。
 > ③ 常量归属：`DEFAULT_SETTINGS_PAGE_ID` / `AGENT_SETTINGS_PAGE_ID` 移到各自页面文件（`pages/overview.ts` / `pages/agents.ts`）并在 `builtinRegistry.ts` 原地 `export {}` 转发，4 个外部引用（`pageRegistry` / `ConversationView` 等）零改动，且避免「页面文件反向依赖注册表」的循环。
 > ④ 等价校验：`settingsSnapshot.golden.test.ts` / `confSlotContract.test.ts` / `startupBoundary.test.ts` 全绿（178 项），快照零差异。
 > ⑤ G6 分级：**error** = 页面文件未默认导出 `definePage` / 缺 `categoryId` `label` `icon` `load` / `id` 无法解析或与文件名不一致 / `id` 重复 / `builtinRegistry.ts` 残留 `definePage(` 或未用 `import.meta.glob` / 未把 `DEFAULT_SETTINGS_PAGE_ID` 从 `getBuiltinPages()` 剔除（默认页会漏进导航）；**warn** = `order` 未声明或重复 / 缺 `keywords`。实测 9 页零 error、零 warn。
 > ⑥ 顺序快照：`src/settings/__tests__/pageRegistryOrder.test.ts` 固化改造前 8 页序列与 9 个 order 值，断言 `order` 唯一。
+> ⑦ 章节/配置槽抽离（P2b-2）：7 个章节定义从 `field/fieldDefinitions.ts` 移到 `registry/sections.ts`（`BUILTIN_SECTIONS` 纯数据数组），3 个配置槽定义从 `builtinRegistry.ts` 末尾移到 `registry/confSlots.ts`（`BUILTIN_CONF_SLOTS` 纯数据数组）；`builtinRegistry.ts` 只保留两行 `for (...) defineSection/defineConfSlot` 统一注册。选纯数据而非「文件内直接调 `define*`」，是为避免 `sections.ts → fieldRegistry → builtinRegistry` 的回环；注册时机仍在 `builtinRegistry` 模块加载时，`getBuiltinSections()` / `getBuiltinConfSlots()` 的调用方（`snapshot.ts` / `initSettingSystem.ts` / 各契约测试）零改动。`fieldDefinitions.ts` 由 377 行降至 327 行，只留 `defineSetting` 定义；`builtinRegistry.ts` 由 166 行降至 162 行。typecheck、171 项设置/启动边界测试、`npm run check`（G6 含）全绿。
 
 ### P2c 关闭态复核
 
@@ -107,10 +108,50 @@
 
 ### P3a 消环（模块内，不新增 crate）
 
-- [ ] P3a-1 列出 `runtime ↔ os` 的双向引用点（`use crate::os::` / `use crate::runtime::`）清单
-- [ ] P3a-2 把被两侧共享的 trait 与类型下沉 `contract/`（仅收 ≥2 使用者共享者，R10）
-- [ ] P3a-3 消除双向引用：`runtime/**` 无 `use crate::os::`、`os/**` 无 `use crate::runtime::`
-- [ ] P3a-4 全量测试基线通过后再进 P3b（R6）
+- [x] P3a-1 列出 `runtime ↔ os` 的双向引用点（`use crate::os::` / `use crate::runtime::`）清单
+- [x] P3a-2 把被两侧共享的 trait 与类型下沉 `contract/`（仅收 ≥2 使用者共享者，R10）
+- [x] P3a-3 消除双向引用：`runtime/**` 无 `use crate::os::`、`os/**` 无 `use crate::runtime::`
+- [x] P3a-4 全量测试基线通过后再进 P3b（R6）
+
+> P3a-1 实测（2026-11-28）：双向引用共 **18 处 / 17 文件**，且两个方向消费的**不是同一批符号**（两组独立符号集互相依赖），故消环不是「移动单个符号」，而是把被跨侧消费的符号下沉 `contract/`，让 `contract` 成为两侧公共底座、且自身不依赖任何一侧。
+>
+> **runtime → os（8 处 / 7 文件）**：`runtime/storage/receipt.rs:107` → `os::path::is_component_prefix`；`runtime/storage/mod.rs:64` → `os::path::tool_output_ref`；`runtime/gateway/context.rs:10` → `os::path::{workspace_membership, WorkspaceMembership}`、同文件 `:424` → `os::path::canonicalize_lenient`；`runtime/gateway/approval_key.rs:130` → `canonicalize_lenient`；`runtime/compact/truncation.rs:2` → `os::footer`；`runtime/compact/mod.rs:161` → `os::output::{truncate_output, OutputLimits, TruncationStrategy}`；`runtime/compact/head.rs:3` → `os::output::human_bytes`。
+>
+> **os → runtime（10 处 / 10 文件）**：`os/tools/super_read/mod.rs:29`、`os/tools/agent_read/mod.rs:18`、`os/tools/agent_grep/request.rs:8` → `runtime::args::optional_u64`；`os/tools/agent_list.rs:12` → `args::{optional_bool, optional_u64}`；`os/tools/super_edit/mod.rs:31` → `args::{optional_bool, optional_u64, required_u64}`；`os/tools/super_index/mod.rs:19` → `runtime::storage::{dir_tree_stats, purge_tree_files, DirStats, PurgeReport}`；`os/tools/agent_shell/{spawn.rs:8, run.rs:20, mod.rs:26}` 与 `os/mod.rs:26` → `runtime::scratch::ToolScratchStore`。
+>
+> **下沉候选（R10「≥2 使用者」判定，crate 内计数）**：`path` 5 符号（`is_component_prefix` / `tool_output_ref` / `workspace_membership` / `WorkspaceMembership` / `canonicalize_lenient`，path 子树 96 处 / 16 文件）；`output` 4 符号（`truncate_output` / `OutputLimits` / `TruncationStrategy` / `human_bytes`，99 处 / 9 文件）；`footer`；`args` 3 符号（`optional_u64` / `optional_bool` / `required_u64`，10 处 / 1 文件定义）；`storage::tree` 4 符号（`dir_tree_stats` / `purge_tree_files` / `DirStats` / `PurgeReport`，59 处 / 9 文件）；`ToolScratchStore` trait（18 处）。全部 ≥2 使用者，均符合 R10；未发现单侧独用符号混入。
+>
+> **环的位置**：`crate::runtime` 反引全部落在 `os/tools/**` 与 `os/mod.rs`；`os/shared/**` 无任何 `crate::runtime` 引用。即环在「工具实现层」，不在 `os` 底层设施层，这是消环可行性的关键前提。
+>
+> **依赖陷阱（P3a-2 必须按拓扑序解，不能批量搬）**：`runtime::scratch::ToolScratchStore` 依赖 `runtime::storage::{dir_tree_stats, scratch_root_for, session_namespace, DeleteReport, DirStats}`，而 `runtime/storage/mod.rs` 的 `PersistedRef::model_ref` 又调 `os::path::tool_output_ref`（os 侧）。若一次性把 `scratch` / `storage` 搬入 `contract`，会形成 `contract → os::path → …` 的新环。安全顺序：① 先下沉 `os::path::tool_output_ref` 与 `os::output` / `footer`（叶子，无跨侧依赖）→ ② `runtime::args` → ③ `runtime::storage::tree` → ④ 最后 `runtime::scratch::ToolScratchStore`（此时其依赖已在 `contract` 内）。
+
+> **P3a-2 实测（2026-11-28）**：按上条拓扑序实际落地，`git mv` 物理移动以保留历史，`contract` 现为两侧公共底座：
+>
+> | 原位置 | 新位置 | 说明 |
+> | --- | --- | --- |
+> | `os/shared/path/**`（6 文件） | `contract/path/**` | 叶子，先搬 |
+> | `os/shared/output.rs` | `contract/output.rs` | 叶子 |
+> | `os/shared/footer.rs` | `contract/footer.rs` | 叶子 |
+> | `os/shared/test_support.rs` | `contract/test_support.rs` | `#[path]` 指向集成测试树，随夹具搬 |
+> | `runtime/args.rs` | `contract/args.rs` | 第二步 |
+> | `runtime/storage/{naming,tree,retention}.rs` | `contract/storage/**` | 第三步，另建 `contract/storage/mod.rs` 做聚合 |
+> | `runtime/scratch.rs` | `contract/scratch.rs` | 第四步（依赖已在 `contract` 内） |
+> | `runtime/storage::PersistedRef` | `contract/storage` | 执行中新发现的双消费符号：`contract/result.rs`（`ToolResult::persisted`）与 `runtime/storage` 都要用，R10「≥2 使用者」成立 |
+> | `sandbox::SandboxEnforcement` | `contract/sandbox.rs` | 执行中新发现的双消费符号：`contract/trait.rs`（`Tool` 契约）与 `sandbox` 实现两侧都要用；`sandbox/mod.rs` 保留 `pub use` |
+>
+> 与 P3a-1 候选清单的差异：原清单只列了被**跨侧**消费的符号，执行时发现 `PersistedRef`、`SandboxEnforcement` 属于「被 `contract` 与实现侧同时消费」的第二类共享符号——若不一起下沉，P3b 拆 crate 时 `contract` 仍会反向依赖 `runtime` / `sandbox`。两者均满足 R10，故一并归口。
+>
+> **路径零变化（K4 前置）**：旧公开路径全部用 `pub use` 转发，40+ 处调用方无需改动——
+> `os/mod.rs`：`pub use crate::contract::{output, path}`、`pub(crate) use crate::contract::footer`、`pub use crate::contract::test_support`（`cfg(any(test, feature = "test-support"))`）；
+> `runtime/storage/mod.rs`：`scratch_root_for` / `session_namespace` / `PersistedRef` / `result_stats` / `DirStats` / `PurgeReport` / 回收三件套全部 `pub use crate::contract::storage::…`，仅 `naming` 三个 `pub(crate)` 辅助函数改由 `contract::storage` 提供；
+> `lib.rs`：`pub use contract::{args, …, scratch}`、`pub use runtime::{…}`，`crate::args` / `crate::scratch` / `crate::storage` 等既有短路径不变。
+>
+> **P3a-3 实测（2026-11-28）**：全仓 grep 计数归零——
+> `crate::os::` 在 `runtime/**` = **0**；`crate::runtime::` 在 `os/**` = **0**（原 18 处全部改为 `crate::contract::…`）；
+> `crate::(os|runtime|sandbox|mcp)::` 在 `contract/**` = **0**，即 `contract` 不再反向依赖任何实现侧模块，K1「零内部依赖」在模块层面已成立，P3b 只需物理拆分。
+> `os/shared/` 只剩 `fs_util` / `scope` / `walk` / `process_output` / `text_encoding`，`runtime/` 只剩 `compact` / `gateway` / `storage`（仅 `preview` / `receipt` / `sink`）/ `exec` / `pipeline` / `policy` / `question` / `registry`。
+>
+> **P3a-4 实测（2026-11-28，R6 基线）**：`cargo build -p assistant-tools`、`cargo check --workspace --all-targets`、`cargo clippy -p assistant-tools --all-targets`、`cargo fmt --all -- --check` 均零 error 零 warning；`cargo test -p assistant-tools` 全部通过（353 单元 + 26 集成套件）；`cargo test --workspace` 全绿。`docs/CODE-INDEX.md` 已重新生成（`assistant-tools` 130 文件 / 31458 行，`contract` 23 / 4332）。
 
 ### P3b 拆 `assistant-tool-contract`
 
@@ -135,14 +176,37 @@
 
 ## P4 命令层薄化（G8）
 
-> P0 修订：实测 `cmd/storage` 只有 `ledger.rs` 1 处原始 SQL（`attachment_refs` × `conversations` LEFT JOIN），其余 28 文件已是纯计算（规格 N11 / §3.5）。本阶段范围收窄为「收口这一处」，不做全量搬移。
+> P0 修订：实测 `cmd/storage` 只有 `ledger.rs` 1 处原始 SQL（`attachment_refs` × `conversations` LEFT JOIN），其余 28 文件已是纯计算（规格 N11 / §3.5）。本阶段范围收窄为「收口这一处」，不做全量搬移。全主 app 的 SQL 归口另立 P4b。
 
-- [ ] P4-1 新建 `assistant-storage/src/ops/ledger.rs`，签名「收 `&Connection`，返回领域结构」（D2）；在 `ops/mod.rs` 登记
-- [ ] P4-2 把 `cmd/storage/ledger.rs` 的 `.prepare(` + `.query_map(` 与内联 JOIN SQL 搬入 `ops`，**纯搬移单独提交**（I5 / R7）
-- [ ] P4-3 `cmd/storage/ledger.rs` 只剩取锁 + 调 `ops` + DTO 装配（D1）
-- [ ] P4-4 复核其余 28 文件无新增 SQL（G8 计数仍为 0），命令名 / 事件名 / DTO 形状零变化（D3）
-- [ ] P4-5 新增 `scripts/check-cmd-thin.mjs`（G8）：`cmd/storage/**` 的 `rusqlite` 符号与 SQL 关键字字面量计数为 0
-- [ ] P4-6 A8 判定：G8 全绿；存储相关测试全绿；前端零改动
+- [x] P4-1 新建 `assistant-storage/src/ops/ledger.rs`，签名「收 `&Connection`，返回领域结构」（D2）；在 `ops/mod.rs` 登记
+- [x] P4-2 把 `cmd/storage/ledger.rs` 的 `.prepare(` + `.query_map(` 与内联 JOIN SQL 搬入 `ops`，**纯搬移单独提交**（I5 / R7）
+- [x] P4-3 `cmd/storage/ledger.rs` 只剩取锁 + 调 `ops` + DTO 装配（D1）
+- [x] P4-4 复核其余 28 文件无新增 SQL（G8 计数仍为 0），命令名 / 事件名 / DTO 形状零变化（D3）
+- [x] P4-5 新增 `scripts/check-cmd-thin.mjs`（G8），接入 `scripts/check.mjs` 前置阶段
+- [x] P4-6 A8 判定：G8 全绿；存储相关测试全绿；前端零改动
+
+> P4 实测（2026-11-28）：`ops/ledger.rs` 53 行，只依赖 `std::collections::HashSet` / `rusqlite::Connection` / `crate::{attachment_store, error}`；`cmd/storage/ledger.rs` 的 SQL 与 `query_map` 全部移除，只剩取锁 + 调用 + DTO 装配。
+
+---
+
+## P4b 全主 app SQL 归口（G8 扩范围）
+
+> 用户口径：主 app 直接做 SQL 操作本身不对，表的全生命周期应由存储层 crate 管理。本阶段把 §3.5 的窄范围（仅 `cmd/storage`）扩展为**全主 app**，以 `permission_grants` / `permission_audit` 两张表为核心落地对象（规格 N18 / §3.5 / §5.5）。
+
+- [x] P4b-1 取证：列出主 app 内全部 SQL 落点（`cmd/permission/{grants,audit}.rs`、`adapters/permission_store.rs`、`cmd/conversation/mutate.rs`）与 `assistant-storage` 内部重复的权限表清理逻辑（N18）
+- [x] P4b-2 新建 `assistant-storage/src/ops/permission.rs`：主键编码 / 解析、授权列表 / 判定 / 保存、审计追加 / 分页查询 / 过期清理、撤销 / 改作用域 / 全清、会话级清理与全库清理；仅依赖 `rusqlite` + `crate::error`，只收 `&Connection`（D2）
+- [x] P4b-3 `ops/mod.rs` 登记 `ledger` / `permission` 两个子模块
+- [x] P4b-4 `cmd/permission/{grants,audit}.rs` 的全部 SQL 与事务下沉，命令层只留 DTO 映射、`limit` / `offset` 夹取、摘要计算与目标键组装
+- [x] P4b-5 `adapters/permission_store.rs` 的授权判定 / 保存 / 审计写入改为调 `ops::permission`，主键编码规则同步归口
+- [x] P4b-6 `cmd/conversation/mutate.rs` 的工作区切换审计改为 `ops::permission::append_audit`，事务边界不变（`unchecked_transaction` 留在命令层作业务流程原子边界）
+- [x] P4b-7 `assistant-storage` 内部收敛：`workspaces.rs` / `conversations/{crud,ops}.rs` / `db.rs` 统一调用 `ops::permission`（`clear_session_grants` / `purge_session_grants` / `cleanup_expired_audit`），对外签名不变；`db.rs` 只留表结构、DDL 与迁移
+- [x] P4b-8 `boot/build/maintenance.rs` 的启动清理改调 `ops::permission::cleanup_expired_audit`
+- [x] P4b-9 G8 门禁扩范围：`check-cmd-thin.mjs` 扫描主 app 全部 `cmd/**` + `adapters/**`（`#[cfg(test)]` 段除外），并断言权限表 SQL 只出现在 `ops/permission.rs`（DML）与 `db.rs`（DDL / 迁移 / `pragma_table_info` 列探测）
+- [x] P4b-10 A8 判定：全 workspace 编译通过；`assistant-storage` 全量测试通过；主 app lib 226 测试通过（含 15 个 permission 用例）；前端零改动
+
+> P4b 实测（2026-11-28）：`ops/permission.rs` 619 行（含 9 个边界单测）；主 app 侧 4 个文件的 SQL 计数归零；`check-cmd-thin.mjs` 扫描主 app 167 文件 / 存储 crate 25 文件通过。探针验证：在 `src-tauri/src/` 放入含 `conn.execute("DELETE FROM permission_grants")` 的临时文件后门禁报 2 处越界（SQL DELETE + rusqlite 读写 API），删除后恢复通过。
+>
+> 依赖方向复核：`ops` 只 `use rusqlite` + `crate::{error, attachment_store, db}`（后者仅测试内）；`assistant-storage` 内部与主 app 侧均为「外层 → ops」单向调用，无反向依赖。
 
 ---
 
