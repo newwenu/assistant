@@ -260,7 +260,7 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 |---|---|---|---|
 | `src/types/commands.contract.ts`：`CoreCommandName` / `PluginCommandOf<F>` | core：`ipc.rs` 的 `generate_handler!`（**唯一**一条解析器）；插件组：`src-tauri/gen/schemas/acl-manifests.json` 的 `allow-*` 键（`build.rs` → `tauri-build` 派生，**不再解析** `*_plugin.rs`，§2.5） | 类型化 `tauriInvoke` / `pluginCommand<F>` | M1、M4 |
 | `FeatureId`（`"vault" \| "timekeeper" \| …`） | `config/features.json` | `ConfSlot.namespace`、`pluginCommand`、`FeatureModule.ipc.namespace` | M5 |
-| `StorageEntryId` | Rust 存储条目登记表（`CoreEntry` + 特性条目自述） | `lexicon.ts` 映射键 | M20 |
+| `StorageEntryId` | Rust 存储条目登记表：core 侧 = `MANAGED_ROOTS` 的 `key` 字段（`attachments` / `tool-scratch` …，即 `StorageEntryDto.key` 的取值面；**不是** `CoreEntry::id()` 的 `E1`–`E19`）；特性条目（`security/*`）是开放集，由特性模块运行时 `registerEntryNames` 自注册，不进生成物 | `lexicon.ts` 静态映射键 | M20 |
 | `ToolId`（`"read" \| "delete" \| …`） | `assistant-tools` 的 `ToolId` 枚举（S3 档 2 先行收敛 15 处 `const TOOL_ID`），经 `ts-rs` 导出（与 `assistant-vault --lib export_bindings` 同款模式） | 前端 `TOOL_PROFILES` 键 | M33 |
 
 **前置**（P1b 可直接落地，须同时满足下列三条）：
@@ -274,6 +274,8 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 **残留**：`pluginCommand(namespace, command)` 的运行时拼接仍需 namespace 是 `FeatureId`；生成器自身正确性靠 1 条向量测试（把真源命令名与生成物抽样比对）。
 
 **成本**：中（1 个生成目标 + 共享解析模块 + 调用点类型化改造）。**风险**：类型化 `invoke` 会牵出大量调用点签名改动，需与 P4 一并做，避免中间态既有类型化又有裸字符串。
+
+**2026-11-28 复核（`StorageEntryId` 真源与暂缓）**：该生成物已按本节机制试做并撤回——测试侧读类型级常量 `MANAGED_ROOTS` 派生 13 项闭集、落 `src/types/storage.contract.ts`、凑满 5 处登记，`cargo test --test storage_entry_bindings` 通过；因「前端是否应因后端新增条目而编译失败」尚未裁决，生成器与生成物连同 4 处登记一并回退，`M20` 处置待定。判「消除」则按本节落地；判「保留」则按 `J12` 记入不做项，`P2` 只剩 `M21` / `M22`。撤回前已逐项排除的替代路径：① 走 `protocol_bindings` 不可行（条目集合开放、wire 上 `key` 必须保持 `String`、`assistant-protocol` 零内部依赖见 `M18`）；② 在 `assistant-protocol` 另立 core key 枚举等于把 `MANAGED_ROOTS` 抄成第二份清单（`J5`）；③ 前端手写联合类型与 `M20` 现状等价。细节与实测记在任务清单 `P2` 的回写块。
 
 ### S3 泛型与枚举化（Rust 侧类型层收敛）
 

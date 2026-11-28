@@ -132,7 +132,7 @@
 | **INV9** | **取消树幂等**：run → node → turn；重复取消无副作用，取消后不再发起新节点 | §9.4 | 单测：二次 cancel 后状态不变（O7） |
 | **INV10** | **会话互斥不被绕过**：同一 `conversation_id` 同一时刻最多一个 `running` 节点；编排层不得自建 turn 队列 | §9.2 | 单测：同会话两节点不并发（D6） |
 | **INV11** | **预算分层且「未配置 ≠ 0」**：run 墙钟 / 节点数上限 / 并行上限为可执行闸门，token 只做读侧归因；四者口径独立；未配置一律显示为「未配置」，不得显示 `0`、也不得以 `0` 表示无限 | §9.6 | 单测 + 显示口径审查（O9） |
-| **INV12** | **wire 最后冻结**：wire 冻结前零 DTO、零命令、零事件；冻结时一次性出契约 | [I69b §2](./I69b-agent-orchestration-contract-spec.md) | `git diff --stat src/types src/vault/core/contract` 在冻结前为空（O14） |
+| **INV12** | **wire 最后冻结**：wire 冻结前零 DTO、零命令、零事件；冻结时一次性出契约 | [I69b §2](./I69b-agent-orchestration-contract-spec.md) | `npm run contract:verify` 在冻结前零 diff——覆盖 5 个生成物并断言均已入 git 索引；**不用** `git diff` 判定（它看不到 untracked 文件）（O14） |
 | **INV13** | **坐标不进语义**：模板语义字段（`nodes` / `edges`）与呈现字段（`layout`）分列；校验与调度只读语义 | §6.1、§8.1 | 校验单测：改坐标不改变任何校验结果 |
 
 ---
@@ -722,7 +722,7 @@ token 不做实时闸门的原因：实时闸门需要内核回传 turn 级用�
 | P8.2 / P8.3（L3） | 分层不同，互不前置（D1 / D16） |
 | P9（continuity） | run 生命周期止于应用进程；跨重启续跑不在本阶段（D15）；后台任务已不立项（I52-Ext 为关闭记录） |
 | 画布 W1 / W2 | 可并行；W1 / W2 不读模板与台账 |
-| 前端编排页占位 | **已存在**（`src/features/orchestration/`，路由 `/agent-orchestration`）：画布宿主 + 放置栏 + 预设标识，数据全为前端示例，不读模板与台账；编排已从观测页移除，观测页只做只读观测。R5 在此收敛为接缝，占位不接后端 |
+| 前端编排页占位 | **已存在**（`src/features/orchestration/`，路由 `/agent-orchestration`）：画布宿主 + 放置栏 + 预设标识，卡片内容由 `ORCH_CARD_KINDS` + `orchCardOf` / `orchPaletteItemsOf` 产出（2026-11-28 复核：已不再调用观测侧示例构造器），数据全为前端、不读模板与台账；编排已从观测页移除，观测页只做只读观测。R5 在此收敛为接缝，占位不接后端 |
 | 画布 W3（模板编辑器） | 读取模板 schema 与模板命令；形态与验收见 [I69c](./I69c-agent-orchestration-canvas-spec.md) |
 | 画布 W4（运行态叠加） | 读取 run 台账与 `workflow-run-event`；只读叠加，前端卸载不影响 run（[I69b §3.2](./I69b-agent-orchestration-contract-spec.md) K12） |
 
@@ -737,7 +737,7 @@ token 不做实时闸门的原因：实时闸门需要内核回传 turn 级用�
 | **A3** | `cargo tree -p assistant-orchestrator` 不含 `tauri` / `assistant-agent` / `assistant-tools` | 命令 |
 | **A4** | 宿主返回 `SessionBusy` 时节点 `failed(busy)`、run 不挂死 | 单测（F1） |
 | **A5** | tap 内 panic 时 turn 仍正常终态 | 单测（F6 / INV4） |
-| **A6** | 零 wire diff（`git diff --stat src/types src/vault/core/contract` 为空） | 命令（INV12） |
+| **A6** | 零 wire diff：5 个生成物（`src/vault/core/contract`、`src/types/protocol.contract.ts`、`src/types/commands.contract.ts`、`src/types/shortcutDefaults.generated.ts`、`src/settings/core/runtime/windowRequirements.generated.ts`）内容未变且均已入 git 索引 | `npm run contract:verify`（含 `git ls-files --error-unmatch` 存在性断言；**不用** `git diff --stat`——它看不到 untracked 文件）（INV12） |
 | **A7** | §6.3 十类非法模板（重复 id / 悬空边 / 环 / 缺必填参数 / 未知类别 / 条件与类别不匹配 / 分组引用不存在节点 / 空分组 / 分组 id 或 title 重复 / 节点属多个分组）各被拒，并定位到 `node_id` / `edge_id` / `group_id` | 校验单测（F8） |
 | **A8** | 合法模板通过校验并编译出正确的 `LaunchTurnSpec` 序列 | 单测 |
 | **A9** | 环在保存期被拒，不进入运行期 | 校验单测（INV7） |

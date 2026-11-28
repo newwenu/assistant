@@ -11,7 +11,7 @@
 | 上游承接清单 | 逐条 ID 见 [I69a §16.1](./I69a-agent-orchestration-base-spec.md)；本卷落点清单见 §6（**逐条，不用区间**），上游新增冻结项时同批次同步 |
 | 事实来源 | `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18、G1–G11、D1–D10、O1–O16；时点记录，不随后续代码追改） |
 | 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
-| 影响范围 | 后端：`assistant-orchestrator/src/event.rs`；`assistant-protocol/src/orchestration.rs`；`src-tauri/src/cmd/orchestration/`；`src-tauri/src/adapters/orchestration.rs`。前端：`src/features/orchestration/`（只做接缝）；生成物 `src/types/protocol.contract.ts` |
+| 影响范围 | 后端：`assistant-orchestrator/src/event.rs`；`assistant-protocol/src/orchestration.rs`；`src-tauri/src/cmd/orchestration/`；`src-tauri/src/adapters/orchestration.rs`。前端：`src/features/orchestration/`（只做接缝）；生成物 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（命令名） |
 | 契约影响 | **本卷即冻结点**：wire 在此一次性出齐（§2）；此前各波零契约 diff（INV12） |
 
 > **本文管理**：事件与投影（§1）、wire 契约（§2）、前端接缝（§3）、验收 A25 / A27（§4）、本卷相关未决问题索引（§5）、上游承接清单（§6）。
@@ -83,6 +83,10 @@
 | `WorkflowNodeRunDto` | 节点明细 |
 | `WorkflowRunStartInputDto` | 发起 run（见 §2.2） |
 | `WorkflowGateInputDto` | gate 决策（`{ runId, nodeId, proceed, note? }`） |
+
+**命令名（`src-tauri/src/ipc.rs` 的 `generate_handler!` → `npm run contract:gen` → `src/types/commands.contract.ts`）**
+
+10 条命令名随 R4 一次性进生成物，前端经 `tauriInvoke` 调用时命令名写错即 `tsc` 报错（与 I83 P1b 的单源派生同构：`command_contract.rs` 生成，`rustCommands.ts` 已删除）。
 
 **命令**
 
@@ -182,7 +186,7 @@
 | 运行入口 | 选模板 + 选会话 + 发起 | `start_workflow_run`；**表单形态以 [I69c §4.5](./I69c-agent-orchestration-canvas-spec.md) 为准**，本文只定数据来源与字段规则 |
 | gate 操作 | proceed / reject + 备注 | `resolve_workflow_gate` |
 
-> **现状（2026-11-22）**：`src/features/orchestration/` 已存在并注册为独立页面（路由 `/agent-orchestration`，侧栏键 `common.navigation.agent_orchestration`），当前是**画布占位**——渲染内置 Agent 预设、可拖动放置示例卡片、可缩放平移；数据全部来自前端示例（`canvasContentOf(null, …)` + `exampleCardOf`），不接任何后端命令、不持久化。编排已从观测页移除，观测页回到「只读观测」职责。R5 只在此占位之上补命令封装、事件订阅与键控投影。
+> **现状（2026-11-28 复核）**：`src/features/orchestration/` 已存在并注册为独立页面（路由 `/agent-orchestration`，侧栏键 `common.navigation.agent_orchestration`），当前是**画布占位**——渲染内置 Agent 预设、可拖动放置编排卡片、可缩放平移；卡片内容与放置栏条目由 `ORCH_CARD_KINDS` + `orchCardOf` / `orchPaletteItemsOf` 产出（已移除对 `canvasContentOf` / `exampleCardOf` / `paletteItemsOf` 的调用，见 I69d W4），不接任何后端命令、不持久化。编排已从观测页移除，观测页回到「只读观测」职责。R5 只在此占位之上补命令封装、事件订阅与键控投影。
 
 **不出现**：画布编辑器、节点拖拽、连线绘制、自动布局（属 W3 / W4，见 [I69c](./I69c-agent-orchestration-canvas-spec.md)）。占位页现有的画布交互属画布侧既有设施（W1 / W2，I66 / I68 已归档，代码在 `src/features/canvas/`），本阶段不扩展、不接后端；R5 交付的接缝不复用其编辑行为。
 
@@ -221,7 +225,7 @@
 | # | 判据 | 检查方式 |
 |---|---|---|
 | **A25** | 两个 run 并行时事件不串台（按 `(runId, nodeId)` 键控） | 集成测试（O12） |
-| **A27** | **仅约束 R5 交付时的目录形态**：`src/features/orchestration/` 出现且只出现：模板列表 / 模板详情（只读）/ run 列表 / run 详情 / 运行入口；K1–K12 逐条可核。**豁免**：R5 之前的独立编排页（`OrchestrationPage.tsx`，路由 `/agent-orchestration`）当前为画布占位——纯前端示例数据、不接后端命令、不持久化，不计入；R5 落地时该占位须下线或收敛为上述五项之一。**不约束 W3 / W4**：模板编辑器与运行态叠加在同一 feature 内落地时，其形态与判据由 [I69c §6](./I69c-agent-orchestration-canvas-spec.md) 的 UI1–UI15 接管，本条不再作为审查依据 | 目录审查 + 单测（K1–K12） |
+| **A27** | **仅约束 R5 交付时的目录形态**：`src/features/orchestration/` 出现且只出现：模板列表 / 模板详情（只读）/ run 列表 / run 详情 / 运行入口；K1–K12 逐条可核。**豁免**：R5 之前的独立编排页（`OrchestrationPage.tsx`，路由 `/agent-orchestration`）当前为画布占位——纯前端构造器数据（`ORCH_CARD_KINDS` + `orchCardOf`）、不接后端命令、不持久化，不计入；R5 落地时该占位须下线或收敛为上述五项之一。**不约束 W3 / W4**：模板编辑器与运行态叠加在同一 feature 内落地时，其形态与判据由 [I69c §6](./I69c-agent-orchestration-canvas-spec.md) 的 UI1–UI15 接管，本条不再作为审查依据 | 目录审查 + 单测（K1–K12） |
 
 > 其余判据 A1–A24、A26、A28–A32 在 [I69a §13](./I69a-agent-orchestration-base-spec.md)。
 

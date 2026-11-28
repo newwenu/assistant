@@ -6,7 +6,7 @@
 | 日期 | 2026-11-25 |
 | 设计 | [I69-agent-orchestration-roadmap.md](./I69-agent-orchestration-roadmap.md)（波次、前置、退出条件、回退点唯一来源；本文只列改动点与验收入口，不复述规则） |
 | 判据 | 每波退出条件见 I69 §4；验收编号 A1–A24、A26、A28–A32 见 [I69a §13](./I69a-agent-orchestration-base-spec.md)，A25 / A27 见 [I69b §4](./I69b-agent-orchestration-contract-spec.md)；DU 切分与覆盖见 I69 §1.4.1 |
-| 范围 | 后端：`src-tauri/crates/assistant-orchestrator/`（新增）、`src-tauri/crates/assistant-storage/src/orchestration.rs`、`src-tauri/src/cmd/agent/mod.rs`、`src-tauri/src/cmd/orchestration/`、`src-tauri/src/adapters/orchestration.rs`、`src-tauri/crates/assistant-protocol/src/orchestration.rs`；前端：`src/features/orchestration/`（接缝）、`src/types/protocol.contract.ts`（生成物） |
+| 范围 | 后端：`src-tauri/crates/assistant-orchestrator/`（新增）、`src-tauri/crates/assistant-storage/src/orchestration.rs`、`src-tauri/src/cmd/agent/mod.rs`、`src-tauri/src/cmd/orchestration/`、`src-tauri/src/adapters/orchestration.rs`、`src-tauri/crates/assistant-protocol/src/orchestration.rs`；前端：`src/features/orchestration/`（接缝）；生成物 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（命令名） |
 | 边界 | 不新增执行语义（执行节点只有 `turn`，`hitl` 只等待、`group` 只分组）；不建第二个 turn 发射点；R0–R3 零契约 diff、R4 一次出齐；界面段 W3 / W4（DU7）与卡片形态不属本文，任务级进度见 [I69d tasklist](./I69d-agent-orchestration-card-tasklist.md) |
 
 批次：R0 骨架与归属键 → R1 模板 schema v1 与保存期校验 → R2 持久化与崩溃收口 → R3 并行、取消树与条件路由 → R4 HITL、预算归因与对外契约 → R5 前端接缝与断线补齐。逐波严格串行（I69 §5），每波对应 DU1–DU6（I69 §1.4.1）。
@@ -18,8 +18,8 @@
 ## 开工检查（I69 §4.1）
 
 - [x] 建立 P18 tasklist 并登记 R0–R5（2026-11-25）
-- [ ] 记录契约基线：`npm run contract:check` 幂等，作为 R0–R3 零 diff 起点
-- [x] 改动面交叠确认（2026-11-25）：`src-tauri/` 代码侧无未提交改动，`src-tauri/src/cmd/agent/mod.rs` 最近改动为 2026-11-20（I61 存储管理器），无在途阶段占用；工作树内未提交改动均为 `docs/store/` 文档（I75 启动链路分层规格、doc-naming-spec 修订、I38 / I69 / 本文），与 R0 改动面不交叠
+- [ ] 记录契约基线：`npm run contract:check` 幂等，作为 R0–R3 零 diff 起点。**前置**：`src/types/commands.contract.ts` 目前仍是未跟踪文件（I83 P1b 在途），`contract:verify` 的 `git ls-files --error-unmatch` 断言必然失败，须待 I83 合入后才能记录
+- [x] 改动面交叠确认（2026-11-28 复核）：在途改动为 I83 P1b 命令真源单源化（`src-tauri/build.rs` / `src-tauri/src/ipc.rs` / `src-tauri/tests/{assembly_contract.rs, support/mod.rs}` 改动、新增 `src-tauri/tests/command_contract.rs` 与 `src-tauri/tests/support/command_source.rs`、删除 `assistant-vault/tests/command_registry.rs` 与 `src/test-utils/rustCommands.ts`、新增生成物 `src/types/commands.contract.ts`），与 R0 的 `src-tauri/src/cmd/agent/mod.rs` 不交叠（该文件最近改动仍为 2026-11-20，I61 存储管理器）；`docs/store/` 未提交改动为 I82 / I83 文档，同样不交叠
 
 ---
 
@@ -131,7 +131,7 @@ crate 与依赖：
 - [ ] `workflow-run-event` 广播（结构见 I69b §1.1；多 run 不串台，A25）
 - [ ] `save_workflow_template` 的校验失败走 `issues` 返回、不走 `CommandError`（I69b §2.4）
 - [ ] `reconcile_workflow_run`：丢事件后把台账拉回事实，不发起新 turn、不回退状态（A26 / I69a §8.7）
-- [ ] `npm run contract:gen` 生成 `src/types/protocol.contract.ts`；契约生成与校验幂等、绑定清单登记齐全
+- [ ] `npm run contract:gen` 生成 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（10 条命令名，由 I83 P1b 的 `command_contract.rs` 从 `generate_handler!` 单源派生，不再手写 `rustCommands.ts`）；`assistant-protocol/tests/protocol_bindings.rs` 的 DTO 绑定清单登记齐全（新 DTO 必须进 `use` 与 declarations，测试断言漏注册 / 多注册）；`npm run contract:check` 幂等、`npm run contract:verify` 零 diff
 - [ ] 前端未接入时 run 仍完整推进（无前端依赖）
 - [ ] 功能实现总结（I69 §1.4.5 五条）已写入本节，并在 I69 §1.4.6 台账登记 DU5
 

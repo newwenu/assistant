@@ -9,7 +9,7 @@
 | 事实来源 | `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18 事实、G1–G11 缺口、D1–D10 取舍、O1–O16 判据） |
 | 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
 | 关联 | [I69a](./I69a-agent-orchestration-base-spec.md)（语义与结构规格）· [I69b](./I69b-agent-orchestration-contract-spec.md)（对外契约与前端接缝规格）· [I69c](./I69c-agent-orchestration-canvas-spec.md)（界面段规格：W3 / W4）· [I69d](./I69d-agent-orchestration-card-spec.md)（W3 前置：编排卡片形态）、I66 / I68（已归档，画布 W1 / W2）、I55（已归档，观测面）、I38f（子代理，暂缓）、I52-shell-sandbox-spec（已归档）（沙箱不替代审批） |
-| 影响范围 | **后端**：新建 `src-tauri/crates/assistant-orchestrator/`；`src-tauri/crates/assistant-storage/src/orchestration.rs`（三张表与迁移）；`src-tauri/src/cmd/agent/mod.rs`（发起 turn 回传标识）；`src-tauri/src/cmd/orchestration/`（命令面）；`src-tauri/src/adapters/orchestration.rs`（DTO 映射）；`src-tauri/crates/assistant-protocol/src/orchestration.rs`（DTO）。**前端**：`src/features/orchestration/`（接缝）、`src/types/protocol.contract.ts`（生成物） |
+| 影响范围 | **后端**：新建 `src-tauri/crates/assistant-orchestrator/`；`src-tauri/crates/assistant-storage/src/orchestration.rs`（三张表与迁移）；`src-tauri/src/cmd/agent/mod.rs`（发起 turn 回传标识）；`src-tauri/src/cmd/orchestration/`（命令面）；`src-tauri/src/adapters/orchestration.rs`（DTO 映射）；`src-tauri/crates/assistant-protocol/src/orchestration.rs`（DTO）。**前端**：`src/features/orchestration/`（接缝）；生成物 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（10 条命令名，经 I83 P1b 的 `command_contract.rs` 单源派生） |
 | 进度 | **DU 级**（交付结果、覆盖 / 未覆盖 DoD、门禁判定）：本文 §1.4.6 台账；**任务级**：[I69 tasklist](./I69-agent-orchestration-tasklist.md)（R0–R5 勾选与验收记录）；**阶段级**：I69 自行判定，整体完成时只回写 [I38 §2](./I38-agent-roadmap.md) P18 行一条（I38 不设 P18 门禁行、不收 DU 明细） |
 
 > **本文管理**：阶段目标（§1.0）、阶段完成判据（§1.1）、波次表定义与路线（§1.2）、范围外、界面段与对下游的交付承诺（§1.3）、交付单元与交付方式（§1.4，含 §1.4.6 DU 交付台账）、波次约束（§2）、波次表（§3）与逐波详述（§4）、缺口处置（§3.1）、依赖与并行（§5）、门禁汇总（§6）、风险与回退触发（§7）、维护与收口（§8）。
@@ -102,7 +102,7 @@
 | 前端接缝 | R5 | 命令封装、事件唯一订阅、键控投影、重连补齐 |
 | 界面段 | W3–W4 | 可编辑编排画布、运行态只读叠加（阶段目标本体，见 §1.0） |
 
-> **现状（2026-11-22）**：`src/features/orchestration/` 已存在并注册为独立页面（路由 `/agent-orchestration`），当前是画布占位（内置预设 + 示例卡片放置，纯前端数据、无后端）。编排已从观测页移除，观测页只做只读观测。R5 在该占位之上收敛为接缝，不新增画布能力；界面段（W3 / W4）在该占位与 R5 接缝之上继续，本阶段只负责其前置冻结。
+> **现状（2026-11-28 复核）**：`src/features/orchestration/` 已存在并注册为独立页面（路由 `/agent-orchestration`），当前是画布占位——内置预设 + 编排卡片放置，纯前端数据、无后端。卡片内容与放置栏条目由 `ORCH_CARD_KINDS` + `orchCardOf` / `orchPaletteItemsOf` 产出（已移除对观测侧 `canvasContentOf` / `exampleCardOf` / `paletteItemsOf` 的调用，见 I69d W4），仍不接后端命令、不持久化。编排已从观测页移除，观测页只做只读观测。R5 在该占位之上收敛为接缝，不新增画布能力；界面段（W3 / W4）在该占位与 R5 接缝之上继续，本阶段只负责其前置冻结。
 
 ### 1.3 范围外、界面段与对下游的交付承诺
 
