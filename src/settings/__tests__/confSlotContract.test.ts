@@ -4,7 +4,7 @@ import {
   getBuiltinConfSlots,
   getBuiltinPages,
 } from "@/settings/core/registry/builtinRegistry";
-import { commandGroups } from "@/test-utils/rustCommands";
+import { commandGroups } from "@/types/commands.contract";
 import {
   readRepoFile,
   repoFileExists,
@@ -101,7 +101,7 @@ describe("配置槽位契约（槽位声明与命令清单、页面注册表、�
   it("内置槽位的 invoke 在 core 注册表中，pageId 在页面注册表中", () => {
     const problems: string[] = [];
     const slots = getBuiltinConfSlots();
-    const core = new Set(commandGroups().core ?? []);
+    const core = new Set<string>(commandGroups.core);
     const pageIds = new Set(getBuiltinPages().map((page) => page.id));
 
     if (slots.length < 3) {
@@ -127,7 +127,7 @@ describe("配置槽位契约（槽位声明与命令清单、页面注册表、�
   it("特性槽位的 group 与特性同名、invoke 在命令清单中、且被模块装配", () => {
     const problems: string[] = [];
     const features = declaredFeatures();
-    const groups = commandGroups();
+    const groups: Record<string, readonly string[]> = commandGroups;
     const builtinPageIds = new Set(getBuiltinPages().map((page) => page.id));
     const slotFiles = featureSlotFiles();
     expectNonEmpty(slotFiles, "src/features/*/conf.ts");

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { commandGroups } from "@/test-utils/rustCommands";
+import { commandGroups } from "@/types/commands.contract";
 import {
   readRepoFile,
   repoFileExists,
@@ -245,8 +245,8 @@ function cargoFeatureSection(): string {
   return next < 0 ? rest : rest.slice(0, next);
 }
 
-function declaredGroups(): Record<string, string[]> {
-  return commandGroups();
+function declaredGroups(): Record<string, readonly string[]> {
+  return commandGroups;
 }
 
 describe("特性扩展边界（新增特性改动 core 文件数 = 0）", () => {

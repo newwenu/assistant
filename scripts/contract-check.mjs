@@ -19,6 +19,7 @@ const REPO_ROOT = path.resolve(
 const TARGETS = [
   "src/types/protocol.contract.ts",
   "src/types/shortcutDefaults.generated.ts",
+  "src/types/commands.contract.ts",
   "src/vault/core/contract",
 ];
 

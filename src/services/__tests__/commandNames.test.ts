@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { commandGroups } from "@/test-utils/rustCommands";
+import { commandGroups } from "@/types/commands.contract";
 
 const SRC_ROOT = path.resolve(import.meta.dirname, "../..");
 const INVOKE_LITERAL =
@@ -41,11 +41,11 @@ function literalInvokes(files: string[]): Map<string, string[]> {
   return found;
 }
 
-function sortedUnique(values: string[]): string[] {
+function sortedUnique(values: readonly string[]): string[] {
   return Array.from(new Set(values)).sort();
 }
 
-function difference(a: string[], b: string[]): string[] {
+function difference(a: readonly string[], b: readonly string[]): string[] {
   const known = new Set(b);
   return sortedUnique(a.filter((name) => !known.has(name)));
 }
@@ -53,7 +53,7 @@ function difference(a: string[], b: string[]): string[] {
 describe("前后端命令名双向差集", () => {
   const files = collectSourceFiles(SRC_ROOT);
   const invokes = literalInvokes(files);
-  const groups = commandGroups();
+  const groups = commandGroups;
   const declared = sortedUnique(Object.values(groups).flat());
 
   it("扫描口径未退化：两侧结果均非空", () => {
@@ -72,7 +72,7 @@ describe("前后端命令名双向差集", () => {
     const frontVault = Array.from(invokes.keys()).filter((name) =>
       name.startsWith("vault_"),
     );
-    const declaredVault = groups.vault ?? [];
+    const declaredVault = groups.vault;
     expect(
       difference(frontVault, declaredVault),
       "vault 前端调用了未声明的命令",

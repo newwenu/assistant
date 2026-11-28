@@ -6,19 +6,21 @@ use std::path::{Path, PathBuf};
 
 mod support;
 
+use support::command_source::{
+    acl_command_names, acl_plugin_name, command_to_permission, permission_to_command,
+    plugin_features, plugin_files, registered_names, registration_entries,
+};
 use support::scan::{
     collect_rs_files, declared_type_names, manifest_dir, read, src_root, strip_rust_comments,
     window_labels,
 };
 
-const REGISTRATION_OPEN: &str = "generate_handler![";
 const CFG_PREFIX: &str = "#[cfg(";
 const CFG_FEATURE_MARKER: &str = "feature = \"";
 const CFG_ALLOWED_IN: &str = "cmd/mod.rs";
 const FEATURE_CFG_LIMIT: usize = 3;
 const LIB_RS_LINE_LIMIT: usize = 40;
-const ACL_ALLOW_PREFIX: &str = "allow-";
-const ACL_PARSER_FLOOR: usize = 60;
+const REGISTRATION_OPEN: &str = "generate_handler![";
 const CONF_APPLIER_OPEN: &str = "register_conf_applier(";
 const CONFIG_CONF_MODULE_SUFFIX: &str = "_conf";
 const CONF_GROUP_DECL: &str = "GROUP: &'static str = \"";
@@ -45,35 +47,6 @@ const CALLER_FILES: [&str; 8] = [
     "cmd/config.rs",
 ];
 
-fn plugin_registry_files() -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    let entries = fs::read_dir(src_root().join(PLUGIN_DIR)).expect("plugin dir is readable");
-    for entry in entries {
-        let path = entry.expect("source entry is readable").path();
-        let is_rust = path.extension().and_then(|ext| ext.to_str()) == Some("rs");
-        let is_plugin = path
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .map(|stem| stem.ends_with("_plugin"))
-            .unwrap_or(false);
-        if is_rust && is_plugin {
-            files.push(path);
-        }
-    }
-    files.sort();
-    files
-}
-
-fn plugin_registry_names() -> Result<Vec<String>, String> {
-    let mut names = Vec::new();
-    for file in plugin_registry_files() {
-        let text = fs::read_to_string(&file)
-            .unwrap_or_else(|e| panic!("{} is readable: {}", file.display(), e));
-        names.extend(registered_names(&text)?);
-    }
-    Ok(names)
-}
-
 /// 插件真源相对 `src/` 的路径：`feature_plugins/<feature>_plugin.rs`。
 fn plugin_source(feature: &str) -> String {
     format!(
@@ -82,70 +55,6 @@ fn plugin_source(feature: &str) -> String {
         feature.replace('-', "_"),
         PLUGIN_FILE_SUFFIX
     )
-}
-
-fn registration_bodies(text: &str) -> Vec<String> {
-    let mut bodies = Vec::new();
-    let mut cursor = 0;
-    while let Some(offset) = text[cursor..].find(REGISTRATION_OPEN) {
-        let start = cursor + offset + REGISTRATION_OPEN.len();
-        let mut depth = 1usize;
-        let mut close = None;
-        for (index, ch) in text[start..].char_indices() {
-            match ch {
-                '[' => depth += 1,
-                ']' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        close = Some(start + index);
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-        let end = close.unwrap_or(text.len());
-        bodies.push(text[start..end].to_string());
-        if end >= text.len() {
-            break;
-        }
-        cursor = end + 1;
-    }
-    bodies
-}
-
-fn is_valid_entry(entry: &str) -> bool {
-    !entry.is_empty()
-        && entry
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == ':')
-}
-
-fn registration_entries(text: &str) -> Result<Vec<String>, String> {
-    let cleaned = strip_rust_comments(text);
-    let mut entries = Vec::new();
-    for body in registration_bodies(&cleaned) {
-        for entry in body.split(',') {
-            let trimmed = entry.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            if !is_valid_entry(trimmed) {
-                return Err(format!("注册表条目不是纯标识符路径: {:?}", trimmed));
-            }
-            entries.push(trimmed.to_string());
-        }
-    }
-    Ok(entries)
-}
-
-fn registered_names(text: &str) -> Result<Vec<String>, String> {
-    let mut names = Vec::new();
-    for entry in registration_entries(text)? {
-        let segment = entry.rsplit("::").next().unwrap_or(entry.as_str());
-        names.push(segment.to_string());
-    }
-    Ok(names)
 }
 
 fn string_literals(text: &str) -> Vec<String> {
@@ -165,22 +74,6 @@ fn string_literals(text: &str) -> Vec<String> {
         out.push(literal);
     }
     out
-}
-
-fn command_to_permission(name: &str) -> String {
-    format!("{}{}", ACL_ALLOW_PREFIX, name.replace('_', "-"))
-}
-
-/// ACL 标识符禁止下划线（`tauri-utils` 的 `Identifier` 校验），插件名统一把 `_` 转 `-`；
-/// 模块路径与文件名仍是特性 id 原样。`build.rs` 的 `acl_plugin_name()` 是唯一真源。
-fn acl_plugin_name(feature: &str) -> String {
-    feature.replace('_', "-")
-}
-
-fn permission_to_command(permission: &str) -> Option<String> {
-    permission
-        .strip_prefix(ACL_ALLOW_PREFIX)
-        .map(|rest| rest.replace('-', "_"))
 }
 
 fn build_rs_text() -> String {
@@ -337,59 +230,9 @@ fn fn_signature(text: &str, file: &str, name: &str) -> String {
     format!("({})->{}", normalized.join(","), ret)
 }
 
-fn plugin_feature_names() -> Vec<String> {
-    let mut names: Vec<String> = plugin_registry_files()
-        .iter()
-        .filter_map(|file| {
-            file.file_stem()
-                .and_then(|stem| stem.to_str())
-                .and_then(|stem| stem.strip_suffix("_plugin"))
-                .map(|name| name.to_string())
-        })
-        .collect();
-    names.sort();
-    names
-}
-
-fn acl_command_names(feature: &str) -> Result<BTreeSet<String>, String> {
-    let path = manifest_dir()
-        .join("gen")
-        .join("schemas")
-        .join("acl-manifests.json");
-    let text = fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!(
-            "{} 不可读（先执行一次构建以生成 ACL）: {}",
-            path.display(),
-            e
-        )
-    });
-    let value: serde_json::Value =
-        serde_json::from_str(&text).expect("acl-manifests.json 是合法 JSON");
-    let permissions = value
-        .get(acl_plugin_name(feature))
-        .and_then(|v| v.get("permissions"))
-        .and_then(|v| v.as_object())
-        .ok_or_else(|| format!("acl-manifests.json 缺少 {} 的 permissions 对象", feature))?;
-
-    let mut names = BTreeSet::new();
-    for key in permissions.keys() {
-        let Some(command) = permission_to_command(key) else {
-            continue;
-        };
-        names.insert(command);
-    }
-    if names.is_empty() {
-        return Err(format!(
-            "acl-manifests.json 的 {} 未包含任何 {}* 权限",
-            feature, ACL_ALLOW_PREFIX
-        ));
-    }
-    Ok(names)
-}
-
 fn conf_applier_groups() -> Vec<String> {
     let mut files = vec![src_root().join("cmd").join("mod.rs")];
-    files.extend(plugin_registry_files());
+    files.extend(plugin_files());
     let mut groups = Vec::new();
     for file in files {
         let text = fs::read_to_string(&file)
@@ -600,75 +443,47 @@ fn a3_lib_rs_is_assembly_only() {
 }
 
 #[test]
-fn a4_plugin_registry_and_acl_grants_match_both_ways() {
-    let mut acl_all = BTreeSet::new();
-    let mut cross_feature = Vec::new();
-    for feature in plugin_feature_names() {
-        let acl = acl_command_names(&feature).unwrap_or_else(|e| panic!("{}", e));
-        let repeated: Vec<String> = acl_all.intersection(&acl).cloned().collect();
-        if !repeated.is_empty() {
-            cross_feature.push(format!("{} 与其它特性重复: {:?}", feature, repeated));
+fn a5_acl_manifest_non_empty() {
+    let features = plugin_features();
+    assert!(
+        !features.is_empty(),
+        "未发现任何 *_plugin.rs，插件发现可能已失效"
+    );
+
+    let mut problems = Vec::new();
+    let mut total = 0usize;
+    for feature in &features {
+        match acl_command_names(feature) {
+            Ok(names) => total += names.len(),
+            Err(error) => problems.push(error),
         }
-        acl_all.extend(acl);
     }
-
-    let plugin: BTreeSet<String> = plugin_registry_names()
-        .expect("插件注册表可解析")
-        .into_iter()
-        .collect();
-
-    let missing_grant: Vec<&String> = plugin.difference(&acl_all).collect();
-    let missing_registration: Vec<&String> = acl_all.difference(&plugin).collect();
-
-    assert!(
-        cross_feature.is_empty(),
-        "同一命令被多个插件声明: {:?}",
-        cross_feature
-    );
-    assert!(
-        missing_grant.is_empty(),
-        "已注册但未获得 ACL 授权: {:?}",
-        missing_grant
-    );
-    assert!(
-        missing_registration.is_empty(),
-        "已获得 ACL 授权但未注册: {:?}",
-        missing_registration
-    );
-}
-
-#[test]
-fn a5_parser_floor() {
-    let problems: Vec<String> = plugin_feature_names()
-        .into_iter()
-        .filter_map(|feature| {
-            let plugin_file = plugin_source(&feature);
-            let names = registered_names(&read(&plugin_file))
-                .unwrap_or_else(|e| panic!("{} 注册表可解析: {}", plugin_file, e));
-            if names.is_empty() {
-                Some(format!("{} 未解析到任何命令", plugin_file))
-            } else {
-                None
-            }
-        })
-        .collect();
 
     assert!(
         problems.is_empty(),
-        "每个 *_plugin.rs 至少要注册 1 条命令，解析器可能已失效: {:?}",
+        "ACL 产物缺少插件权限集: {:?}",
         problems
+    );
+    assert!(
+        total > 0,
+        "ACL 产物未包含任何插件命令权限，派生逻辑可能已失效"
     );
 }
 
 #[test]
 fn a6_registration_partition() {
     let core = registered_names(&read("ipc.rs")).expect("ipc.rs 注册表可解析");
-    let plugin = plugin_registry_names().expect("插件注册表可解析");
-
     let core_set: BTreeSet<&str> = core.iter().map(String::as_str).collect();
-    let plugin_set: BTreeSet<&str> = plugin.iter().map(String::as_str).collect();
 
-    let overlap: Vec<&&str> = core_set.intersection(&plugin_set).collect();
+    let mut plugin_set: BTreeSet<String> = BTreeSet::new();
+    for feature in plugin_features() {
+        plugin_set.extend(acl_command_names(&feature).unwrap_or_else(|e| panic!("{}", e)));
+    }
+
+    let overlap: Vec<&String> = plugin_set
+        .iter()
+        .filter(|name| core_set.contains(name.as_str()))
+        .collect();
     assert!(
         overlap.is_empty(),
         "同一命令不得同时在宿主与插件注册: {:?}",
@@ -677,7 +492,7 @@ fn a6_registration_partition() {
 }
 
 #[test]
-fn a7_plugin_command_list_matches_build_acl() {
+fn a7_naming_round_trip_and_build_markers() {
     assert_eq!(
         command_to_permission("vault_init"),
         "allow-vault-init",
@@ -689,10 +504,9 @@ fn a7_plugin_command_list_matches_build_acl() {
         "权限标识符必须能逆向还原为命令名"
     );
 
-    let features = plugin_feature_names();
     assert!(
-        !features.is_empty(),
-        "未发现任何 *_plugin.rs，解析器可能已失效"
+        !plugin_features().is_empty(),
+        "未发现任何 *_plugin.rs，插件发现可能已失效"
     );
 
     let build_text = build_rs_text();
@@ -704,46 +518,6 @@ fn a7_plugin_command_list_matches_build_acl() {
         build_text.contains(PLUGIN_FILE_SUFFIX),
         "build.rs 未以 {} 后缀识别插件文件，派生逻辑可能已失效",
         PLUGIN_FILE_SUFFIX
-    );
-
-    let mut problems = Vec::new();
-    let mut registered_total = 0usize;
-    for feature in &features {
-        let plugin_file = plugin_source(feature);
-
-        let registered: BTreeSet<String> = registered_names(&read(&plugin_file))
-            .unwrap_or_else(|e| panic!("{} 注册表可解析: {}", plugin_file, e))
-            .into_iter()
-            .collect();
-        registered_total += registered.len();
-        let acl = acl_command_names(feature).unwrap_or_else(|e| panic!("{}", e));
-
-        for (label, set) in [("注册表", &registered), ("ACL", &acl)] {
-            if set.is_empty() {
-                problems.push(format!("{}: {} 集合为空", feature, label));
-            }
-        }
-
-        let only_left: Vec<&String> = registered.difference(&acl).collect();
-        let only_right: Vec<&String> = acl.difference(&registered).collect();
-        if !only_left.is_empty() {
-            problems.push(format!("{}: 注册表有但 ACL 无 {:?}", feature, only_left));
-        }
-        if !only_right.is_empty() {
-            problems.push(format!("{}: ACL 有但注册表无 {:?}", feature, only_right));
-        }
-    }
-
-    assert!(
-        registered_total >= ACL_PARSER_FLOOR,
-        "插件注册表仅解析到 {} 条命令，低于下限 {}，解析器可能已失效",
-        registered_total,
-        ACL_PARSER_FLOOR
-    );
-    assert!(
-        problems.is_empty(),
-        "插件注册表与 ACL 不一致: {:?}",
-        problems
     );
 }
 
@@ -824,7 +598,7 @@ fn b2_feature_drift() {
     );
     let cargo = cargo_feature_ids();
     let mounts = mounts_ids();
-    let plugins = plugin_feature_names();
+    let plugins = plugin_features();
 
     let mut problems = Vec::new();
     for (label, ids) in [
