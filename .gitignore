@@ -16,6 +16,9 @@ dist-ssr
 # 结构索引生成物：不入库，按需 `npm run docs:index` 现生成
 docs/CODE-INDEX.md
 
+# gate 实测耗时清单：随机器性能变化，属本机缓存，由 scripts/gate.mjs 自动维护
+config/gate-timings.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
