@@ -8,15 +8,15 @@
 
 | 域 | 内容 | 文件数 |
 |---|---|---|
-| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器、工具临时区所有者 | 85 |
-| [vault/](./vault/) | 密码箱：密钥体系、条目加密、同步、审计、生物识别、恢复与 IPC 契约 | 38 |
+| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器、工具临时区所有者、后台任务关闭记录 | 86 |
+| [vault/](./vault/) | 密码箱：密钥体系、条目加密、同步、审计、生物识别、恢复与 IPC 契约、审计摄取 | 39 |
 | [chat/](./chat/) | 对话与消息链路：服务拆分、流事件、历史、分支、重试、附件/多模态、截图提问、Token Usage、对话视图区域化与滚动 | 36 |
-| [ui/](./ui/) | Orb、主窗口与 mini 模式、设置系统、i18n、Mascot、时钟与布局、观测画布与存储管理器、Provider 设置页 | 47 |
-| [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没、启动分层、可选功能二进制编译、串口调试特性 | 48 |
+| [ui/](./ui/) | Orb、主窗口与 mini 模式、设置系统、i18n、Mascot、时钟与布局、观测画布与存储管理器、Provider 设置页、存储条目统计/目录/管理弹窗、Orb 引擎几何 | 53 |
+| [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没、启动分层、可选功能二进制编译、串口调试特性、受管目录配置基根 | 50 |
 
 ## 文档清单
 
-### agent/ (85)
+### agent/ (86)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -105,8 +105,9 @@
 | [`I76-process-resource-monitor-spec.md`](./agent/I76-process-resource-monitor-spec.md) | store | I76 — 进程资源监视规格（资源监视器页面容器 + 进程树 tab） |
 | [`I76-process-resource-monitor-tasklist.md`](./agent/I76-process-resource-monitor-tasklist.md) | store | I76 — 进程资源监视任务清单 |
 | [`I77-tool-scratch-owner-spec.md`](./agent/I77-tool-scratch-owner-spec.md) | store | I77 — 工具临时区所有者与用户清空规格 |
+| [`I52-ext-background-task.md`](./agent/I52-ext-background-task.md) | store | I52-Ext — P14 阶段扩展：后台任务改动面（已关闭，不立项） |
 
-### vault/ (38)
+### vault/ (39)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -148,6 +149,7 @@
 | [`I9-vault-sync-crypto-spec.md`](./vault/I9-vault-sync-crypto-spec.md) | achievement5 | I9 密码箱 — 仓库与同步完整性规格（S3） |
 | [`I9-vault-v15-tasklist.md`](./vault/I9-vault-v15-tasklist.md) | achievement5 | I9 — 密码箱 v1.5 任务清单 |
 | [`vault-optional-build.md`](./vault/vault-optional-build.md) | achievement13 | Vault 可选编译（编译拆分）方案（L1 已实施，L2–L5 未实施） |
+| [`I80-vault-audit-ingest-spec.md`](./vault/I80-vault-audit-ingest-spec.md) | store | I80 — 保险库审计摄取规格（删除 `E11` 分区条目） |
 
 ### chat/ (36)
 
@@ -190,7 +192,7 @@
 | [`I35-screenshot-qa-spec.md`](./chat/I35-screenshot-qa-spec.md) | achievement10 | I35 — 截屏提问规格（rev11 已实现；§11.3 手动验收待执行） |
 | [`I48-chat-region-layout-and-scroll-spec.md`](./chat/I48-chat-region-layout-and-scroll-spec.md) | store | I48 — 对话视图区域化与滚动意图 实施规格（S1a–S3 已实施） |
 
-### ui/ (47)
+### ui/ (53)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -241,8 +243,14 @@
 | [`clock-optional-feature-spec.md`](./ui/clock-optional-feature-spec.md) | achievement13 | 时钟工具可选化（clock feature）规格（S1–S8 已实施） |
 | [`STORAGE-MONITOR-ANALYSIS.md`](./ui/STORAGE-MONITOR-ANALYSIS.md) | analysis | 应用存储监视：观测机制合理性分析（时点快照） |
 | [`quicktask-provider-settings-ui-spec.md`](./ui/quicktask-provider-settings-ui-spec.md) | store | Provider 设置页列表与编辑 Drawer 规格（整行可点 + Drawer） |
+| [`I79-storage-entry-stats-mode-spec.md`](./ui/I79-storage-entry-stats-mode-spec.md) | store | I79 — 存储条目异步统计规格（`stats_mode` 档位） |
+| [`I81-storage-entry-open-dir-spec.md`](./ui/I81-storage-entry-open-dir-spec.md) | store | I81 — 存储条目目录打开规格（可开集合判据） |
+| [`I81-storage-entry-open-dir-tasklist.md`](./ui/I81-storage-entry-open-dir-tasklist.md) | store | I81 — 存储条目目录打开任务清单 |
+| [`I85-storage-entry-manage-dialog-spec.md`](./ui/I85-storage-entry-manage-dialog-spec.md) | store | I85 — 存储条目管理弹窗规格（单一入口） |
+| [`I86-orb-engine-driven-geometry-spec.md`](./ui/I86-orb-engine-driven-geometry-spec.md) | store | I86 — Orb 引擎驱动的窗口几何规格 |
+| [`I86-orb-engine-driven-geometry-tasklist.md`](./ui/I86-orb-engine-driven-geometry-tasklist.md) | store | I86 — Orb 引擎驱动几何任务清单 |
 
-### infra/ (48)
+### infra/ (50)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -294,3 +302,5 @@
 | [`feature-optional-binary-spec.md`](./infra/feature-optional-binary-spec.md) | store | 可选功能二进制编译规格（契约 R/B/F、CI 门禁与新增特性序列） |
 | [`I78-serial-debug-spec.md`](./infra/I78-serial-debug-spec.md) | store | I78 — 串口调试工具规格（serial_debug） |
 | [`I78-serial-debug-tasklist.md`](./infra/I78-serial-debug-tasklist.md) | store | I78 — 串口调试工具任务清单 |
+| [`I84-managed-root-config-base-spec.md`](./infra/I84-managed-root-config-base-spec.md) | store | I84 — 受管目录配置基根规格 |
+| [`I84-managed-root-config-base-tasklist.md`](./infra/I84-managed-root-config-base-tasklist.md) | store | I84 — 受管目录配置基根任务清单 |

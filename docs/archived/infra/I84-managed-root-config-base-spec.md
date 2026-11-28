@@ -2,11 +2,11 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 已定稿（OQ1–OQ3 已决，待实施） |
+| 状态 | 已实施（V1–V12 全部完成；OQ1–OQ3 已决） |
 | 日期 | 2026-11-27 |
 | 类型 | 设计规格（基根模型、登记表归位、外部校验、验收） |
-| 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D2（契约单一来源，§3.5 / §3.7 / INV2）、D4（职责边界，§2 D1）、D11（安全与隐私，§1.2 / V5）、D15（平台兼容与国际化，§1.1 / §3.6 / V8）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责，§3.4 第 2–3 项 / §3.5）；[doc-naming-spec](./doc-naming-spec.md)（本文文件名） |
-| 关联 | [I81 存储条目打开目录规格](./I81-storage-entry-open-dir-spec.md) OQ7 / OQ9：本文承接其 §3.6.3 五项，并修订第 1 项（`inventory` 取值）、第 3 项（调用点计数）、第 4 项（`layer_of` 收敛）、第 5 项（A / B 两组拆分），修订清单见 §10；I67 存储余量对账规格（已归档）§3.5：`inventory = false` 的减法语义，本文 §3.6 据此推翻该取值；[I79 存储条目异步统计规格](./I79-storage-entry-stats-mode-spec.md) §7.2：`complete` 判据口径，本文 V12 断言不受影响；[I83 一致性门禁可消除性设计](./I83-consistency-gate-elimination-design.md) M14：登记表 ↔ getter 对账矩阵，本文 §3.7 是其扩表；M14 的处置（`key` 由 `segments` 派生、getter 一致性判保留）决定 A 组只保留路径对照、把 `key ↔ segments` 子断言交还 M14 |
+| 依据 | [CODE-REVIEW-PRINCIPLE](../../principle/CODE-REVIEW-PRINCIPLE.md) D2（契约单一来源，§3.5 / §3.7 / INV2）、D4（职责边界，§2 D1）、D11（安全与隐私，§1.2 / V5）、D15（平台兼容与国际化，§1.1 / §3.6 / V8）；[CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责，§3.4 第 2–3 项 / §3.5）；[doc-naming-spec](../../store/doc-naming-spec.md)（本文文件名） |
+| 关联 | [I81 存储条目打开目录规格](../ui/I81-storage-entry-open-dir-spec.md) OQ7 / OQ9：本文承接其 §3.6.3 五项，并修订第 1 项（`inventory` 取值）、第 3 项（调用点计数）、第 4 项（`layer_of` 收敛）、第 5 项（A / B 两组拆分），修订清单见 §10；I67 存储余量对账规格（已归档）§3.5：`inventory = false` 的减法语义，本文 §3.6 据此推翻该取值；[I79 存储条目异步统计规格](../ui/I79-storage-entry-stats-mode-spec.md) §7.2：`complete` 判据口径，本文 V12 断言不受影响；[I83 一致性门禁可消除性设计](../../store/I83-consistency-gate-elimination-design.md) M14：登记表 ↔ getter 对账矩阵，本文 §3.7 是其扩表；M14 的处置（`key` 由 `segments` 派生、getter 一致性判保留）决定 A 组只保留路径对照、把 `key ↔ segments` 子断言交还 M14 |
 | 影响范围 | 后端：`src-tauri/src/app_dirs/{registry.rs, roots.rs}`、`src-tauri/src/cmd/storage/{mod.rs, entries/assemble.rs, inventory/{classify.rs, subtract.rs, walk.rs, cache.rs}, sample/rows.rs, open_dir.rs}`、`src-tauri/src/boot/build/tools.rs`（只加断言）、`src-tauri/crates/assistant-protocol/src/storage.rs`、`src-tauri/tests/storage_inventory.rs`；前端：`src/settings/pages/storage/lexicon.ts`、两份 locale、`src/types/protocol.contract.ts`（生成）。**无新增 crate、无新增第三方依赖** |
 | 一句话 | 把「配置放哪」从 `Data` 基根的隐含假设里拆出来，成为第三个受管基根 `Config`：三条登记 `scope` 归位、`AppDirs` 增第三基根、`layer` 不再谎称数据层，并以 `assistant-config` 的独立实现作为外部校验来源。 |
 

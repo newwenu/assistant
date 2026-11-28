@@ -6,7 +6,7 @@
 | 日期 | 2026-11-15（2026-11-18 完成规格交接） |
 | 阶段 | P14（工具能力轴；见 [I38 roadmap](../../store/I38-agent-roadmap.md) §2 / §3） |
 | **交接** | 本文原 §5–§13 的 `shell` 工具规格已整体移交 **I56 `shell` 工具规格（已归档）**。本文此后只负责：阶段目标与非目标（§1）、术语与分层（§2）、沙箱指针（§3–§4）、分批（§6）、阶段验收口径（§7）、阶段边界（§8）。工具身份、输入、审批键、执行流程、输出、失败矩阵、审计、文案与工具级验收**一律**以 I56 为准，本文不复述 |
-| 关联 | I56（已归档）（`shell` 工具规格，唯一来源）、I53（已归档）（沙箱准备：后端抽象 / 链式探测 / 三平台实现）、[I52-Ext](../../store/I52-ext-background-task.md)（阶段扩展：后台任务改动面，未立项）、I18 design §3.17（已归档）（审批链路预留与检测分层）、[OSCALLDESIGN](../../designed/OSCALLDESIGN.md)（Shell 洋葱模型）、[I38g](../../store/I38g-agent-approval-advisor-spec.md)（P10 顾问）、I50（已归档）（审计口径） |
+| 关联 | I56（已归档）（`shell` 工具规格，唯一来源）、I53（已归档）（沙箱准备：后端抽象 / 链式探测 / 三平台实现）、[I52-Ext](./I52-ext-background-task.md)（阶段扩展：后台任务改动面，已关闭不立项）、I18 design §3.17（已归档）（审批链路预留与检测分层）、[OSCALLDESIGN](../../designed/OSCALLDESIGN.md)（Shell 洋葱模型）、[I38g](../../store/I38g-agent-approval-advisor-spec.md)（P10 顾问）、I50（已归档）（审计口径） |
 | 影响范围 | 阶段级：`assistant-tools` 的 `sandbox/` 模块与工具注册（`os/mod.rs`）、`src-tauri/src/tool_setup.rs`（注册期探测收口）、`src-tauri/Cargo.toml`（平台特性）、前端模式预置。工具实现级影响面见 I56 表头 |
 
 > 一句话：本阶段把「审批」从**纸面声明**变成**可执行边界**。审批回答「要不要做」，沙箱回答「最多能做到哪」；
@@ -35,7 +35,7 @@
 - 不替代审批：沙箱不改变 Policy / Gateway 的决策（§2.3、I56 §6）；
 - 不做容器 / microVM / 内核驱动级后端（虚拟化层 L3+，见 §2.1），不做云端沙箱；
 - 不做 `shell` 的交互式会话（PTY / stdin 注入 / 长驻进程），一次调用 = 一次执行；
-- **不做后台任务**（异步执行 / 任务 id / 状态机 / 轮询回收）：发起点只能是 turn kernel 或 app supervisor——它们决定「一次工具调用何时算结束」与「进程归谁回收」，而 P14 的改动面是工具实现与审批链，这两处都不在其中。故不属 P14（与 P9 持久化运行同类）；运行期无进度见 I56 §15 OQ8，将来引入时的改动面见 [I52-Ext](../../store/I52-ext-background-task.md)（未立项）；
+- **不做后台任务**（异步执行 / 任务 id / 状态机 / 轮询回收）：发起点只能是 turn kernel 或 app supervisor——它们决定「一次工具调用何时算结束」与「进程归谁回收」，而 P14 的改动面是工具实现与审批链，这两处都不在其中。故不属 P14（与 P9 持久化运行同类）；运行期无进度见 I56 §15 OQ8，将来引入时的改动面见 [I52-Ext](./I52-ext-background-task.md)（已关闭，不立项）；
 - 不做命令级授权归一化（「同 `argv[0]` 合并键」是 S1 候选，见 I56 §15 OQ2）；
 - 不开放跨会话输出读取：回读只作用于**本会话**输出命名空间（I56 §8.7）；
 - 不改 I50 的 `AuditOutcome` 封闭词表（隔离强度走工具结果与审批卡，不进审计词表，I56 §10）。
@@ -144,7 +144,7 @@ Windows（Token + ACL + Job）/ Linux（Landlock）/ macOS（Seatbelt）三个�
 | 阶段范围、非目标、批次划分、阶段验收归属 | 本文 |
 | 沙箱后端行为、探测判据、ACL / Landlock / Seatbelt 细节 | **另立规格**（I53 已归档） |
 | 任务勾选进度 | [I52 tasklist](./I52-shell-sandbox-tasklist.md) |
-| 后台任务的改动面与立项前置 | [I52-Ext](../../store/I52-ext-background-task.md) |
+| 后台任务的改动面与立项前置（已关闭，不立项） | [I52-Ext](./I52-ext-background-task.md) |
 
 ---
 
@@ -179,7 +179,7 @@ S1 / S2（P14-b / P14-c，不在本规格验收范围）：S1 追加降级后端
 
 ## 8 阶段边界：后台任务（未立项）
 
-后台任务（异步执行 / 任务 id / 状态机 / 轮询回收 / 跨 turn 存活）属 [roadmap §2.1](../../store/I38-agent-roadmap.md) 的 P9 continuity 轴，需单独 ADR；§1.2 已将其列为 P14 非目标。**改动面（E1–E8）、与 P14 的接口约定与立项前置（G1–G6）的唯一来源是 [I52-Ext](../../store/I52-ext-background-task.md)**，本节不复述。
+后台任务（异步执行 / 任务 id / 状态机 / 轮询回收 / 跨 turn 存活）属 [roadmap §2.1](../../store/I38-agent-roadmap.md) 的 P9 continuity 轴，需单独 ADR；§1.2 已将其列为 P14 非目标。**改动面（E1–E8）、与 P14 的接口约定与立项前置（G1–G6）的唯一来源是 [I52-Ext](./I52-ext-background-task.md)**，本节不复述。
 
 本文只留三条约束：
 
@@ -195,7 +195,7 @@ S1 / S2（P14-b / P14-c，不在本规格验收范围）：S1 追加降级后端
 
 - I56（已归档）：`shell` 工具规格（本文已交接的工具侧全部内容）；
 - [I52 tasklist](./I52-shell-sandbox-tasklist.md)：任务级进度（唯一）；
-- [I52-Ext](../../store/I52-ext-background-task.md)：后台任务改动面（未立项）；
+- [I52-Ext](./I52-ext-background-task.md)：后台任务改动面（已关闭，不立项）；
 - [OSCALLDESIGN](../../designed/OSCALLDESIGN.md)：Shell 洋葱模型（SafetyBelt / 结构守卫 / 环境隔离 / 命令分类），§2.3 与其边界划分一致，不重复其条目；
 - [I38g](../../store/I38g-agent-approval-advisor-spec.md)：P10 单向顾问与失败矩阵；
 - I18 design §3.17（已归档）：审批链路预留、检测分层、`Adjudicate` 门禁；

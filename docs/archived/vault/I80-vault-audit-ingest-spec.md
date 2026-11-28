@@ -2,11 +2,11 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 已定稿（OQ1–OQ4 已决、OQ5 未决但不阻塞实施，待实施） |
+| 状态 | 已实施（R1–R4 全部落地；OQ1–OQ4 已决、OQ5 未决但不阻塞实施） |
 | 日期 | 2026-11-27 |
 | 类型 | 设计规格（源裁决、投递模型、不变量、删除清单、验收） |
-| 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D2（契约单一来源）、D3（失败可分类）、D4（职责边界）、D8（状态与资源生命周期）、D11（安全与隐私）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责）；[doc-naming-spec](./doc-naming-spec.md)（本文文件名） |
-| 关联 | [I79 存储条目异步统计规格](./I79-storage-entry-stats-mode-spec.md)（同一存储分区体系，本文删除 `E11` 后不得破坏其账本口径）；I61 存储管理器规格（已归档）：沿用「所有者 / 观测者 / 回收者」三分，本文删去一个分区而不新增；I67 存储余量对账规格（已归档）：删除 `E11` 后账本恒等式不受影响 |
+| 依据 | [CODE-REVIEW-PRINCIPLE](../../principle/CODE-REVIEW-PRINCIPLE.md) D2（契约单一来源）、D3（失败可分类）、D4（职责边界）、D8（状态与资源生命周期）、D11（安全与隐私）；[CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责）；[doc-naming-spec](../../store/doc-naming-spec.md)（本文文件名） |
+| 关联 | [I79 存储条目异步统计规格](../ui/I79-storage-entry-stats-mode-spec.md)（同一存储分区体系，本文删除 `E11` 后不得破坏其账本口径）；I61 存储管理器规格（已归档）：沿用「所有者 / 观测者 / 回收者」三分，本文删去一个分区而不新增；I67 存储余量对账规格（已归档）：删除 `E11` 后账本恒等式不受影响 |
 | 影响范围 | 后端：`src-tauri/crates/assistant-vault/src/audit/{mod.rs, jsonl.rs（删除）}`、`src-tauri/crates/assistant-vault/src/security_db/{mod.rs, state.rs, biometric_ops.rs}`、`src-tauri/crates/assistant-vault/src/{lifecycle.rs, storage_section.rs}`、`src-tauri/src/cmd/vault/{lifecycle.rs, recovery.rs, mod.rs}`、`src-tauri/crates/assistant-vault/tests/{audit.rs, session_lock.rs, biometric.rs}`；前端：`src/settings/pages/storage/{lexicon.ts, __tests__/lexicon.test.ts}`、`src/vault/core/audit/parseDetail.ts` 与其测试 `src/vault/core/__tests__/parseDetail.test.ts`、`src/vault/settings/security/SecurityLogTab.tsx`、`src/i18n/locales/{zh-CN.json, en-US.json}`（删一条分区文案 + 删补录徽标文案 + 加「标签 · 计数」文案）。**无新增 crate、无新增第三方依赖、无 DTO 变更、无需 `npm run contract:gen`** |
 | 一句话 | 审计只有**一个源**（`security_audit_log`，与业务同事务、静态加密）；锁库期事件不再落盘成第二份明文记录，改为**进程内有界 pending**，在下一个「连接可用点」以认证行写入；`security/audit` 目录与整个 JSONL 子系统**删除**。 |
 

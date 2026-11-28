@@ -269,7 +269,7 @@
 | 2 | **禁止**在登记表成立前显示**任务级**数字（如「MCP server foo 占 40 MB」）——没有身份代际，重启或停止一次之后归因必然错乱，错归因比没有归因更危险 |
 | 3 | 本 tab 对登记表的需求只有三条：`pid + startTime` 作为 join key、`ownerTaskId → Task.title` 用于归因列、`state == queued` 用于显示无 PID 的行。其余字段（`kill` / `groupKind` / `generation`）本 tab **一律不消费** |
 
-**归属**：登记表若立项，由 P9 ADR 定案（[I52-ext](../../store/I52-ext-background-task.md) 的 E1 是最可能落点）。本文**不建第二套登记表**，也不对未立项文档下命令——附录 A 是**需求登记**，不是接口约定。
+**归属**：登记表若立项，由 P9 ADR 定案（[I52-ext](./I52-ext-background-task.md) 的 E1 是最可能落点）。本文**不建第二套登记表**，也不对未立项文档下命令——附录 A 是**需求登记**，不是接口约定。
 
 **停止能力与登记表无关**（易被误读，必须先说清）：停止只需要**句柄 + 统一回收抽象**，属 `assistant-tools` 的既有代码资产（Windows Job Object / Unix `pgid`，§6.4），**不需要登记表**。v1 不做停止是范围选择（§5.4），不是被登记表阻塞。
 

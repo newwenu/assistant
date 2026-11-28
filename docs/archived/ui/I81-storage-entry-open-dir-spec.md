@@ -2,11 +2,11 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 待评审（OQ1–OQ9 全部已决；OQ7 与 OQ9 另立规格实施） |
+| 状态 | 已实施（R0–R3 全部落地；OQ1–OQ9 全部已决，OQ7 / OQ9 由 I84 落地；V13 真机点击待人工） |
 | 日期 | 2026-11-27 |
 | 类型 | 设计规格（能力判据、命令契约、前端契约、不变量、验收） |
-| 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D1（确定行为）、D2（契约单一来源）、D3（失败可分类）、D4（职责边界）、D11（安全与隐私）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责）；[doc-naming-spec](./doc-naming-spec.md)（本文文件名） |
-| 关联 | I77 工具临时区所有者规格（已归档）OQ4：本文落地该保留条目，并取代其「只对 `RootScope::Local` 开放」的启发式（§13）；[I79 存储条目异步统计规格](./I79-storage-entry-stats-mode-spec.md)：`stats_mode` 与本文 `open_dir` 正交，互不改动；[I80 保险库审计摄取规格](./I80-vault-audit-ingest-spec.md)：`E11` 已删除，分区条目以本文 §3.3 为准；I61 存储管理器规格（已归档）：沿用「管理器是唯一发起通道、owner 是唯一执行者」与「core 不感知功能名」；I67 存储余量对账规格（已归档）：本文不改对账口径；I44 应用目录管理规格（已归档）§6.4：配置目录的「既有例外」与本文 §3.5 相邻缺陷相关，按 OQ7 方案 A 收编为 `Config` 基根；[I85 存储条目管理弹窗规格](./I85-storage-entry-manage-dialog-spec.md)：I85 R3 迁移本文 §6.2 的渲染落点（`EntryTable` → 管理弹窗），本文判据 `registry::openable`、命令契约、`canOpenDir` 字段与 V6–V12 全部不变 |
+| 依据 | [CODE-REVIEW-PRINCIPLE](../../principle/CODE-REVIEW-PRINCIPLE.md) D1（确定行为）、D2（契约单一来源）、D3（失败可分类）、D4（职责边界）、D11（安全与隐私）；[CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责）；[doc-naming-spec](../../store/doc-naming-spec.md)（本文文件名） |
+| 关联 | I77 工具临时区所有者规格（已归档）OQ4：本文落地该保留条目，并取代其「只对 `RootScope::Local` 开放」的启发式（§13）；[I79 存储条目异步统计规格](./I79-storage-entry-stats-mode-spec.md)：`stats_mode` 与本文 `open_dir` 正交，互不改动；[I80 保险库审计摄取规格](../vault/I80-vault-audit-ingest-spec.md)：`E11` 已删除，分区条目以本文 §3.3 为准；I61 存储管理器规格（已归档）：沿用「管理器是唯一发起通道、owner 是唯一执行者」与「core 不感知功能名」；I67 存储余量对账规格（已归档）：本文不改对账口径；I44 应用目录管理规格（已归档）§6.4：配置目录的「既有例外」与本文 §3.5 相邻缺陷相关，按 OQ7 方案 A 收编为 `Config` 基根；[I85 存储条目管理弹窗规格](./I85-storage-entry-manage-dialog-spec.md)：I85 R3 迁移本文 §6.2 的渲染落点（`EntryTable` → 管理弹窗），本文判据 `registry::openable`、命令契约、`canOpenDir` 字段与 V6–V12 全部不变 |
 | 影响范围 | 后端：`src-tauri/src/app_dirs/registry.rs`（新增 `openable`）、`src-tauri/src/cmd/storage/entries/view.rs`（`open_dir` 字段）、`src-tauri/src/cmd/storage/open_dir.rs`（新增）、`src-tauri/src/cmd/storage/mod.rs`、`src-tauri/src/ipc.rs`、`src-tauri/src/cmd/storage/entries/assemble.rs`、`src-tauri/crates/assistant-protocol/src/storage.rs`；文档：`docs/ARCHITECTURE.md` §5.2（结构树补两条目录）；前端：`src/services/desktop/storageService.ts`、`src/settings/pages/storage/{EntryTable.tsx, EntryBlock.tsx, entryColumns.ts, useOpenDir.ts（新增）, __tests__/fixtures.ts, __tests__/entryOpenDir.test.ts（新增）}`、`src/settings/styles/settings.css`、i18n 两份 locale、`src/types/protocol.contract.ts`（生成）。**不改**：`src-tauri/src/app_dirs/roots.rs`、`src-tauri/src/cmd/storage/section.rs`、`src-tauri/src/feature_plugins/vault_plugin.rs`、`src-tauri/tests/support/fake_section.rs`、`assistant-vault` crate。**无新增 crate、无新增第三方依赖**（复用已注册的 `tauri_plugin_opener`） |
 | 一句话 | 在存储管理器条目行提供「打开目录」入口：后端新增只收条目 `key` 的命令，路径由登记表拼出；条目是否可开由**登记表已有的结构事实**（`coverage`）派生，不新增任何逐条声明。 |
 
@@ -195,11 +195,11 @@
 
 | # | 改点 | 内容 |
 |---|---|---|
-| 1 | `app_dirs/registry.rs` | `RootScope` 增 `Config`；`E15` / `E17` / `E18` 的 `scope` 改 `Config`，`segments` 仍取 owner 的 `FILE_NAME`（仍零字面量）；三条 `inventory` **保持 `true`**（本文原写 `false`，[I84](./I84-managed-root-config-base-spec.md) §3.6 已推翻：Windows / macOS 上 `config` 与 `data` 基根同值，文件真实出现在 `data` 首层，设 `false` 会把「已对账」变成「未对账」假告警） |
+| 1 | `app_dirs/registry.rs` | `RootScope` 增 `Config`；`E15` / `E17` / `E18` 的 `scope` 改 `Config`，`segments` 仍取 owner 的 `FILE_NAME`（仍零字面量）；三条 `inventory` **保持 `true`**（本文原写 `false`，[I84](../infra/I84-managed-root-config-base-spec.md) §3.6 已推翻：Windows / macOS 上 `config` 与 `data` 基根同值，文件真实出现在 `data` 首层，设 `false` 会把「已对账」变成「未对账」假告警） |
 | 2 | `app_dirs/roots.rs` | `AppDirs` 增 `config: PathBuf`；`DirError` 增 `ConfigDirUnavailable`；`resolve()` 用 `dirs::config_dir().join(APP_IDENTIFIER)`；`join_segments` 增 `Config` 臂 |
 | 3 | `with_bases` | 两参签名保留（`with_bases(data, local)` = `with_bases_and_config(data.clone(), local, data)`，与 Windows / macOS 生产环境基根同值），11 处调用点（`tests/storage_reclaim.rs` 1、`tests/storage_inventory.rs` 4、`cmd/attachment.rs` 2、`boot/build/tools.rs` 1、`cmd/storage/open_dir.rs` 1、`app_dirs/registry.rs` 单测 1、`app_dirs/roots.rs` 单测 1）零改动；`resolve()` 内部那一处改调 `with_bases_and_config(data, local, dirs::config_dir() + APP_IDENTIFIER)`（不计入 11 处），另加「`config` 基根 ≠ `data` 基根」单测 |
-| 4 | `StorageLayerDto` | 增 `Config`（`assistant-protocol/src/storage.rs`）；`RootScope` 五处穷尽匹配处置见 [I84](./I84-managed-root-config-base-spec.md) §3.4——`roots.rs::join_segments` 增 `Config` 臂；`entries/assemble.rs` 与 `inventory/classify.rs` 的 `layer_of` **收敛为一处** `From<RootScope>` 实现（原写「各增一臂」）；`inventory/walk.rs` 首层匹配增 `Config => continue`（配置条目不在 `data` / `local` 首层定位）；`cmd/storage/open_dir.rs` 单测的 `match root.scope` 增 `Config` 臂。`inventory/cache.rs::totals_dto` **不改**（合计仍只含 `data` / `local`）；`feature_plugins/vault_plugin.rs::map_scope` **不改**（`VaultScope` 只有 `Data` / `Local`）；前端 `lexicon.ts` 的 `LAYER_KEYS` 与两份 locale 的 `settings.storage.entries.layer.config` 同步 |
-| 5 | 测试 | 13 / 13 拆两组（详见 [I84](./I84-managed-root-config-base-spec.md) §3.7）：**A 组**扩展现有 `segments_first_matches_roots_getters` 到 10 条（注入基根，期望值为测试内字面量）——补 `attachments/derived`（无专用 getter，actual 走 `managed_path_of(CoreEntry::AttachmentsDerived)`，不复制 `"derived"` 字面量）/ `EBWebView`（`webview_profile()`）/ `tool-scratch`（`tool_scratch()`）；**B 组**新增 3 条独立 oracle（用 `AppDirs::resolve()` 对照 `<AppConf as ConfGroup>::get_conf_path()` 等，**今天即红，红本身是缺陷证据**）。另加「`config` 基根 ≠ `data` 基根时路径跟随 `config`」单测 |
+| 4 | `StorageLayerDto` | 增 `Config`（`assistant-protocol/src/storage.rs`）；`RootScope` 五处穷尽匹配处置见 [I84](../infra/I84-managed-root-config-base-spec.md) §3.4——`roots.rs::join_segments` 增 `Config` 臂；`entries/assemble.rs` 与 `inventory/classify.rs` 的 `layer_of` **收敛为一处** `From<RootScope>` 实现（原写「各增一臂」）；`inventory/walk.rs` 首层匹配增 `Config => continue`（配置条目不在 `data` / `local` 首层定位）；`cmd/storage/open_dir.rs` 单测的 `match root.scope` 增 `Config` 臂。`inventory/cache.rs::totals_dto` **不改**（合计仍只含 `data` / `local`）；`feature_plugins/vault_plugin.rs::map_scope` **不改**（`VaultScope` 只有 `Data` / `Local`）；前端 `lexicon.ts` 的 `LAYER_KEYS` 与两份 locale 的 `settings.storage.entries.layer.config` 同步 |
+| 5 | 测试 | 13 / 13 拆两组（详见 [I84](../infra/I84-managed-root-config-base-spec.md) §3.7）：**A 组**扩展现有 `segments_first_matches_roots_getters` 到 10 条（注入基根，期望值为测试内字面量）——补 `attachments/derived`（无专用 getter，actual 走 `managed_path_of(CoreEntry::AttachmentsDerived)`，不复制 `"derived"` 字面量）/ `EBWebView`（`webview_profile()`）/ `tool-scratch`（`tool_scratch()`）；**B 组**新增 3 条独立 oracle（用 `AppDirs::resolve()` 对照 `<AppConf as ConfGroup>::get_conf_path()` 等，**今天即红，红本身是缺陷证据**）。另加「`config` 基根 ≠ `data` 基根时路径跟随 `config`」单测 |
 
 收益：沙箱拒读清单补回三条真实路径；Linux 采样恢复；详情面板 `layer` 不再谎称「数据层」；外部校验从 7 / 13 到 13 / 13。
 
@@ -210,7 +210,7 @@
 对本文的影响：可开集合 9 条里 6 条已锁、3 条有 getter 但无对照断言（`attachments/derived` / `EBWebView` / `tool-scratch`），且 `attachments/derived` 的可开性只取决于 `coverage: RecursiveTree`，与落点是否拼对无关——落点拼错时命令只会因 `is_dir` 失败返回 `Ok(false)`，不会误开其它目录。因此**本文结论不依赖那 6 条未锁 / 已证伪条目**，但必须成立两个前提：
 
 1. **9 条可开条目的 `coverage` 声明为真**（实际是目录）。若某条实际是文件却登记为目录，按钮会出现、点击返回 `Ok(false)`，用户看到「目录不存在」——错误被推迟到运行期，且归因错误。
-2. **`segments` 拼出的落点等于 owner 的真实写入点**。这条今天没有任何测试保证（`owner` 被明令禁止参与路由，见 `src-tauri/src/cmd/storage/entries/view.rs` 的 G17(a) 注释），只能人工核对；§3.6.3 第 5 项落地后由测试保证（[I84](./I84-managed-root-config-base-spec.md) §3.7 的 A / B 两组，13 / 13）。
+2. **`segments` 拼出的落点等于 owner 的真实写入点**。这条今天没有任何测试保证（`owner` 被明令禁止参与路由，见 `src-tauri/src/cmd/storage/entries/view.rs` 的 G17(a) 注释），只能人工核对；§3.6.3 第 5 项落地后由测试保证（[I84](../infra/I84-managed-root-config-base-spec.md) §3.7 的 A / B 两组，13 / 13）。
 
 修复路径不在本文范围（OQ7 与 OQ9 并入同一份独立规格）：§3.6.3 的五项改动，加跨 crate 消费点契约测试（日志 target、崩溃 install、`data_directory`、索引 / 临时区 / 工具产物根），把 `owner` 从展示标签升级为可校验承诺。两项都不新增第二份事实，只是给已有声明配上登记表之外的外部来源。
 
@@ -581,9 +581,9 @@ export function useOpenDir(): OpenDirHandle {
 | OQ4 | 是否开放「外部组件自持」的 `logs`（tauri-plugin-log）与 `EBWebView`（WebView2 profile） | **是，两条都开放** | 判据只读结构事实、不读 `owner` 归属；要排除它们就得新增「外部组件自持」判据，那是第二份需人工维护的事实（与 OQ1 同理）。风险面已由 D8 / INV4 收口：打开是纯读、不创建、不写盘，剩下的只是用户自己在该目录内动手——属用户自主决定，且两者恰是排障第一现场（§3.2、V1） |
 | OQ5 | 详情面板是否也提供打开入口 | **本期不做** | 行操作区已是唯一发起位置；详情面板再加一处会产生第二个发起点（C1）。重开条件见 §11.2 |
 | OQ6 | 是否为单文件条目提供「在文件夹中显示」 | **本期不做** | 它打开的是**父目录**，不是条目落点，与 D1 语义冲突（X7 已否掉用 `open_path` 打开父目录来实现它）。与「打开文件命令的安全评估」无关：4 条单文件条目里 3 条落在 `config_dir`（OQ7 的 `Config` 基根不进可开集合），第 4 条 `assistant.db` 的父目录即 `data` 基根，打开它等于把整个数据层做成一个可开身份。要支持它必须先定义「父目录可开」这一新身份，属独立扩展。重开条件见 §11.2 |
-| OQ7 | `E15` / `E17` / `E18` 登记 `Data` 但实际落在 `config_dir()` | **已决：方案 A（`RootScope` 补 `Config` 基根），另立规格实施** | 三条都是 `SingleFile`，任何基根下都不可开，不影响本文；但会导致 Linux 上采样恒 `missing` 与沙箱拒读清单漏项。修法要点与「为什么不用登记表委托 owner」见 §3.6.3，承接规格为 [I84](./I84-managed-root-config-base-spec.md)。**这是已判定的缺陷，不是未做需求**——承接与开工条件见 §11.2 |
+| OQ7 | `E15` / `E17` / `E18` 登记 `Data` 但实际落在 `config_dir()` | **已决：方案 A（`RootScope` 补 `Config` 基根），另立规格实施** | 三条都是 `SingleFile`，任何基根下都不可开，不影响本文；但会导致 Linux 上采样恒 `missing` 与沙箱拒读清单漏项。修法要点与「为什么不用登记表委托 owner」见 §3.6.3，承接规格为 [I84](../infra/I84-managed-root-config-base-spec.md)。**这是已判定的缺陷，不是未做需求**——承接与开工条件见 §11.2 |
 | OQ8 | 子条目 `attachments/derived` 是否因存在可开的祖先而收敛到祖先后不可开 | **否，各自可开** | 两者是不同落点；子条目让给祖先后该行无按钮也无提示，用户无从知道该点哪一行；「弹同一窗口」由 `key` 唯一性构造性排除（§3.1、D11） |
-| OQ9 | 登记表声明的可信度：13 条里 6 条无外部来源可证伪（3 条未锁、3 条已证伪），本文判据完全依赖其中 9 条的 `coverage` 与 `segments` | **已决：与 OQ7 并入同一份独立规格** | 内容 = 外部校验扩到 13 / 13（A 组 10 条锁「登记表 `segments` ↔ 测试内字面量」，B 组 3 条以 owner `get_conf_path()` 为 oracle，§3.6.3 第 5 项）+ 跨 crate 消费点契约测试，承接规格为 [I84](./I84-managed-root-config-base-spec.md) §3.7。本文只声明前提（§3.6.4）。**这是已判定的缺陷**——承接与开工条件见 §11.2 |
+| OQ9 | 登记表声明的可信度：13 条里 6 条无外部来源可证伪（3 条未锁、3 条已证伪），本文判据完全依赖其中 9 条的 `coverage` 与 `segments` | **已决：与 OQ7 并入同一份独立规格** | 内容 = 外部校验扩到 13 / 13（A 组 10 条锁「登记表 `segments` ↔ 测试内字面量」，B 组 3 条以 owner `get_conf_path()` 为 oracle，§3.6.3 第 5 项）+ 跨 crate 消费点契约测试，承接规格为 [I84](../infra/I84-managed-root-config-base-spec.md) §3.7。本文只声明前提（§3.6.4）。**这是已判定的缺陷**——承接与开工条件见 §11.2 |
 
 无待拍板项。`OQ4` 的拍板结论已回填 §3.2 的开放集表，`V1` 的集合锁是它的护栏：若将来要收回 `logs` / `EBWebView`，改的是 §3.2 与 D-判据（并新增排除事实），而不是在实现里加分支。
 
@@ -595,7 +595,7 @@ export function useOpenDir(): OpenDirHandle {
 |---|---|---|---|---|
 | OQ5 | 详情面板打开入口 | 范围选择 | 详情面板出现行操作区之外的第二个条目级操作需求（复制路径、定位文件等） | 与 OQ6 合并为「条目操作扩展」规格 |
 | OQ6 | 在文件夹中显示 | 范围选择 | 出现真实需求，**且** OQ7 的 `Config` 基根已落地（否则 3 条配置文件的父目录不可开），**且**「父目录可开」身份已定义 | 同上 |
-| OQ7 | 三条配置基根错位 | **已判定缺陷** | **不设触发条件**。开工条件 = 本规格 R0–R3 合入后同版或紧随其后，避免登记表与实现长期不一致 | [I84 受管目录配置基根规格](./I84-managed-root-config-base-spec.md)：§3.6.3 五项（其中第 1 项 `inventory` 取值、第 3 项调用点计数 11、第 4 项 `layer_of` 收敛、第 5 项拆 A / B 两组已由 I84 修订）+ 跨 crate 消费点契约测试 |
+| OQ7 | 三条配置基根错位 | **已判定缺陷** | **不设触发条件**。开工条件 = 本规格 R0–R3 合入后同版或紧随其后，避免登记表与实现长期不一致 | [I84 受管目录配置基根规格](../infra/I84-managed-root-config-base-spec.md)：§3.6.3 五项（其中第 1 项 `inventory` 取值、第 3 项调用点计数 11、第 4 项 `layer_of` 收敛、第 5 项拆 A / B 两组已由 I84 修订）+ 跨 crate 消费点契约测试 |
 | OQ9 | 登记表声明可信度 | **已判定缺陷** | **不设触发条件**；与 OQ7 同批 | 同上（I84 §3.7 的 A / B 两组 13 / 13） |
 
 > OQ7 / OQ9 的后果已在发生：Linux 上三条采样恒 `missing`、`boot/build/tools.rs` 的沙箱拒读清单静默丢三条、外部校验只覆盖 7 / 13。因此「另立规格」必须带开工条件，不能只留一句「另立」。
@@ -631,8 +631,8 @@ export function useOpenDir(): OpenDirHandle {
 |---|---|---|
 | `I77-tool-scratch-owner-spec.md`（已归档）§9 OQ4（及 §1 D7 状态） | 状态改「已落地（I81）」；删掉「只对 `RootScope::Local` 且非敏感条目开放」的启发式，改为「可开集合由 I81 §3.1 判据决定」 | R3（已落地） |
 | `docs/ARCHITECTURE.md` §5.2 结构树 | 补 `tool-index/`、`tool-scratch/` 两条目录；`config_dir/` 段由「不归 `AppDirs` 拼串的既有例外」改为「`Config` 基根，由 `AppDirs` 拼串」（随 OQ7 落地，§3.6.3） | R3 |
-| `docs/store/I79-storage-entry-stats-mode-spec.md` | **不改**：`stats_mode` 与 `open_dir` 正交，互不影响取值与含义 | — |
-| `docs/store/I80-vault-audit-ingest-spec.md` | **不改**：`E11` 已删除，分区条目以本文 §3.3 为准 | — |
+| `I79-storage-entry-stats-mode-spec.md`（同目录） | **不改**：`stats_mode` 与 `open_dir` 正交，互不影响取值与含义 | — |
+| `../vault/I80-vault-audit-ingest-spec.md` | **不改**：`E11` 已删除，分区条目以本文 §3.3 为准 | — |
 | I61 存储管理器规格（已归档）、I67 存储余量对账规格（已归档）、I44 应用目录管理规格（已归档）§6.4 | **不改**：归档文档冻结，本文只引用不复述 | — |
 
 相邻缺陷 `E15` / `E17` / `E18` 的基根不一致不在本文范围内，按 OQ7 另立规格修复（方案 A 已定，要点见 §3.6.3）；本文只保证「三条在任何基根下都不可开」这一结论成立（§3.5）。登记表声明的可信度缺口（13 条中 6 条无外部来源可证伪）同样不在本文范围，按 OQ9 并入同一份独立规格；本文只声明判据成立的前提（§3.6.4）。

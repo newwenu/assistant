@@ -7,8 +7,8 @@
 | 类型 | 简易规格（quicktask，命名与清单规则见 [doc-naming-spec](./doc-naming-spec.md) §7） |
 | 适用性 | 满足 §7：① 单一议题（`E2` 清理语义从「只删孤儿」改为「整目录清空」）；② 无跨层契约变更（不改 DTO、不跑 `contract:gen`、不动构建链）；③ 无新增依赖；④ 源码目录 3 个（`assistant-storage`、`cmd/storage`、`app_dirs` 仅注释一行），测试、文案与文档目录按 §7 不计入；⑤ 内联清单 11 项 ≤ 15 |
 | 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D1（确定行为）、D4（无双实现）、D5（一致性收敛到单点）、D6（文档与代码一致）、D8（缓存生命周期）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（owner 边界） |
-| 关联 | I61 存储管理器规格（已归档）的 `E2` 原始设计；[I79](./I79-storage-entry-stats-mode-spec.md) `E2` 采样档与失效理由；[I81](./I81-storage-entry-open-dir-spec.md) §3.2 `E2` 可开目录；[I85](./I85-storage-entry-manage-dialog-spec.md) §5.4 清理弹窗 |
-| 影响范围 | 后端：`src-tauri/crates/assistant-storage/src/attachment_store.rs`（及其 `tests/attachment_store.rs`）、`src-tauri/src/cmd/storage/reclaim/executors.rs`、`src-tauri/src/cmd/storage/sample/rows.rs`、`src-tauri/src/app_dirs/registry.rs`（仅注释）、`src-tauri/tests/storage_reclaim.rs`。文案与文档：`src/i18n/locales/{zh-CN,en-US}.json`、`docs/ARCHITECTURE.md`、`docs/store/I79-storage-entry-stats-mode-spec.md`。**不改** DTO、不跑 `contract:gen`、不改前端组件 |
+| 关联 | I61 存储管理器规格（已归档）的 `E2` 原始设计；I79 存储条目异步统计规格（已归档）`E2` 采样档与失效理由；I81 存储条目打开目录规格（已归档）§3.2 `E2` 可开目录；I85 存储条目管理弹窗规格（已归档）§5.4 清理弹窗 |
+| 影响范围 | 后端：`src-tauri/crates/assistant-storage/src/attachment_store.rs`（及其 `tests/attachment_store.rs`）、`src-tauri/src/cmd/storage/reclaim/executors.rs`、`src-tauri/src/cmd/storage/sample/rows.rs`、`src-tauri/src/app_dirs/registry.rs`（仅注释）、`src-tauri/tests/storage_reclaim.rs`。文案与文档：`src/i18n/locales/{zh-CN,en-US}.json`、`docs/ARCHITECTURE.md`、`I79-storage-entry-stats-mode-spec.md`（已归档）。**不改** DTO、不跑 `contract:gen`、不改前端组件 |
 | 一句话 | `attachments/derived` 是**可重建的缓存**，清理动作改为「清空整个目录」而不是「只删找不到基附件的孤儿侧车」；可回收量与执行侧同源为整目录字节 |
 
 ---
@@ -85,7 +85,7 @@ attachments/
 ### B4 文案与文档
 
 - [x] B4-1 `src/i18n/locales/{zh-CN,en-US}.json`：条目名改「附件抽取缓存 / Attachment extraction cache」，动作 `rebuildCache` 文案改「清空缓存 / Clear cache」。验收：`npm run check` 文案阶段通过，`lexicon.test.ts` 不依赖文案正文
-- [x] B4-2 `docs/ARCHITECTURE.md` 的 `derived/` 注释改「PDF 文本侧车」；[I79](./I79-storage-entry-stats-mode-spec.md) 的 `E2` 相关表述逐处改：§3.1 第 4 条删掉「`E2` 复用 `list_all`」举例、§3.2 表格行改为「只遍历 `derived/` 自身、条数无结构上界」、INV13 与 §8.5 的「孤儿判据依赖附件集合」改为「删附件会顺带删侧车、整目录字节变化」、§11 OQ1 同步改写；失效点本身**保留**。验收：两处文档无「缩略图」「孤儿」残留表述，`E2` 仍为 `Deferred` 且 `delete_attachments` 仍触发失效
+- [x] B4-2 `docs/ARCHITECTURE.md` 的 `derived/` 注释改「PDF 文本侧车」；I79 存储条目异步统计规格（已归档）的 `E2` 相关表述逐处改：§3.1 第 4 条删掉「`E2` 复用 `list_all`」举例、§3.2 表格行改为「只遍历 `derived/` 自身、条数无结构上界」、INV13 与 §8.5 的「孤儿判据依赖附件集合」改为「删附件会顺带删侧车、整目录字节变化」、§11 OQ1 同步改写；失效点本身**保留**。验收：两处文档无「缩略图」「孤儿」残留表述，`E2` 仍为 `Deferred` 且 `delete_attachments` 仍触发失效
 
 ## 5 不做
 

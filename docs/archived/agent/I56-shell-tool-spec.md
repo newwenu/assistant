@@ -6,7 +6,7 @@
 | 日期 | 2026-11-19 |
 | 阶段 | P14（工具能力轴；见 [I38 roadmap](../../store/I38-agent-roadmap.md) §2 / §3） |
 | 交接 | 本文接管 [I52](../../store/I52-shell-sandbox-spec.md) 原 §5–§13 的 `shell` 工具职能。I52 保留阶段定义、术语与分层（两根轴 / 三层职责 / 封闭词汇）与沙箱指针，**不再复述工具细节**；两份文档的分工见本文 §2.3 |
-| 关联 | [I52](../../store/I52-shell-sandbox-spec.md)（阶段规格与术语唯一来源）、I53（已归档）（沙箱准备：后端抽象 / 三平台实现 / 探测收口）、[I52-Ext](../../store/I52-ext-background-task.md)（后台任务改动面，未立项）、[I38g](../../store/I38g-agent-approval-advisor-spec.md)（P10 顾问与三个接入点）、[I38f](../../store/I38f-agent-subagent-spec.md)（子代理输出域）、I18 design §3.17 / I50（均已归档，分别给检测分层与审计词表）、[OSCALLDESIGN](../../designed/OSCALLDESIGN.md)（Shell 洋葱模型）、[agent-sandbox-reference-analysis](../../store/agent-sandbox-reference-analysis.md)（Codex / OpenHuman / DSH 实现细节） |
+| 关联 | [I52](./I52-shell-sandbox-spec.md)（阶段规格与术语唯一来源）、I53（已归档）（沙箱准备：后端抽象 / 三平台实现 / 探测收口）、[I52-Ext](./I52-ext-background-task.md)（后台任务改动面，已关闭不立项）、[I38g](../../store/I38g-agent-approval-advisor-spec.md)（P10 顾问与三个接入点）、[I38f](../../store/I38f-agent-subagent-spec.md)（子代理输出域）、I18 design §3.17 / I50（均已归档，分别给检测分层与审计词表）、[OSCALLDESIGN](../../designed/OSCALLDESIGN.md)（Shell 洋葱模型）、[agent-sandbox-reference-analysis](../../store/agent-sandbox-reference-analysis.md)（Codex / OpenHuman / DSH 实现细节） |
 | 影响范围 | `assistant-tools`：`os/tools/agent_shell/`（新增；`spawn.rs` 内做 `program` 候选解析，复用 `sandbox/windows/mod.rs` 的 `is_cmd_program`——须先提升为 `pub(crate)`，**不改沙箱后端行为**）、`os/mod.rs`（`register_shell_tools`）、`runtime/storage.rs`（sink + `SpilledOutput.output_encoding`，sink 已落地）、`runtime/compact`（信封分支）、`runtime/policy.rs`（`readToolOutput` 规则，已落地）、`runtime/gateway`（键与求值顺序，已落地）、`contract/trait.rs`（`sandbox_enforcement`，已落地）、`os/shared/path/resolve.rs`（`resolve_readable`，已落地）；`src-tauri/src/tool_setup.rs`（注册门禁，分支已就位）；结果 `data` 走 `OsToolResultDto` 显式字段映射（**无** `contract:gen`）；前端 i18n 与模式预置 |
 
 > 一句话：把 `shell` 从「一个能跑命令的工具」写成「一份可逐条验收的契约」——身份、输入、审批、执行、输出、失败、文案七个面各有唯一判据，
@@ -32,7 +32,7 @@
 - **不新增命令字符串黑名单**：字符串匹配不是边界，禁止作为拦截依据（I52 §2.3）；
 - **不替代审批**：沙箱不改变 Policy / Gateway 的决策（I52 §2.3 硬规则 1）；
 - **不做交互式会话**：无 PTY、无 stdin 写入、无中途返回，一次调用 = 一次执行；
-- **不做后台任务**：异步执行 / 任务 id / 状态机 / 轮询回收不在 P14，改动面与立项前置见 [I52-Ext](../../store/I52-ext-background-task.md)，边界约束见 [I52 §8](../../store/I52-shell-sandbox-spec.md)；
+- **不做后台任务**：异步执行 / 任务 id / 状态机 / 轮询回收不在 P14，改动面见 [I52-Ext](./I52-ext-background-task.md)（已关闭，不立项），边界约束见 [I52 §8](./I52-shell-sandbox-spec.md)；
 - **不做命令级授权归一化**（同一 `argv[0]` 合并键）——S1 候选，见本文 §15 OQ2；
 - **不开放跨会话输出读取**：回读只作用于本会话输出命名空间（§8.7）；
 - **不改 I50 审计词表**：隔离强度走工具结果与审批卡，不进 `AuditOutcome`（§10）；
@@ -869,7 +869,7 @@ pub fn is_sandbox_denied(
 | 分歧点 | 各家做法 | 本规格 | 理由 |
 |---|---|---|---|
 | 默认超时 | 10 s（Codex）/ 120 s（DSH）/ 无默认（OpenHuman） | **120 s，上限 1800 s** | 本仓是 Rust 工作区，10 s 会让常规构建必然超时；无默认则挂死无兜底。上限放宽到 30 min 只改单次占用，不改并发（§15 R8） |
-| 前台超时之后 | 转后台继续跑（DSH `promoteOnTimeout`）/ 杀进程组（Codex）/ 仅 timeout（OpenHuman） | **杀树 + 保留已写输出** | P14 无后台任务（§1.2）：转后台要求把进程归属从调用栈上移，属 P9（[I52-Ext](../../store/I52-ext-background-task.md)）；保留输出让超时退化为「有现场可查」 |
+| 前台超时之后 | 转后台继续跑（DSH `promoteOnTimeout`）/ 杀进程组（Codex）/ 仅 timeout（OpenHuman） | **杀树 + 保留已写输出** | P14 无后台任务（§1.2）：转后台要求把进程归属从调用栈上移，属 P9（[I52-Ext](./I52-ext-background-task.md)，已关闭不立项）；保留输出让超时退化为「有现场可查」 |
 | 输出策略 | 内存截断：1 MiB 截中间（Codex）/ 64 KB/流 截尾（DSH）/ 1 MiB 截尾（OpenHuman） | **落盘 60 MiB + 2 MiB stderr 保留区 + 尾窗口预览** | 截断会让「日志很大但合法」被判失败；落盘消掉内存放大，stderr 保留区保证错误行不被进度条挤掉（§8.1） |
 | login shell / source profile | Codex 默认 `login = true`（PowerShell 默认加载 profile，另有 shell 快照抓取）；OpenHuman Unix 恒 `bash -lc`；DSH 两者都**不**加载（`bash -c`、`pwsh -NoProfile`） | **不 source、非 login** | 同一命令在不同机器上行为不同，与「命令效果只由沙箱与命令文本决定」冲突；代价由白名单 env 与绝对路径兜底（§7.7） |
 | shell 可执行文件如何解析 | 有序候选 + 存在性探测（三家一致），差别只在候选集与最后兜底：Codex 兜底为裸名，DSH 兜底为裸 `pwsh`，OpenHuman 兜底为 `sh` | **有序候选**：`%SystemRoot%\System32\cmd.exe` → `%COMSPEC%`（校验 basename），全失败即不注册 | 采纳「候选」这一解析方式、不采纳「种类探测」；候选集不含 `PATH` 与工作区（§7.3） |

@@ -2,7 +2,7 @@
 
 > 日期：2026-11-19（初稿）｜2026-11-19（增补 §4.14 内核接管边界、G11/G12、D9、A13/A14）｜2026-11-20（决策项改为待定案项、事实改时点快照）｜性质：**预先分析**（只核对命题、对照参考、列全选项与后果；**不含取舍决议**——选型、分期与落地方式属规格职责）
 > 判据来源：`docs/principle/CODE-REVIEW-PRINCIPLE.md`、`docs/principle/CODE-SPLIT-PRINCIPLE.md`
-> 事实快照：截至 2026-11-20 的仓库代码（**时点记录**，不随代码演进追改；需要最新事实时以代码为准）；`docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（L1/L2/L3 三层粒度、结论 11「节点只能取三语义单元」）、`docs/store/I38-agent-roadmap.md` §2/§2.1、`docs/store/I36a-agent-kernel-baseline.md`、`docs/store/I38f-agent-subagent-spec.md`、`docs/store/I52-ext-background-task.md`（未立项）、I55 观测规格（已归档）
+> 事实快照：截至 2026-11-20 的仓库代码（**时点记录**，不随代码演进追改；需要最新事实时以代码为准）；`docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（L1/L2/L3 三层粒度、结论 11「节点只能取三语义单元」）、`docs/store/I38-agent-roadmap.md` §2/§2.1、`docs/store/I36a-agent-kernel-baseline.md`、`docs/store/I38f-agent-subagent-spec.md`、`docs/store/I52-ext-background-task.md`（已关闭，不立项）、I55 观测规格（已归档）
 > 参考实现：`references/9-workflow-orchestration/` 的稀疏检出——ComfyUI（`nodes.py`、`comfy_execution/`）、n8n（`packages/@n8n/api-types/src/agents/`）、langgraph、Dify。凡标「参考」的形态判断只出自上述检出部分，不外推到未检出的部分。
 > 范围界定：本文主体是**「模型级」执行体的结构可行性**——模型调用能不能成为编排对象、除 turn 之外还需要几种执行体、每种执行体的定义性特征是什么、它们与既有内核 / 观测面 / 审批 / 预算 / 取消 / 落库的边界在哪。**不含**逐家 provider 的端点适配细节、**不含**画布与图编辑器、**不含**排期。
 > 时效与终止：本文是**一次性决策输入**。模型级编排规格定案后整体归档冻结、不再修改；有效内容由规格承接，事实条目作为历史快照保留。
@@ -27,7 +27,7 @@
 | 9 | 产物可以当普通文本消息存 | **不成立** | 产物是附件（内容寻址），消息只持引用；wire 与渲染侧已支持 `Image` 块（§2 M11/M12、§4.7） |
 | 10 | 伴生通道可以复用会话并发键 | **不成立** | `TurnTasks` 的键是 `conversation_id`，语义是「单会话单 turn 互斥」；伴生与后台的键只能独立，否则主对话被侧车锁死（§4.9） |
 | 11 | 周期提示词注入可以做成一种执行体 | **不成立** | 它不产生模型调用、不产生产物、不占预算，只改「下一次投影的输入」；做成执行体会得到空壳（§4.8） |
-| 12 | 后台作业 = P9 后台任务 | **不成立** | I52-Ext（未立项）的后台任务定义性特征是「进程持有者」，判据是「任务结束 = 进程树回收」；模型型作业没有进程树（§4.10） |
+| 12 | 后台作业 = P9 后台任务 | **不成立** | I52-Ext（已关闭，不立项）的后台任务定义性特征是「进程持有者」，判据是「任务结束 = 进程树回收」；模型型作业没有进程树（§4.10） |
 | 13 | 后台作业是否需复用 P9 的任务台账语义 | **成立** | 任务 id / 状态机 / 轮询 / 终态事件四件事共用一套语义，否则前端出现两套「运行中」；但持有者不同（§4.10、§9） |
 | 14 | 无会话的模型调用可以存在 | **不成立（在当前归因体系下）** | usage 归因、附件归属、观测 key、审批键都挂在会话上；无会话调用无处记账（§4.11） |
 | 15 | 模型级编排不改观测面 | **成立** | I55 的只读订阅与独立控制端口足以承载；新增的只是事件种类，不是观测面结构（§4.12） |
@@ -108,7 +108,7 @@
 | **M14** | 前端事件传输只处理**当前活跃会话**：`transport.ts` 按 `getActiveConversationId()` 过滤 | `src/services/stream/transport.ts` | 后台作业的终态事件不能走这条通道，否则切会话即丢失 |
 | **M15** | 后台异步唯一先例是 `TauriCompactionSink` + `tokio::task::spawn`；且代码注释明确「若改为 spawn，则只有日志可见，前端永远收不到取消语义」 | `src-tauri/src/adapters/compaction_sink.rs`、`src-tauri/src/cmd/compaction.rs` | 「后台 + 无回传」已被判为不可接受；回传通道是作业的前提 |
 | **M16** | 观测面 12 节点固定模板、7 值状态闭集，事件只读订阅，控制走独立端口 | `src/stores/agent/observation/template.ts`、I55 观测规格（已归档） | 新执行体只能**新增事件种类**，不能改模板结构 |
-| **M17** | `I52-Ext`（未立项）把后台任务定义为「异步 + 任务 id + 状态机 + 轮询回收 + 跨 turn 存活」，归属 P9，判据是「任务结束 = 进程树已回收」 | `docs/store/I52-ext-background-task.md` | 与本文的 Job 有语义重叠但**持有者不同**（§4.10） |
+| **M17** | `I52-Ext`（已关闭，不立项）把后台任务定义为「异步 + 任务 id + 状态机 + 轮询回收 + 跨 turn 存活」，登记时归属 P9（该文档 2026-11-28 关闭后不属任何阶段），判据是「任务结束 = 进程树已回收」 | `I52-ext-background-task.md`（已归档） | 与本文的 Job 有语义重叠但**持有者不同**（§4.10）；关闭后本文只借用其语义对照，不以其为前置 |
 | **M18** | `TurnSpec.kind: &'static str`（`"chat"` / `"agent"`），是开放字符串而非枚举 | `src-tauri/crates/assistant-agent/src/kernel/mod.rs` | 新增执行体种类不触及终态 / phase / 事件字段；K7 已容得下（§4.14） |
 | **M19** | 内核定义判据：①单 turn 闭环需要 ②单会话自足（不引入跨会话 / 跨进程 / 跨重启状态）③有强制点；另有七条不变式 K1–K7 | `docs/store/I36a-agent-kernel-baseline.md` §1.2 / §1.3 | 判据 ② 直接把 Job 挡在内核之外（§4.14） |
 | **M20** | `TurnTasks` 的公开面全部以 `conversation_id` 为键：`begin` / `cancel` / `finish` / `current` / `is_current` / `is_busy`；`turn_id` 格式为 `"{conversation_id}:{counter}"` | `src-tauri/crates/assistant-agent/src/kernel/tasks.rs` | 「互斥范围」与「执行槽」耦合在同一参数上，是 Companion 触及内核的唯一位置（§4.14） |
@@ -255,7 +255,7 @@
 
 ### 4.10 命题十：与 P9 后台任务的分界是「持有者」，不是「语义」
 
-`I52-Ext`（未立项）的后台任务与本文的 Job 语义高度重叠，但定义性特征不同：
+`I52-Ext`（已关闭，不立项）的后台任务与本文的 Job 语义高度重叠，但定义性特征不同（该文档关闭后不再作为任何阶段的前置，此处只作语义对照）：
 
 | 维度 | P9 后台任务（进程型） | 本文 Job（模型型） |
 |---|---|---|
@@ -469,7 +469,7 @@ I55 的硬约束是「sink 恒只读、控制走独立端口、模板静态」�
 
 - `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（L1/L2/L3 粒度、结论 11、run 级键）
 - `docs/store/I38-agent-roadmap.md` §2 / §2.1 / §7（阶段台账与状态维护规则）
-- `docs/store/I52-ext-background-task.md`（未立项；后台任务的改动面 E1–E8、开放问题 X1–X5）
+- `I52-ext-background-task.md`（已归档，已关闭不立项；后台任务的改动面 E1–E8、开放问题 X1–X5 作语义对照）
 - `docs/store/I38f-agent-subagent-spec.md`（P8.1，暂缓）
 - `docs/store/I36a-agent-kernel-baseline.md`（内核能力基线）
 - I55 观测规格（已归档；只读订阅、独立控制端口、模板静态）

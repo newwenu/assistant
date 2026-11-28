@@ -6,7 +6,7 @@
 | 日期 | 2026-11-27 |
 | 类型 | 简易规格（quicktask，命名与清单规则见 [doc-naming-spec](../../store/doc-naming-spec.md) §7） |
 | 依据 | [CODE-REVIEW-PRINCIPLE](../../principle/CODE-REVIEW-PRINCIPLE.md) D1（确定行为）、D4（职责边界、无双实现）、D5（一致性收敛到单点）、D6（文档与代码一致）、D11（安全与隐私）、D15（可访问性）；[CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)（组件职责）；[doc-naming-spec](../../store/doc-naming-spec.md) §7（本文文件名与内联清单） |
-| 关联 | [I85 存储条目管理弹窗规格](../../store/I85-storage-entry-manage-dialog-spec.md)（同类「列表 + 弹窗」范式，本文沿用其 §5.4 焦点回还与「单一入口」口径）；[dom-identifier-spec](../../store/dom-identifier-spec.md)（本文不引入 `data-testid`，沿用其 X2 口径） |
+| 关联 | [I85 存储条目管理弹窗规格](./I85-storage-entry-manage-dialog-spec.md)（同类「列表 + 弹窗」范式，本文沿用其 §5.4 焦点回还与「单一入口」口径）；[dom-identifier-spec](../../store/dom-identifier-spec.md)（本文不引入 `data-testid`，沿用其 X2 口径） |
 | 影响范围 | 前端：`src/settings/provider/**`（新增 `ProviderRow.tsx`、`ProviderDrawer/{index.tsx,useProviderForm.ts,sections.tsx}`，删除 `ConnectDialog/**`）、`src/settings/provider/provider.css`、`src/i18n/locales/{zh-CN,en-US}.json`。**不改**：`src-tauri/**`、`src/types/protocol.contract.ts`（不跑 `contract:gen`）、`src/stores/providerStore.ts`、`src/settings/core/provider/**`、`src/chat/**`。**无新增依赖**（antd `Drawer` 已在 `McpServerSettings` 与 `agentMode` 使用） |
 | 一句话 | 列表从「Dropdown 菜单找编辑」改为「整行可点 + 行尾直连按钮」，编辑从 Modal 换成 Drawer，并补齐加载 / 空态 / 错误 / 保存失败的状态矩阵 |
 

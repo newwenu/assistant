@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-11-27 |
 | 类型 | 执行台账 |
-| 口径 | [I86-orb-engine-driven-geometry-spec.md](./I86-orb-engine-driven-geometry-spec.md)（冲突处置见 [tasklist-writing-spec.md](./tasklist-writing-spec.md) §2.4） |
+| 口径 | [I86-orb-engine-driven-geometry-spec.md](./I86-orb-engine-driven-geometry-spec.md)（冲突处置见 [tasklist-writing-spec.md](../../store/tasklist-writing-spec.md) §2.4） |
 | 用法 | 每批次结束勾选并把实测结果写回本清单；未勾选项不得视为已完成 |
 
 判定、硬约束、交付项、风险沿用规格编号：`D1`–`D16`、`C1`–`C10`、`F1`–`F11`、`§8-R1`–`§8-R10`（写作 `§8-Rn` 以免与批次 `Rn` 混淆）。

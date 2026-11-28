@@ -5,7 +5,7 @@
 | 状态 | 已实施（R0–R5 全部落地；V10 门禁全绿，V8 焦点回还为源码结构门禁） |
 | 日期 | 2026-11-27 |
 | 类型 | 设计规格（交互入口、视图模型、渲染规则、词表收敛、验收） |
-| 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D1（确定行为）、D2（契约单一来源）、D4（职责边界、无双实现）、D5（一致性收敛到单点）、D6（文档与代码一致）、D13（测试策略）、D15（可访问性）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责）；[doc-naming-spec](./doc-naming-spec.md)（本文文件名） |
+| 依据 | [CODE-REVIEW-PRINCIPLE](../../principle/CODE-REVIEW-PRINCIPLE.md) D1（确定行为）、D2（契约单一来源）、D4（职责边界、无双实现）、D5（一致性收敛到单点）、D6（文档与代码一致）、D13（测试策略）、D15（可访问性）；[CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)（模块职责）；[doc-naming-spec](../../store/doc-naming-spec.md)（本文文件名） |
 | 关联 | [I81 存储条目目录打开规格](./I81-storage-entry-open-dir-spec.md)：本文 R3 迁移其 §6.2 的**渲染落点**（`EntryTable` → 管理弹窗），判据 `registry::openable`、命令契约、`canOpenDir` 字段与 V6–V12 全部不变；[I79 存储条目异步统计规格](./I79-storage-entry-stats-mode-spec.md)：`autoActive` 语义不变，本文只改其文案形态；I61 存储管理器规格（已归档）：本文修正其把 `eligibility` 结论渲染进操作列的做法，`action` / `eligibility` / `policy` 三张表的取值与判据全部沿用 |
 | 影响范围 | 前端：`src/settings/pages/storage/{entryView.ts, EntryTable.tsx, EntryBlock.tsx, EntryDetail.tsx, entryColumns.ts, EntryManageDialog.tsx（新增）}`、`src/settings/pages/storage/storage.css`、`src/i18n/locales/{zh-CN,en-US}.json`、`src/settings/pages/storage/__tests__/{entryView.test.ts, lexicon.test.ts, entryOpenDir.test.ts, entryManageDialog.test.ts（新增）}`。**不改**：后端任何 crate 与 `src-tauri/src/cmd/storage/**`（`action` / `eligibility` / `policy` / `autoActive` / `canOpenDir` 的产生逻辑与取值不变）、`src/types/protocol.contract.ts`（DTO 无字段增删）、`useOpenDir.ts`、`cleanupFlow.ts`、`useCleanup.ts`、`CleanupDialog.tsx`。**无新增依赖**（`antd` Modal 已在用） |
 | 一句话 | 操作列收敛为**唯一入口**「管理」；打开目录、清理、详情、规则说明全部进入管理弹窗，表格行不再承载任何动作或状态说明 |
