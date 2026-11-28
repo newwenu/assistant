@@ -216,6 +216,10 @@ pub fn init_db_localized(
     )
     .map_err(|e| e.to_string())?;
 
+    // 编排 run 台账三表（I69a §8.1）：建表与索引都在 `orchestration` 模块内声明，
+    // 本函数只按同一批 `execute_batch` 范式调用一次，不再重复列 DDL。
+    crate::orchestration::ensure_schema(&conn)?;
+
     let has_agent_tool_config: bool = conn
         .query_row(
             "SELECT COUNT(*) FROM pragma_table_info('agent_modes') WHERE name = 'tool_config_json'",

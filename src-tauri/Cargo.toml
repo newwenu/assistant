@@ -25,6 +25,7 @@ members = [
     "crates/assistant-crash",
     "crates/assistant-resource-probe",
     "crates/assistant-serial",
+    "crates/assistant-orchestrator",
 ]
 
 [workspace.package]
@@ -115,6 +116,7 @@ assistant-clock = { path = "crates/assistant-clock" }
 assistant-crash = { path = "crates/assistant-crash" }
 assistant-resource-probe = { path = "crates/assistant-resource-probe" }
 assistant-serial = { path = "crates/assistant-serial" }
+assistant-orchestrator = { path = "crates/assistant-orchestrator" }
 arboard = "3"
 csv = "1"
 hmac = "0.12"
@@ -218,6 +220,7 @@ assistant-clock = { workspace = true, optional = true }
 assistant-serial = { workspace = true, optional = true }
 assistant-crash = { workspace = true }
 assistant-resource-probe = { workspace = true }
+assistant-orchestrator = { workspace = true }
 rustc_version_runtime.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]

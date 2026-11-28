@@ -1,0 +1,187 @@
+// 参考: docs/store/I69a-agent-orchestration-base-spec.md §5.2 — 宿主侧控制端口实现。
+// 编排层只经本文件接触内核：`start_turn` 仍是 turn 的唯一发射点，这里只做旁路与映射。
+
+use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
+use std::time::Instant;
+
+use assistant_agent::kernel::{EventSink, TurnEvent, TurnStatus};
+use assistant_orchestrator::{
+    LaunchError, LaunchTurnSpec, RunHost, StartedTurn, TurnStatusTap, TurnTap,
+};
+use tauri::{AppHandle, Manager};
+
+use crate::protocol::{CommandErrorCodeDto, CommandErrorDto, SendChatMessageArgsDto};
+
+/// 事件旁路：先把事件原样转发给内核既有 sink，再通知 tap。
+///
+/// tap 失败 / panic 一律吞掉并记日志：编排层视图降级不得回灌 turn 终态（失败矩阵 F5–F7）。
+pub struct TappedSink {
+    inner: Arc<dyn EventSink>,
+    tap: Arc<dyn TurnTap>,
+}
+
+impl TappedSink {
+    pub fn new(inner: Arc<dyn EventSink>, tap: Arc<dyn TurnTap>) -> Self {
+        Self { inner, tap }
+    }
+}
+
+impl EventSink for TappedSink {
+    fn emit(&self, event: TurnEvent) {
+        let notice = match &event {
+            TurnEvent::Terminated {
+                turn_id,
+                status,
+                error,
+                ..
+            } => Some((
+                turn_id.clone(),
+                map_status(*status),
+                error.as_ref().map(|err| err.message.clone()),
+            )),
+            _ => None,
+        };
+
+        self.inner.emit(event);
+
+        if let Some((turn_id, status, error)) = notice {
+            let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                self.tap.on_terminated(&turn_id, status, error.as_deref());
+            }));
+            if result.is_err() {
+                log::error!("orchestrator tap panicked for turn {turn_id}");
+            }
+        }
+    }
+}
+
+fn map_status(status: TurnStatus) -> TurnStatusTap {
+    match status {
+        TurnStatus::Completed => TurnStatusTap::Completed,
+        TurnStatus::Cancelled => TurnStatusTap::Cancelled,
+        TurnStatus::Failed => TurnStatusTap::Failed,
+        TurnStatus::Interrupted => TurnStatusTap::Interrupted,
+    }
+}
+
+fn map_launch_error(error: CommandErrorDto) -> LaunchError {
+    match error.code {
+        CommandErrorCodeDto::SessionBusy => LaunchError::SessionBusy,
+        CommandErrorCodeDto::StorageFailure => LaunchError::Storage,
+        CommandErrorCodeDto::Validation | CommandErrorCodeDto::ConversationNotFound => {
+            LaunchError::InvalidInput
+        }
+        _ => {
+            log::warn!(
+                "turn 发起失败: code={:?} message={}",
+                error.code,
+                error.message
+            );
+            LaunchError::InvalidInput
+        }
+    }
+}
+
+/// 宿主实现：单调时钟锚在进程启动 `Instant`，与墙钟 `SystemTimeSource` 完全隔离。
+pub struct TauriRunHost {
+    app: AppHandle,
+    started: Instant,
+}
+
+impl TauriRunHost {
+    pub fn new(app: AppHandle) -> Self {
+        Self {
+            app,
+            started: Instant::now(),
+        }
+    }
+
+    fn conversation(
+        &self,
+        conversation_id: &str,
+    ) -> Option<assistant_storage::conversations::ConversationRow> {
+        let state = self.app.state::<crate::db_state::DbState>();
+        let conn = state.0.lock().ok()?;
+        assistant_storage::conversations::get_conversation_by_id(&conn, conversation_id)
+            .ok()
+            .flatten()
+    }
+
+    fn tasks(&self) -> Arc<assistant_agent::kernel::TurnTasks> {
+        self.app
+            .state::<Arc<assistant_agent::kernel::TurnTasks>>()
+            .inner()
+            .clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl RunHost for TauriRunHost {
+    fn now_ms(&self) -> i64 {
+        self.started.elapsed().as_millis() as i64
+    }
+
+    async fn launch_turn(&self, spec: LaunchTurnSpec) -> Result<StartedTurn, LaunchError> {
+        let row = self
+            .conversation(&spec.conversation_id)
+            .ok_or(LaunchError::InvalidInput)?;
+        let provider_id = spec
+            .provider_id
+            .or(row.provider_id.clone())
+            .ok_or(LaunchError::InvalidInput)?;
+
+        let args = SendChatMessageArgsDto {
+            content: spec.content,
+            mode_id: spec.mode_id.clone().or(row.mode_id.clone()),
+            branch_point_message_id: None,
+            provider_id,
+            model_id: spec.model_id.unwrap_or(row.model_id),
+            reasoning_level: None,
+            tool_config: None,
+        };
+
+        // 装配入口唯一（I69f §5）：编排节点没有前端，按会话（及节点模式覆盖）解析
+        // 有效工具配置；可用性与策略仍在工具侧求值，编排 crate 不感知工具类型。
+        let assembled = crate::adapters::assemble_turn_tools(
+            &self.app,
+            &spec.conversation_id,
+            None,
+            spec.mode_id.as_deref(),
+        )
+        .await
+        .map_err(map_launch_error)?;
+
+        let started = crate::cmd::start_turn(
+            &self.app,
+            &spec.conversation_id,
+            args,
+            crate::cmd::agent_turn_spec_with_tools(assembled.specs),
+            Some(assembled.exec),
+            Some(spec.tap),
+        )
+        .await
+        .map_err(map_launch_error)?;
+
+        Ok(StartedTurn {
+            turn_id: started.turn_id,
+            assistant_message_id: started.assistant_message_id,
+            turn_index: started.turn_index.map(i64::from).unwrap_or(0),
+        })
+    }
+
+    fn cancel_conversation(&self, conversation_id: &str) {
+        self.tasks().cancel(conversation_id);
+    }
+
+    fn is_conversation_busy(&self, conversation_id: &str) -> bool {
+        self.tasks().is_busy(conversation_id)
+    }
+
+    fn workspace_root(&self, conversation_id: &str) -> Option<String> {
+        // 与执行期同源（`tool_setup::resolve_workspace`），冲突域与工具边界锚在同一目录。
+        let state = self.app.state::<crate::db_state::DbState>();
+        let conn = state.0.lock().ok()?;
+        crate::tool_setup::resolve_workspace(&conn, conversation_id)
+    }
+}

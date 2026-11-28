@@ -13,8 +13,10 @@ pub async fn send_chat_message(
     conversation_id: String,
     args: SendChatMessageArgsDto,
 ) -> Result<(), CommandErrorDto> {
-    // 聊天链路不挂工具，因此不派生策略执行器，由 runner 回落默认。
-    super::agent::start_turn(&app, &conversation_id, args, TurnSpec::chat(), None).await
+    // 聊天链路不挂工具，因此不派生策略执行器，由 runner 回落默认；也不挂 tap。
+    super::agent::start_turn(&app, &conversation_id, args, TurnSpec::chat(), None, None)
+        .await
+        .map(|_| ())
 }
 
 #[command]

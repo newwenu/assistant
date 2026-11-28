@@ -134,6 +134,12 @@ pub static RESOURCES: &[Res] = &[
         build: crate::boot::build::state::build_runtime_state,
     },
     Res {
+        id: "orchestration_ledger",
+        lane: Lane::Boot,
+        needs: &["storage", "runtime_state"],
+        build: crate::boot::build::orchestration::build,
+    },
+    Res {
         id: "tool_runtime",
         lane: Lane::Idle,
         needs: &["dirs", "boot_conf"],
@@ -196,6 +202,7 @@ pub const OBSERVABLE: &[&str] = &[
     "boot_conf",
     "attachment_store",
     "feature_on_setup",
+    "orchestration_ledger",
     "tool_runtime",
     "tray",
     "window_main",

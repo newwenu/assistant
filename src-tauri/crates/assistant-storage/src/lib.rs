@@ -6,6 +6,7 @@ pub mod db;
 pub mod error;
 pub mod migrations;
 pub mod ops;
+pub mod orchestration;
 pub mod providers;
 pub mod token_usage;
 pub mod workspaces;

@@ -13,6 +13,8 @@
 
 > 勾选表示**代码已改且对应验收已跑**。W3 与 W4 无先后依赖，可并行；W1 是 W4 的前置（放置栏与构造器在 W1）。
 
+> 验收写法：每批末尾一个 gate-accept 代码块（`- name:` 起条目，字段 `run` / `cwd` / `manual: true` / `note`），`node scripts/gate.mjs <本文> <批次>` 直接读块执行；旧写法 `> 验收：...` 已不再支持。
+
 ---
 
 ## W1 — 编排卡片表与构造器（§2.3 / §3）
@@ -25,7 +27,13 @@
 - [x] 放置栏条目只由 `ORCH_CARD_KINDS` 生成（两项），不生成其余示例类别（§2.3）
 - [x] 单测：OC3（摘要三行各分支）、OC4（`hitl` 无参数区）、OC5（无 `exampleBadge`）、OC6（无 `exit`）、OC7（`typeLabel` 全空串）、OC2（未知 `kind` 降级且序列化逐字节一致）
 
-> 验收：`npx vitest run src/features/orchestration/`；`npm run typecheck`。
+```gate-accept
+wave: W1
+- name: 编排用例
+  run: npx vitest run src/features/orchestration/
+- name: 类型检查
+  run: npm run typecheck
+```
 
 ---
 
@@ -36,7 +44,11 @@
 - [x] 分组：只产出 `CanvasLabelView`（`box` = 成员包围盒外扩 8px，`tone: muted`），不产出卡片、不进选中序列；空分组不画（§5.3）
 - [ ] 单测：OC13（分组只产出 label；边 `route` 三值且按两端盒子相对位置派生；条件标签只对 `onSuccess` / `onFailure`）
 
-> 验收：`npx vitest run src/features/orchestration/`。
+```gate-accept
+wave: W2
+- name: 编排用例
+  run: npx vitest run src/features/orchestration/
+```
 
 ---
 
@@ -51,7 +63,16 @@
 - [ ] **M5 提交路径**：`CanvasViewport` 新增边 / 端点改写提交后按 M1 重算 route；`CanvasEditResult` 不带 route（route 是派生）
 - [ ] **M6 渲染原语换 SVG path**：`CanvasEdge.tsx` 渲染描边 `<path>` + 命中 `<path>` + 切线旋转箭头（`<g role="button" tabIndex={0} aria-pressed>` + Enter / Space，不套 `<button>`）；边层收进一个 `<svg>`（根 `pointer-events: none`）；`canvas.module.css` 虚线改 `stroke-dasharray`、流动改 `stroke-dashoffset`（删 `repeating-linear-gradient` 与两个方向 keyframes）、删箭头 border 规则；`data-orientation` 同批删除（含图例自用口径复核）；删 `ArrowDirection` 三值与 `arrowOffset`；`prefers-reduced-motion` 降级保留
 
-> 验收：`npx vitest run src/features/canvas src/features/orchestration/`；`npm run typecheck`；`npm run check`（`dom-identifier-spec` T1 的 `dom-id` 步骤接入后，G7 应报 `data-orientation` 无残留——M6 落地前该步骤尚不存在，可用 grep 代替：`src/**/*.tsx` 与 `canvas.module.css` 均无 `data-orientation`）。
+```gate-accept
+wave: W2b
+- name: 画布与编排用例
+  run: npx vitest run src/features/canvas src/features/orchestration/
+- name: 类型检查
+  run: npm run typecheck
+- name: 统一检查
+  run: npm run check
+  note: dom-identifier-spec T1 的 dom-id 步骤接入后，G7 应报 data-orientation 无残留；M6 落地前该步骤尚不存在，可用 grep 代替：src/**/*.tsx 与 canvas.module.css 均无 data-orientation
+```
 
 ---
 
@@ -67,7 +88,13 @@
 - [x] **INC3 样式**：`canvas.module.css` — `.label[data-frame="true"]` 虚线边框 + 左上标题
 - [x] 单测：OC12（不传三处增量时，观测侧投影快照与现状逐字节一致；`data-frame` 恒渲染 `"true"` / `"false"`，色带只在 `status` 判据后渲染）
 
-> 验收：`npx vitest run src/features/canvas/`；`npx vitest run src/features/observation/`。
+```gate-accept
+wave: W3
+- name: 画布用例
+  run: npx vitest run src/features/canvas/
+- name: 观测用例
+  run: npx vitest run src/features/observation/
+```
 
 ---
 
@@ -78,7 +105,15 @@
 - [x] `src/features/__tests__/`：依赖方向测试——`features/orchestration/` 不 import `features/observation/canvasContent.ts`，全仓无 `orch*` 代码调用 `cardViewOf` / `exampleCardOf` / `paletteItemsOf`（OC1）
 - [x] OC14：编排样式无硬编码色值，`tone` 只经 `data-tone` 消费
 
-> 验收：`npx vitest run src/features/`；`npm run typecheck`；`npm run contract:verify`（OC11 无 diff）。
+```gate-accept
+wave: W4
+- name: 前端用例
+  run: npx vitest run src/features/
+- name: 类型检查
+  run: npm run typecheck
+- name: 契约零 diff
+  run: npm run contract:verify
+```
 
 ---
 

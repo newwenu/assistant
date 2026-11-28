@@ -5,6 +5,7 @@ pub mod conf;
 pub mod dirs;
 pub mod maintenance;
 pub mod mcp;
+pub mod orchestration;
 pub mod shell;
 pub mod state;
 pub mod storage;

@@ -7,17 +7,14 @@ use assistant_agent::kernel::{
     EventSink, TurnContext, TurnEvent, TurnInputSource, TurnSpec, TurnTasks,
 };
 use assistant_agent::multimodal;
+use assistant_orchestrator::TurnTap;
 use assistant_storage::attachment_store::AttachmentStore;
 use assistant_tools::{ApprovalDecision, QuestionAnswerItem};
 
-use crate::adapters::{
-    build_turn_runner, mcp_disabled_layer, policy_for_tool_config, resolve_available_tools,
-    TauriEventSink, TauriInputSource,
-};
+use crate::adapters::{build_turn_runner, TappedSink, TauriEventSink, TauriInputSource};
 use crate::protocol::{
     AgentQuestionAnswerDto, AgentToolCallDto, CommandErrorCodeDto, CommandErrorDto,
-    ConversationToolConfigDto, SendChatMessageArgsDto, ToolApprovalDecisionDto,
-    ToolApprovalKindDto, ToolDescriptorDto,
+    SendChatMessageArgsDto, ToolApprovalDecisionDto, ToolApprovalKindDto, ToolDescriptorDto,
 };
 
 #[command]
@@ -26,84 +23,30 @@ pub async fn send_agent_message(
     conversation_id: String,
     args: SendChatMessageArgsDto,
 ) -> Result<(), CommandErrorDto> {
-    let registry = crate::boot::tools(&app).map_err(cap_error)?;
-
     // 缺省配置即 deny-by-default：空白名单 → 空工具集，模型看不到任何工具。
+    // 装配入口唯一（`assemble_turn_tools`），编排节点走同一实现。
     let tool_config = args.tool_config.clone().unwrap_or_default();
-    let tools = resolve_available_tools(
-        &registry,
-        &tool_config.enabled_tools,
-        &tool_config.disabled_tools,
-        tool_config.max_tool_tier.into(),
+    let assembled =
+        crate::adapters::assemble_turn_tools(&app, &conversation_id, Some(&tool_config), None)
+            .await?;
+
+    let spec = agent_turn_spec_with_tools(assembled.specs);
+    // 普通发送不挂 tap：零行为变化，归属键仅编排层需要。
+    start_turn(
+        &app,
+        &conversation_id,
+        args,
+        spec,
+        Some(assembled.exec),
+        None,
     )
-    .await;
-
-    // 权限策略随本次发送的配置逐轮现算（I38d §4.6）：审批级别 → 主规则集，
-    // 层级上限 → 约束层，项目级 `.assistant/permissions.json` → 额外约束层。
-    let tool_exec = policy_executor(&app, &conversation_id, &tool_config)?;
-
-    let mut spec = TurnSpec::agent();
-    spec.tools = Some(tools);
-    start_turn(&app, &conversation_id, args, spec, Some(tool_exec)).await
-}
-
-/// 从宿主托管的基底执行器派生「本轮策略」执行器；共享 `pipeline` 与审批等待表，
-/// 不把策略写回全局单例，因此改配置后下一轮即生效。
-fn policy_executor(
-    app: &AppHandle,
-    conversation_id: &str,
-    tool_config: &ConversationToolConfigDto,
-) -> Result<Arc<dyn assistant_agent::agent::round_executor::ToolExecutionPort>, CommandErrorDto> {
-    let base = crate::boot::tool_exec(app).map_err(cap_error)?;
-    let mut policy =
-        policy_for_tool_config(tool_config, workspace_root(app, conversation_id).as_deref());
-    // 已禁用 server 的迟到调用按 `Deny` 兜底（工具此时已注销，见 I38e §5）。
-    if let Some(layer) = mcp_disabled_layer(&disabled_mcp_servers(app)) {
-        policy = policy.with_constraint_layer(layer);
-    }
-    Ok(Arc::new(base.with_policy(policy)))
+    .await
+    .map(|_| ())
 }
 
 /// 能力未就绪 / 装配失败：命令层显式降级为 `InternalError`（不 panic、不静默）。
 fn cap_error(error: crate::boot::CapErr) -> CommandErrorDto {
     CommandErrorDto::new(CommandErrorCodeDto::InternalError, error.to_string())
-}
-
-/// 当前 `enabled = 0` 的 server id：策略层只关心「开关为关」，与运行时状态无关。
-fn disabled_mcp_servers(app: &AppHandle) -> Vec<String> {
-    let state = app.state::<crate::db_state::DbState>();
-    let rows = match state.0.lock() {
-        Ok(conn) => assistant_storage::mcp_servers::list_servers(&conn),
-        Err(e) => {
-            log::warn!("Failed to lock db for mcp policy: {e}");
-            return Vec::new();
-        }
-    };
-    match rows {
-        Ok(rows) => rows
-            .into_iter()
-            .filter(|row| !row.enabled)
-            .map(|row| row.id)
-            .collect(),
-        Err(e) => {
-            log::warn!("Failed to load mcp servers for policy: {e}");
-            Vec::new()
-        }
-    }
-}
-
-/// 工作区根目录：与执行期同源（`tool_setup::resolve_workspace`），
-/// 保证项目级 `.assistant/permissions.json` 与工具边界锚在同一目录（I38h §4 #4）。
-fn workspace_root(app: &AppHandle, conversation_id: &str) -> Option<String> {
-    let state = app.state::<crate::db_state::DbState>();
-    let resolved = match state.0.lock() {
-        Ok(conn) => crate::tool_setup::resolve_workspace(&conn, conversation_id),
-        Err(e) => {
-            log::warn!("Failed to lock db for workspace resolve: {e}");
-            None
-        }
-    };
-    resolved
 }
 
 #[command]
@@ -199,15 +142,41 @@ pub async fn list_available_tools(app: AppHandle) -> Result<Vec<ToolDescriptorDt
         .collect())
 }
 
+/// 编排层发起的 turn 与 `send_agent_message` 同构：agent 链路，工具集由调用方装配后注入。
+///
+/// 单独抽出是为了让 `TurnSpec` 的构造点仍唯一落在命令层（INV1 / O1），
+/// 适配层只做端口映射，不自己造 spec；工具可用性判断也不进编排层（INV2）。
+pub(crate) fn agent_turn_spec_with_tools(
+    tools: Vec<assistant_providers::types::ToolSpec>,
+) -> TurnSpec {
+    let mut spec = TurnSpec::agent();
+    spec.tools = Some(tools);
+    spec
+}
+
+/// 宿主受理一次 turn 后回传给调用方的归属键。
+///
+/// `turn_id` 只在进程内用于把 tap 回调对回节点；审计与 token 归因一律走
+/// `assistant_message_id`（数据库主键，跨重启稳定）。
+pub(crate) struct StartedTurnInfo {
+    pub turn_id: String,
+    pub assistant_message_id: String,
+    /// 轮内序号；`None` = 无坐标（与 `TauriEventSink::with_turn_coords` 同口径）。
+    pub turn_index: Option<u32>,
+}
+
 /// 宿主对一次发送只做四件事：入参校验、建消息、`begin`、`spawn`。
 /// 其余编排全部在内核里，`spec` 是唯一的链路差异来源。
+///
+/// `tap` 只旁路终态观测：不改变事件流，也不改变 turn 终态（失败不回灌）。
 pub(crate) async fn start_turn(
     app: &AppHandle,
     conversation_id: &str,
     args: SendChatMessageArgsDto,
     spec: TurnSpec,
     tool_exec: Option<Arc<dyn assistant_agent::agent::round_executor::ToolExecutionPort>>,
-) -> Result<(), CommandErrorDto> {
+    tap: Option<Arc<dyn TurnTap>>,
+) -> Result<StartedTurnInfo, CommandErrorDto> {
     let SendChatMessageArgsDto {
         content,
         mode_id,
@@ -257,7 +226,7 @@ pub(crate) async fn start_turn(
         }
     };
 
-    let sink: Arc<dyn EventSink> = Arc::new(
+    let base_sink: Arc<dyn EventSink> = Arc::new(
         TauriEventSink::new(
             app.clone(),
             spec.route,
@@ -267,6 +236,12 @@ pub(crate) async fn start_turn(
         .with_user_message_content(&content)
         .with_turn_coords(inserted.turn_index, Some(inserted.iteration)),
     );
+
+    // tap 只旁路终态，不替换 sink：事件仍由 `TauriEventSink` 原样广播。
+    let sink: Arc<dyn EventSink> = match tap {
+        Some(tap) => Arc::new(TappedSink::new(base_sink, tap)),
+        None => base_sink,
+    };
 
     if let Some(user_msg_id) = inserted.user_msg_id.clone() {
         sink.emit(TurnEvent::UserMessageConfirmed {
@@ -286,8 +261,8 @@ pub(crate) async fn start_turn(
 
     let ctx = TurnContext::new(
         conversation_id,
-        turn_id,
-        inserted.assistant_msg_id,
+        turn_id.clone(),
+        inserted.assistant_msg_id.clone(),
         inserted.turn_index,
     );
 
@@ -302,7 +277,11 @@ pub(crate) async fn start_turn(
         );
     });
 
-    Ok(())
+    Ok(StartedTurnInfo {
+        turn_id,
+        assistant_message_id: inserted.assistant_msg_id,
+        turn_index: inserted.turn_index,
+    })
 }
 
 async fn validate_and_preprocess(

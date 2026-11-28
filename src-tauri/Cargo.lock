@@ -242,6 +242,7 @@ dependencies = [
  "assistant-crypto",
  "assistant-i18n",
  "assistant-orb",
+ "assistant-orchestrator",
  "assistant-protocol",
  "assistant-providers",
  "assistant-resource-probe",
@@ -350,6 +351,20 @@ dependencies = [
  "log",
  "proptest",
  "tauri",
+]
+
+[[package]]
+name = "assistant-orchestrator"
+version = "0.1.0"
+dependencies = [
+ "assistant-storage",
+ "async-trait",
+ "log",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

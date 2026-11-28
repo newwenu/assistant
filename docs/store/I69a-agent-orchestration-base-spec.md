@@ -177,6 +177,7 @@ src-tauri/crates/assistant-orchestrator/src/
   lib.rs        // 对外 API：Orchestrator / RunHost / RunLedger / OrchestratorError
   model.rs      // WorkflowTemplate / WorkflowNode / WorkflowEdge / WorkflowLayout / NodeKind / EdgeCondition / TurnNodeParams
   validate.rs   // 保存期校验（纯函数：Template -> Result<(), Vec<ValidateError>>）
+  compile.rs    // 模板 → LaunchTurnSpec 的编译（纯函数，不发起 turn）
   schedule.rs   // 就绪集合 / 激活 / 冲突域（纯函数，唯一失效点）
   run.rs        // run 与 node_run 状态机（迁移表 + 非法迁移即 panic 于测试）
   ledger.rs     // RunLedger trait + MemoryLedger（内存版）+ StorageLedger（落库版）
@@ -215,6 +216,61 @@ tauri 宿主（src-tauri）
 | `start_turn` 回传 `StartedTurn` | `src-tauri/src/cmd/agent/mod.rs` | 现状返回 `()`，`tasks.begin` 生成的 `turn_id` 被丢弃；改为返回 `{ turn_id, assistant_message_id, turn_index }`。既有调用方忽略返回值即可，零行为变化 |
 | sink 组合 tap | 同上 | `TauriEventSink` 外包一层 `TappedSink`（转发 + 通知 tap）。**不改变 `EventSink` trait**，tap 失败只记日志 |
 | `cancel_conversation` | 同上 | 复用 `TurnTasks::cancel`，不新增取消路径 |
+
+### 5.5 文件落点与拆分约束
+
+拆分判据的**唯一来源**是 [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)：一个文件只对应一个变化原因，行数只作初筛（≥900 非空行优先审查，不构成拆分义务）。本节只写本阶段的**落点与预案**，不复述判据。
+
+**R4 落点与规模预判**（数字为出齐后的量级估算，不承诺精确；用途是提前判断"会不会撞 900 行"）：
+
+| 落点 | 职责 | 预判 | 处置 |
+|---|---|---|---|
+| `assistant-orchestrator/src/lib.rs` | 现状 656 行，混了 API 类型、控制表、驱动循环、台账迁移写、tap 适配（≥4 个变化原因） | R4 加 gate 唤醒与 `select!` 后必破 900 | **R4 同批拆**，见下表 |
+| `assistant-orchestrator/src/drive.rs`（新增） | §9.7 驱动循环：`select!` 三路、收口顺序、`JoinSet` 排空 | 新增，单职责 | 新建 |
+| `assistant-orchestrator/src/orchestrator.rs`（新增） | `Orchestrator` 结构与构造、`RunControl` 控制表 | 从 `lib.rs` 机械搬移 | 新建 |
+| `assistant-orchestrator/src/transition.rs`（新增） | `set_run_state` / `set_node_state` / `materialize_nodes`：台账迁移写 | 从 `lib.rs` 机械搬移 | 新建 |
+| `assistant-orchestrator/src/tap.rs`（新增） | `ChannelTap` + `TurnTap` 实现 | 从 `lib.rs` 机械搬移 | 新建 |
+| `assistant-protocol/src/orchestration.rs` | 现状 250 行；26 个 wire 类型 | 约 600–750 行，**单一变化原因**（契约变更） | **不拆**（原则 §1：单职责不动）。若破 900 再按 `template` / `run` / `event` / `input` 分目录，`mod.rs` 只放 `pub use` 与 ts_rs 绑定清单 |
+| `assistant-storage/src/orchestration.rs` | 现状 414 行：三表 schema + 迁移 + CRUD | R4 加过滤查询后约 500–600 行，职责同属"台账存储" | 不拆；破 900 时按 `run` / `node` / `template` 分目录 |
+| `src-tauri/src/adapters/orchestration.rs` | 现状 164 行；R4 要加 26 个 DTO 的双向映射 + 派生量 + token join + 预算置 `null` 判定 | 必破 900（映射与派生量是两个变化原因） | **R4 起即为目录**，见下表 |
+| `src-tauri/src/cmd/orchestration/` | 10 条命令（模板读 / 存、run 发起 / 取消 / 单查 / 列表、节点明细、gate、校正） | 单文件必破 900 | **R4 起即为目录**，见下表 |
+
+**crate 内拆分预案**（`lib.rs` 收口为纯门面）：
+
+| 文件 | 只放 | 不得放 |
+|---|---|---|
+| `lib.rs` | `mod` 声明、`pub use` 重导出、跨模块共享常量（`LEDGER_REASON` / `SKIP_REASON` / `CANCELLED_REASON` / `DEFAULT_MAX_PARALLEL`）、`OrchestratorError` | 任何 `impl` 块体、任何驱动循环、任何 SQL |
+| `orchestrator.rs` | `Orchestrator` 字段与构造、`control_for` / `drop_control` / `cancel_run` 入口 | 循环推进逻辑、台账 SQL |
+| `drive.rs` | `run()` 的循环体、`select!` 分支、`drain_join_set` / `finalize_cancelled` / `abort_for_ledger` | DTO 映射、wire 类型 |
+| `transition.rs` | 状态迁移的落库写入（run / node 两表） | 迁移合法性判定（那属 `run.rs` 的闭集） |
+| `tap.rs` | `ChannelTap` 与 `TurnTap` 实现 | 事件广播接线（那属 `event.rs` + 宿主） |
+
+**宿主侧拆分预案**（`cmd` / `adapters` 均按域分文件，不写单文件 `mod.rs`）：
+
+| 目录 | 文件 | 职责 |
+|---|---|---|
+| `adapters/orchestration/` | `mod.rs` | 只放模块声明与对外 `pub use`；不含映射实现 |
+| | `template.rs` | `WorkflowTemplateDto` / `SpecDto` / `NodeDto` / `EdgeDto` / `GroupDto` / `LayoutDto` / `SummaryDto` ↔ 领域 |
+| | `run.rs` | `WorkflowRunDto` / `RunBudgetsDto` / `NodeCountsDto` ↔ 领域；派生量 `elapsedMs` / `nodeCounts` / `templateName`（I69b §2.5.2） |
+| | `node.rs` | `WorkflowNodeRunDto` ↔ 领域；`tokens` 按 `assistantMessageId` join 用量 |
+| | `input.rs` | 入参侧：`nodeConversations` 解析、`clientRunKey`、`budgets` 三值语义（省略 / `null` / 值） |
+| | `event.rs` | crate `RunEvent` → `WorkflowRunEventDto` 的两级互斥填充（I69b §1.1） |
+| `cmd/orchestration/` | `mod.rs` | 只放 `generate_handler!` 注册与共享类型；不含命令体 |
+| | `template.rs` | `get_workflow_template` / `save_workflow_template` |
+| | `run.rs` | `start_workflow_run` / `cancel_workflow_run` / `get_workflow_run` / `list_workflow_runs` |
+| | `node.rs` | `list_workflow_node_runs` / `resolve_workflow_gate` |
+| | `reconcile.rs` | `reconcile_workflow_run` |
+
+**硬约束**（可审查）：
+
+| # | 约束 |
+|---|---|
+| 1 | 新增代码**不得**进 `assistant-orchestrator/src/lib.rs`；该文件 R4 收口后非空行 ≤150，且不含 `impl` 块体 |
+| 2 | `adapters/orchestration/mod.rs` 与 `cmd/orchestration/mod.rs` 非空行 ≤80，只放声明 / 注册 / 重导出；任一 `mod.rs` 不得成为该目录最大文件（原则 §6 的"为打破环把函数塞回 `mod.rs`"反例） |
+| 3 | 同一文件不得同时承载「DTO 映射」与「派生量计算」或「SQL」；出现即按上表再拆一层 |
+| 4 | 纯机械搬移与语义改写**分开提交**（原则 §7），R4 的 `lib.rs` 拆分先单独提交，再加 `select!` 与 gate 唤醒 |
+| 5 | 拆分不改公开 API：`lib.rs` 的 `pub use` 路径与类型名保持不变，`Orchestrator` / `RunStartInput` / `OrchestratorError` 的可见路径零 diff |
+| 6 | 内联测试不作为拆分理由（原则 §3）：被测项非公开 API 时外移到 `tests/` 并用 `internal-tests` feature 门禁 |
 
 ---
 
@@ -303,6 +359,23 @@ pub struct ValidateError {
 | 8 | **空分组** | `groups[].node_ids` 为空 → 拒 | `group_id` |
 | 9 | **分组 id / title 重复** | 两个分组的 `id` 或 `title` 相同 → 拒 | `group_id`（两个分组各报一条） |
 | 10 | **节点属多个分组** | 同一 `node_id` 出现在两个分组的 `node_ids` → 拒 | `node_id` |
+
+**类别与 wire 串对照**（`ValidateErrorKind` 变体 → `serde(rename_all = "camelCase")` → `WorkflowValidationIssueDto.kind`，[I69b §2.4](./I69b-agent-orchestration-contract-spec.md)）。wire 串**由 serde 派生、不手写映射**，改变体名即改 wire 串：
+
+| 序 | `ValidateErrorKind` 变体 | wire 串 |
+|---|---|---|
+| 1 | `DuplicateId` | `duplicateId` |
+| 2 | `DanglingEdge` | `danglingEdge` |
+| 3 | `Cycle` | `cycle` |
+| 4 | `MissingRequiredParams` | `missingRequiredParams` |
+| 5 | `UnknownNodeKind` | `unknownNodeKind` |
+| 6 | `ConditionKindMismatch` | `conditionKindMismatch` |
+| 7 | `GroupReferencesUnknownNode` | `groupReferencesUnknownNode` |
+| 8 | `EmptyGroup` | `emptyGroup` |
+| 9 | `DuplicateGroup` | `duplicateGroup` |
+| 10 | `NodeInMultipleGroups` | `nodeInMultipleGroups` |
+
+> 变体名与 §2.4 的 wire 串必须逐字一致（`missingRequiredParams` ≠ `missingParam`，`unknownNodeKind` ≠ `unknownKind`）：`validate.rs` 的 `VALIDATE_ERROR_KINDS` 是数量与内容的自证清单，新增类必须同步该数组与本表。
 
 **检测顺序**（D19 / D20）：`1 → 2 → 3` 是结构层，必须先于其余项 —— id 重复会让「节点是否存在」有歧义，悬空边会让环检测读到不存在的端点（环检测**跳过**未知端点，避免同一缺陷报成两类）。第 4–6 项按节点 / 边逐条查，第 7–10 项最后查分组。`node_id` / `edge_id` / `group_id` **至少一个非空**，保证编辑器总有可高亮的位置。
 
@@ -423,7 +496,7 @@ resolve_workflow_gate(run_id, node_id, decision: { proceed: bool, note: Option<S
 | 1 | 编排层调用 `EventSink::emit` | INV3 |
 | 2 | 编排层构造 `TurnSpec` / `TurnRunner` / `ToolPipeline` | INV1 / INV2 |
 | 3 | 编排层持有 `ToolRegistry` 或读工具清单做可用性判断 | INV2；可用集仍由 `resolve_available_tools` 在发送时算 |
-| 4 | 编排层读 `messages` 表反推 turn 是否完成 | INV8；终态只来自 tap |
+| 4 | 编排层读 `messages` 表反推 turn 是否完成 | INV8；终态只来自 tap。**唯一例外**是 §8.7 的 `reconcile` 校正：它只读 `messages.status` 把**已丢事件**的台账拉回事实，且必须经 `RunLedger::message_status`（读通道见 §8.7），不得在编排层写 SQL、不得据它推进 turn 终态或发起新 turn |
 | 5 | 编排层按时间戳判定 turn 是否还活着 | INV8；活跃判定只来自 `TurnTasks`（经宿主） |
 | 6 | 用系统时间（`chrono::Utc::now()`）充当 `now_ms` 或写台账时间列 | §7.1 时钟实现约束；混入系统时间会让 run 墙钟预算随系统时钟回拨而倒退 |
 
@@ -490,6 +563,8 @@ CREATE INDEX IF NOT EXISTS idx_runs_origin ON workflow_runs(origin_conversation_
 - 审计与 token 归因一律走 `assistant_message_id`（数据库主键、跨重启稳定）；
 - 重启后旧行的 `turn_id` 允许变成「指向不存在的东西」，读取侧不校验（§8.5）。
 
+**预算不落库**：`budgets`（墙钟 / 节点数 / 并行上限）**不进** `workflow_runs`。理由三条：① run 生命周期止于进程（D15 / §8.4），跨进程旧行的时间值本就不参与任何预算计算（§9.6 时间口径一致）；② 预算是一次性发起参数、不是审计事实；③ 加列要改表并做迁移，收益为零。读取侧对「非本进程 / 已终态 run」的 `budgets` 一律回 `null`（= 未配置，INV11）；前端只在非终态 run 上展示预算剩余（[I69b K4](./I69b-agent-orchestration-contract-spec.md) / §2.2）。
+
 ### 8.2 状态闭集与迁移
 
 **`RunState`（7 值）**
@@ -553,6 +628,8 @@ CREATE INDEX IF NOT EXISTS idx_runs_origin ON workflow_runs(origin_conversation_
 ### 8.7 `reconcile` 校正表
 
 `reconcile_workflow_run` 是「事件丢了之后把台账拉回事实」的唯一入口（A26）。它**只读**三处事实：台账、`TurnTasks`（经 `RunHost::is_conversation_busy`）、`messages.status`（闭集 `streaming` / `completed` / `interrupted` / `failed`）。
+
+**`messages.status` 的读通道**：`RunLedger` 新增一条只读方法 `message_status(&self, message_id: &str) -> Result<Option<String>, LedgerError>`；`StorageLedger` 内部转调 `assistant_storage::conversations::msg_ops::get_message_status`，`MemoryLedger` 由测试注入（默认回 `None`，校正表按「未知」不动）。理由：INV8 要求「状态读取 API 只有 `RunLedger` 一处」，reconcile 的两个事实（台账 + 消息状态）同属存储层，合并进台账端口比扩 `RunHost`（宿主 / 内核语义）更贴切；编排层仍不写 SQL、不引用 `rusqlite` 类型（§7.4 #4 的例外条款）。
 
 | 台账 `node_run.state` | 会话忙 | `messages.status` | 校正为 |
 |---|---|---|---|
@@ -645,8 +722,9 @@ CREATE INDEX IF NOT EXISTS idx_runs_origin ON workflow_runs(origin_conversation_
 | `proceed: false` | 节点 `failed(reason: rejected)`；`note` 存入 `note` 列 |
 | 超时 | **无超时**（F11）；只有 cancel 或 resolve 能结束 |
 | 回答去向 | **只进 run 台账**（`note` 列），**不进对话历史**（D9） |
+| 会话归属 | `workflow_node_runs.conversation_id` 恒为 `NULL`：不发起 turn、不建 `Slot`、不参与冲突域与会话互斥（§9.2 / §9.7）；`nodeConversations` 给 `hitl` 节点写会话**不报错但不落该列**（模板不绑会话，D12） |
 | 重复 resolve | 节点已终态 → 返回既有结果，不二次改写 |
-| run 状态影响 | 仅剩 `hitl` 等待时 run 置 `waiting`（§8.7） |
+| run 状态影响 | 仅剩 `hitl` 等待时 run 置 `waiting`（§8.2 迁移表 + §9.1 重算规则） |
 
 **禁止**复用 `resolve_agent_question`：后者属于 `ask_user` 工具、回填进对话历史，与 D9 冲突（§7.3）。
 
@@ -663,9 +741,52 @@ CREATE INDEX IF NOT EXISTS idx_runs_origin ON workflow_runs(origin_conversation_
 
 **预算配置来源**：四项均由 `WorkflowRunStartInputDto.budgets` 传入（[I69b §2.2](./I69b-agent-orchestration-contract-spec.md)），**不读全局配置、不设隐式默认值**（`maxParallel` 除外，缺省 4）。`null` 一律解释为「未配置」。
 
+**预算的持有位置**：`budgets` 只在编排层进程内控制块（`RunControl`）持有，**不落库**（§8.1「预算不落库」）；`WorkflowRunDto.budgets` 对「非本进程 / 已终态 run」回 `null`（= 未配置）。
+
+**crate 入参**：`RunStartInput` 增加 `wall_clock_ms: Option<i64>` 与 `max_nodes: Option<usize>`（`max_parallel` 已在 R3 落地）；`None` 是「未配置」而非 `0`（INV11），闸门只在 `Some` 时生效。
+
+**节点数超限时的节点状态**：已激活但尚未发起的节点置 `failed(reason: node_limit)`（有激活意图却未执行属 `failed`；`skipped` 只表示入边全部未激活，§8.2）；`pending` 且未激活的节点保持 `pending`（run 已终态，不再推进）。
+
 **时间口径一致**：`started_at` / `updated_at` / `finished_at` 与事件 `at` **同源于 `now_ms()`**（单调毫秒，§7.1 时钟实现约束），不得混入 `chrono::Utc::now()`；否则 `now_ms() - started_at` 会变成两个不同基准相减。这些列是**进程内相对时间**，不作墙钟显示；跨进程的旧行时间值不参与任何预算计算（run 生命周期止于进程，§8.4 的 `orphaned` 收口，D15）。
 
 token 不做实时闸门的原因：实时闸门需要内核回传 turn 级用量，属内核契约变更（OQ7）；本阶段只做读侧归因。
+
+**token 归因的读接口**：`assistant-storage` 新增 `token_usage::get_usage_by_message_id(conn, message_id) -> Result<Option<UsageTotals>, String>`（按 `token_usage_records.message_id` 取值；现有 `get_occupancy` / `get_cumulative` / `get_summary` 均为按会话聚合，不能复用）。归因在 `adapters` 层按节点 join（`WorkflowNodeRunDto.tokens`，[I69b §2.5](./I69b-agent-orchestration-contract-spec.md)），**编排层不感知用量**。
+
+### 9.7 run 执行模型
+
+run 是**宿主进程内的单个驱动循环**，不是「命令调用期间的同步流程」，也不是「前端轮询推进」。本小节定「谁推进、何时推进、谁发事件」，R4 的驱动实现以此为准。
+
+| 项 | 规则 |
+|---|---|
+| 唯一驱动者 | `Orchestrator::start_run` 的 future（`JoinSet` + `plan()` 循环，R3 已落地）；宿主侧 `tokio::spawn` 它，命令 `start_workflow_run` **立即返回** `WorkflowRunDto`，不等 run 结束 |
+| 单发射点 | 事件只由该循环内的台账迁移点发出（`RunEventSink`），命令层与 `drive_node` 都不得另发（INV3 事件单向、INV8 台账唯一）；`resolve_workflow_gate` 只改台账并唤醒循环，事件仍由循环发 |
+| 无自建队列 | 不建 turn 队列、不建第二套调度：会话互斥仍由 `TurnTasks` 兜底（INV10） |
+| 无宿主依赖 | crate 仍只经 `RunHost` / `RunLedger` / `RunEventSink` 三个端口接触外部；`tokio::spawn` 在宿主侧，crate 不感知运行时（§7.1） |
+| 发起前置检查 | `start_run` 在写台账前先做两项：**空模板**（`nodes` 为空）→ `EmptyTemplate`（不产生 run、不发事件）；`validate()` 命中十类任一 → `InvalidTemplate`（F8）。两者都**不**落任何台账行，前端拿到的仍是 `CommandError` |
+
+**唤醒来源（穷举）**：
+
+| # | 来源 | 循环如何被推进 |
+|---|---|---|
+| 1 | `start_workflow_run` | 循环自身的首次迭代（`pending → running`） |
+| 2 | turn 终态 | `drive_node` 内 `wait_turn` 拿到 `TurnStatusTap`，`JoinSet::join_next` 返回后按 tap 落节点终态并重算 run 状态 |
+| 3 | `resolve_workflow_gate` | 命令写台账后经唤醒通道（`tokio::sync::Notify` 或单值 `mpsc`）通知循环；循环在 `select!` 中收到后重跑 `plan()` |
+| 4 | `cancel_workflow_run` | `RunControl.cancelled` 开关 + 逐会话 `cancel_conversation`（R3 已落地），循环顶部与 `select!` 分支都检查 |
+| 5 | 墙钟超限 | 仅 `budgets.wall_clock_ms = Some(_)` 时循环带定时分支：`select!` 在「`join_next` / 唤醒通道 / `sleep(deadline - now_ms)`」三者择一；超时分支置 run `failed(timeout)` 并取消在跑节点 |
+| 6 | 无 | 无订阅者、前端卸载、页面刷新**都不影响**循环（D4）；前端缺席不产生唤醒 |
+
+**`select!` 的必要性**（R4 必须满足，否则闸门形同虚设）：
+
+- 循环若只 `join_next().await`，长 turn 运行期间收不到 gate 唤醒，也等不到墙钟超时 → `hitl` 节点会永久卡住、`failed(timeout)` 永不触发；
+- 未配置 `wall_clock_ms` 时**不建定时分支**（`None` ≠ `0`，INV11），避免空转唤醒；
+- 唤醒通道按 `run_id` 单值，多次 resolve 合并为一次重算（重算幂等，`plan()` 只看台账）。
+
+**`hitl` 不占在跑槽位**：`Slot` 只由 `turn` 节点创建，因此 `hitl` 既不计入并行上限，也不会被 `cancel_conversation` 误取消（归属规则见 §9.5）。
+
+**循环的收口顺序**（每次迭代）：① 检查取消 → ② `plan()` 产出的 `skip` 逐个落库（落库后 `continue` 以级联）→ ③ 准入并 spawn `turn` 节点 → ④ 墙钟/节点数闸门 → ⑤ 无就绪且无在跑 → 按台账收口 run 终态（`finished` / `waiting` / `failed`）；任一步台账写失败 → 走 F7（run `failed(ledger)`，不回滚 turn）。
+
+**不在此处推进的事**：`orphaned` 扫描只在启动期（§8.4）；`reconcile` 只由命令触发（§8.7）；两者都不唤醒循环、不发事件。
 
 ---
 

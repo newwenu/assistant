@@ -8,15 +8,15 @@
 | 目标 | **交付一个 ComfyUI / n8n 形态的编排界面**：在画布上以「一个节点 = 一次 agent 调用（一次 turn）」编排后端 agent 调用，节点可拖拽 / 连线 / 保存，运行态只读叠加。波次 R0–R5 交付其全部前置（模板 schema / run 台账 / 契约 / 接缝）；界面段（W3 / W4）是阶段目标本体，见 §1.0 |
 | 事实来源 | `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18 事实、G1–G11 缺口、D1–D10 取舍、O1–O16 判据） |
 | 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
-| 关联 | [I69a](./I69a-agent-orchestration-base-spec.md)（语义与结构规格）· [I69b](./I69b-agent-orchestration-contract-spec.md)（对外契约与前端接缝规格）· [I69c](./I69c-agent-orchestration-canvas-spec.md)（界面段规格：W3 / W4）· [I69d](./I69d-agent-orchestration-card-spec.md)（W3 前置：编排卡片形态）、I66 / I68（已归档，画布 W1 / W2）、I55（已归档，观测面）、I38f（子代理，暂缓）、I52-shell-sandbox-spec（已归档）（沙箱不替代审批） |
-| 影响范围 | **后端**：新建 `src-tauri/crates/assistant-orchestrator/`；`src-tauri/crates/assistant-storage/src/orchestration.rs`（三张表与迁移）；`src-tauri/src/cmd/agent/mod.rs`（发起 turn 回传标识）；`src-tauri/src/cmd/orchestration/`（命令面）；`src-tauri/src/adapters/orchestration.rs`（DTO 映射）；`src-tauri/crates/assistant-protocol/src/orchestration.rs`（DTO）。**前端**：`src/features/orchestration/`（接缝）；生成物 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（10 条命令名，经 I83 P1b 的 `command_contract.rs` 单源派生） |
+| 关联 | [I69a](./I69a-agent-orchestration-base-spec.md)（语义与结构规格）· [I69b](./I69b-agent-orchestration-contract-spec.md)（对外契约与前端接缝规格）· [I69c](./I69c-agent-orchestration-canvas-spec.md)（界面段规格：W3 / W4）· [I69d](./I69d-agent-orchestration-card-spec.md)（W3 前置：编排卡片形态）· [I69f](./I69f-agent-orchestration-tool-assembly-spec.md)（编排节点工具装配规格，R0 收尾补项）、I66 / I68（已归档，画布 W1 / W2）、I55（已归档，观测面）、I38f（子代理，暂缓）、I52-shell-sandbox-spec（已归档）（沙箱不替代审批） |
+| 影响范围 | **后端**：新建 `src-tauri/crates/assistant-orchestrator/`；`src-tauri/crates/assistant-storage/src/orchestration.rs`（三张表与迁移）；`src-tauri/src/cmd/agent/mod.rs`（发起 turn 回传标识）；`src-tauri/src/cmd/orchestration/`（命令面）；`src-tauri/src/adapters/orchestration.rs`（DTO 映射与宿主 `RunHost`）；`src-tauri/src/adapters/tool_assembly.rs`（工具装配唯一入口，R0 收尾补项）；`src-tauri/crates/assistant-protocol/src/orchestration.rs`（DTO）。**前端**：`src/features/orchestration/`（接缝）；生成物 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（10 条命令名，经 I83 P1b 的 `command_contract.rs` 单源派生） |
 | 进度 | **DU 级**（交付结果、覆盖 / 未覆盖 DoD、门禁判定）：本文 §1.4.6 台账；**任务级**：[I69 tasklist](./I69-agent-orchestration-tasklist.md)（R0–R5 勾选与验收记录）；**阶段级**：I69 自行判定，整体完成时只回写 [I38 §2](./I38-agent-roadmap.md) P18 行一条（I38 不设 P18 门禁行、不收 DU 明细） |
 
 > **本文管理**：阶段目标（§1.0）、阶段完成判据（§1.1）、波次表定义与路线（§1.2）、范围外、界面段与对下游的交付承诺（§1.3）、交付单元与交付方式（§1.4，含 §1.4.6 DU 交付台账）、波次约束（§2）、波次表（§3）与逐波详述（§4）、缺口处置（§3.1）、依赖与并行（§5）、门禁汇总（§6）、风险与回退触发（§7）、维护与收口（§8）。
 > **本文不管理**：约束内容与验证方法（下游规格）、任务级进度（tasklist）、设计理由与取舍（下游规格）、界面段形态与验收（下游规格）。阶段级进度也由本文自行判定，[I38 §2](./I38-agent-roadmap.md) 只保留一行结论作为外部可见的状态。
 > **本文自足**：阶段目标（§1.0）、波次表（§3）、路线（§1.2.2）、每波交付物 / 前置 / 退出条件 / 回退点（§4）、门禁（§6）全部在本文件内可判定；判定一条波次是否完成不依赖任何规格文档的条款。
 > **禁止反向引用**：本文不引用下游规格（语义与结构规格、契约与前端接缝规格、界面段规格）的条款编号、验收编号或判据，也不以其判定作为本文波次 / 门禁 / DoD 的依据。依赖方向单向：本文 → 下游规格；下游规格以本文为顺序来源，只提供约束与验证方法，**不得改动本文的波次、交付物与退出条件**。
-> **两级立项**：P18 的阶段立项在 [I38 §2](./I38-agent-roadmap.md)（I38 只管阶段，本文是它登记的这一阶段路线图）；本文的下级规格（[I69a](./I69a-agent-orchestration-base-spec.md) 语义与结构 / [I69b](./I69b-agent-orchestration-contract-spec.md) 对外契约与前端接缝 / [I69c](./I69c-agent-orchestration-canvas-spec.md) 界面段 / [I69d](./I69d-agent-orchestration-card-spec.md) 编排卡片形态）由**本文**登记（见上「关联」行），不在 I38 登记——它们不是 I38 的直属下级，I38 也不引用其条款。
+> **两级立项**：P18 的阶段立项在 [I38 §2](./I38-agent-roadmap.md)（I38 只管阶段，本文是它登记的这一阶段路线图）；本文的下级规格（[I69a](./I69a-agent-orchestration-base-spec.md) 语义与结构 / [I69b](./I69b-agent-orchestration-contract-spec.md) 对外契约与前端接缝 / [I69c](./I69c-agent-orchestration-canvas-spec.md) 界面段 / [I69d](./I69d-agent-orchestration-card-spec.md) 编排卡片形态 / [I69f](./I69f-agent-orchestration-tool-assembly-spec.md) 编排节点工具装配）由**本文**登记（见上「关联」行），不在 I38 登记——它们不是 I38 的直属下级，I38 也不引用其条款。
 > **禁止「未立项」声明**：本文提到的每一项规格都必须是本文「关联」行已列的下级规格，不写「待立项 / 未立项 / 规格待补 / 尚无规格」；需要新规格时先在本文件登记（编号 `I69{子字母}`），再在正文以其文档名引用。
 > **自足范围**：R0–R5（前置段）的波次、交付物与门禁全部在本文；界面段 W3 / W4 的波次与形态属本文已登记的下级规格（[I69c](./I69c-agent-orchestration-canvas-spec.md) 编辑与叠加语义、[I69d](./I69d-agent-orchestration-card-spec.md) 卡片形态），本文只登记其前置与 DoD7，不把阶段目标的判定权让给下游。
 
@@ -102,7 +102,7 @@
 | 前端接缝 | R5 | 命令封装、事件唯一订阅、键控投影、重连补齐 |
 | 界面段 | W3–W4 | 可编辑编排画布、运行态只读叠加（阶段目标本体，见 §1.0） |
 
-> **现状（2026-11-28 复核）**：`src/features/orchestration/` 已存在并注册为独立页面（路由 `/agent-orchestration`），当前是画布占位——内置预设 + 编排卡片放置，纯前端数据、无后端。卡片内容与放置栏条目由 `ORCH_CARD_KINDS` + `orchCardOf` / `orchPaletteItemsOf` 产出（已移除对观测侧 `canvasContentOf` / `exampleCardOf` / `paletteItemsOf` 的调用，见 I69d W4），仍不接后端命令、不持久化。编排已从观测页移除，观测页只做只读观测。R5 在该占位之上收敛为接缝，不新增画布能力；界面段（W3 / W4）在该占位与 R5 接缝之上继续，本阶段只负责其前置冻结。
+> **现状（2026-11-28 复核）**：`src/features/orchestration/` 已存在并注册为独立页面（路由 `/agent-orchestration`），当前是画布占位——内置预设 + 编排卡片放置，纯前端数据、无后端。卡片内容与放置栏条目由 `ORCH_CARD_KINDS` + `orchCardOf` / `orchPaletteItemsOf` 产出（已移除对观测侧 `canvasContentOf` / `exampleCardOf` / `paletteItemsOf` 的调用，见 I69d W4），仍不接后端命令、不持久化。编排已从观测页移除，观测页只做只读观测。R5 在该占位之上收敛为接缝，不新增画布能力；界面段（W3 / W4）在该占位与 R5 接缝之上继续，本阶段只负责其前置冻结。**R0 收尾补项（同日）**：编排宿主发起 turn 时按节点所属会话装配工具，装配入口与手动发送同源（[I69f](./I69f-agent-orchestration-tool-assembly-spec.md)）；节点不再恒无工具，chat 链路仍不挂工具。
 
 ### 1.3 范围外、界面段与对下游的交付承诺
 
@@ -198,10 +198,10 @@
 
 | DU | 状态 | 交付日期 | 覆盖 DoD | 未覆盖 DoD | 功能实现总结 |
 |---|---|---|---|---|---|
-| DU1 | 未交付 | — | — | DoD1–DoD7 全部（本 DU 不覆盖） | — |
-| DU2 | 未交付 | — | — | DoD1–DoD7 全部（本 DU 不覆盖） | — |
-| DU3 | 未交付 | — | — | DoD1–DoD7 全部 | — |
-| DU4 | 未交付 | — | — | DoD1–DoD7 全部 | — |
+| DU1 | 已交付 | 2026-11-28 | — | DoD1–DoD7 全部（本 DU 不覆盖） | [I69 tasklist §R0](./I69-agent-orchestration-tasklist.md)（含 G12 工具装配收尾补项，同日） |
+| DU2 | 已交付 | 2026-11-28 | — | DoD1–DoD7 全部（本 DU 不覆盖） | [I69 tasklist §R1](./I69-agent-orchestration-tasklist.md) |
+| DU3 | 已交付 | 2026-11-28 | DoD4（部分：重启可读、可审计） | DoD1 / DoD2 / DoD3 / DoD5 / DoD6 / DoD7；DoD4 的取消幂等、成本可按节点归因（留待 DU4 / DU5） | [I69 tasklist §R2](./I69-agent-orchestration-tasklist.md) |
+| DU4 | 已交付 | 2026-11-28 | DoD1 / DoD2 / DoD4（部分：取消幂等） | DoD3 / DoD5 / DoD6 / DoD7；DoD4 的成本可按节点归因（留待 DU5） | [I69 tasklist §R3](./I69-agent-orchestration-tasklist.md) |
 | DU5 | 未交付 | — | — | DoD1–DoD7 全部 | — |
 | DU6 | 未交付 | — | — | DoD1–DoD7 全部 | — |
 | DU7 | 未交付 | — | — | DoD1–DoD7 全部 | — |
@@ -238,7 +238,7 @@
 
 | 波次 | 目标 | 前置 | 关闭缺口 | 契约影响 | 退出条件（摘要） |
 |---|---|---|---|---|---|
-| **R0 骨架与归属键** | 独立 crate + 控制端口 + 内存台账 + 串行调度（单节点串行推进） | 无（见 §4.1 开工检查） | G3、G4（内存侧） | 零 | 串行 run 跑完；节点状态与 turn 终态一致；crate 无宿主依赖；契约文件零 diff |
+| **R0 骨架与归属键** | 独立 crate + 控制端口 + 内存台账 + 串行调度（单节点串行推进） | 无（见 §4.1 开工检查） | G3、G4（内存侧）、G12 | 零 | 串行 run 跑完；节点状态与 turn 终态一致；crate 无宿主依赖；契约文件零 diff |
 | **R1 模板 schema v1 与保存期校验** | 冻结模板 v1（节点类别 / 参数 / 激活边 / 版本）+ 保存期校验；仍全内存 | R0 | G6、G7（后端部分） | 零 | 十类非法图保存期被拒并定位；合法图通过；坐标不参与校验；`hitl` 的 `always` 被拒；版本不等拒绝加载 |
 | **R2 持久化与崩溃收口** | 三张表 + 迁移 + 发起幂等 + 孤儿 run 启动扫描 | R1 | G2、G4（落库侧） | 零 | 重启后 run / 节点 run / 模板行均可读且状态一致；重复发起不双执行；孤儿 run 启动收口；删会话不被阻塞 |
 | **R3 并行、取消树与条件路由** | 并发键 + run 级取消树 + 条件边闭集 + 冲突域判据 + 并行上限闸门 | R2 | G1、G5、G10（后端键） | 零 | 跨会话并行可观测；同会话不双 turn；取消幂等；条件边只激活一条；同工作区写节点不并行；超过并行上限时就绪节点排队而非并发 |
@@ -260,8 +260,11 @@
 | G9 run 级预算与归因 | 关闭 | R4 |
 | G10 多 run 并行的事件路由 | 关闭 | R3（后端键）/ R5（前端投影） |
 | G11 图级 HITL 节点 | 关闭 | R4 |
+| G12 编排节点工具装配缺失（节点恒无工具） | 关闭 | R0（收尾补项） |
 
 > 本表是缺口处置的唯一来源：不允许出现「未列出、交给下游规格」的缺口；新增缺口先在此登记处置，再决定是否开新波次。
+>
+> **G12 登记说明（2026-11-28）**：R0 首交付时 `launch_turn` 把 `tool_config` 固定为 `None`、`tool_exec` 传 `None`，编排节点因此恒无工具，与同会话手动发送不一致。缺口根因是工具装配内联在 `send_agent_message`、未提取为可复用入口，**不是编排层缺少工具能力**；处置为在工具侧提取唯一装配入口、编排层只传会话归属，不改变 R0 的波次、前置与既有退出条件，按 §1.4.2「同一 DU 内分批合入」记作 DU1 同波补项。细则见 [I69f](./I69f-agent-orchestration-tool-assembly-spec.md)。
 
 ---
 
@@ -272,10 +275,11 @@
 | 项 | 内容 |
 |---|---|
 | 目标 | 让「编排层能驱动一次串行 run 并读到 turn 终态」这件事在无持久化、无 wire、无前端的情况下成立 |
-| 交付物 | ① `crates/assistant-orchestrator`（模板模型 / 控制端口 / 调度 / run 状态机 / 台账 / 事件骨架）；② 宿主控制端口 trait（发起 turn / 取消会话 / 等待 turn 终态）；③ 内存台账；④ 最小模板（2–3 个 `turn` 节点 + 顺序边）；⑤ 宿主侧发起 turn 回传 `turn_id` / `assistant_message_id` / `turn_index`，并组合事件 tap |
+| 交付物 | ① `crates/assistant-orchestrator`（模板模型 / 控制端口 / 调度 / run 状态机 / 台账 / 事件骨架）；② 宿主控制端口 trait（发起 turn / 取消会话 / 等待 turn 终态）；③ 内存台账；④ 最小模板（2–3 个 `turn` 节点 + 顺序边）；⑤ 宿主侧发起 turn 回传 `turn_id` / `assistant_message_id` / `turn_index`，并组合事件 tap；⑥ 宿主侧工具装配唯一入口：按节点所属会话解析有效工具配置并派生工具集与策略执行器，手动发送与编排节点共用，编排层不感知工具 |
 | 不交付 | 落库、并行、条件边、HITL、预算、任何 DTO / 命令 / 事件 |
 | 前置 | 无波次前置。**开工检查**：① 建立 P18 tasklist 并登记 R0–R5；② 记录契约基线（`npm run contract:check` 幂等）作为零 diff 起点；③ 确认改动面 `src-tauri/src/cmd/agent/mod.rs` 与在途阶段无文件交叠，有交叠先对齐合入顺序 |
-| 退出条件 | ① 两节点串行 run 跑完且节点状态正确；② 全仓无第二个 turn 发射点；③ crate 依赖图无宿主 / UI 框架；④ 宿主拒绝并发时节点标失败、run 不挂死；⑤ 编排层 panic 不影响 turn 终态；⑥ 契约文件零 diff |
+| 退出条件 | ① 两节点串行 run 跑完且节点状态正确；② 全仓无第二个 turn 发射点；③ crate 依赖图无宿主 / UI 框架；④ 宿主拒绝并发时节点标失败、run 不挂死；⑤ 编排层 panic 不影响 turn 终态；⑥ 契约文件零 diff；⑦ 编排节点与手动发送使用同一工具装配入口、节点实际带工具；chat 链路仍不挂工具（零回归） |
+| 收尾补项（2026-11-28） | G12：提取宿主侧工具装配唯一入口（有效配置 = 会话持久值 ?? 模式初始值 ?? 契约缺省），`send_agent_message` 与 `launch_turn` 共用；编排层只传会话归属（`conversation_id` 与节点既有 `mode_id`），不读工具清单、不做可用性判断。补项后重跑退出条件①–⑦，零契约 diff。细则见 [I69f](./I69f-agent-orchestration-tool-assembly-spec.md) |
 | 回退点 | 整个 crate 删除即可回退；无 schema、无 wire、无迁移 |
 
 ### 4.2 R1 模板 schema v1 与保存期校验
@@ -356,6 +360,7 @@ R5 ─────────────────────────�
 | R0–R5 ↔ W1 / W2 | **可并行**：W1 / W2 是前端设施与示例内容，不读模板 schema、不读 run 台账 |
 | P18 ↔ P8.2 / P8.3 | 分层不同（L2 vs L3），互不前置 |
 | P18 ↔ 在途阶段 | P14 的改动面为 `assistant-tools` / `tool_setup.rs` / 前端模式预置，与本阶段无文件交叠；若后续阶段占用 `cmd/agent/mod.rs`，以先合入者为准，后合入方重跑 R0 退出条件 |
+| 工具装配 ↔ 手动发送 | 同一入口（会话 ?? 模式 ?? 缺省只解析一次），编排节点与 `send_agent_message` 不各写一份（§7.1 风险 8）；装配在工具侧，编排层只传会话归属 |
 
 ---
 
@@ -364,7 +369,7 @@ R5 ─────────────────────────�
 | 波次 | 退出条件（摘要） |
 |---|---|
 | **共性** | 编译 / 测试 / lint / 契约检查全绿且无新增警告；验证资产（crate 单测、宿主集成测试、前端 vitest）随交付物同波完成 |
-| R0 | 串行 run 可跑完；turn 标识能从宿主回传；crate 无宿主依赖；编排层崩溃不影响 turn 终态；零契约 diff |
+| R0 | 串行 run 可跑完；turn 标识能从宿主回传；crate 无宿主依赖；编排层崩溃不影响 turn 终态；零契约 diff；编排节点与手动发送同源装配工具、chat 不挂工具 |
 | R1 | 十类非法图全部在保存期被拒并定位；合法图通过；坐标不参与校验；`hitl` 的 `always` 被拒；版本不等拒绝加载 |
 | R2 | 重启后 run / 节点 run / 模板行可读且一致；发起幂等；孤儿 run 收口；删会话不被台账阻塞 |
 | R3 | 并行可观测重叠；同会话不双 turn；取消幂等；条件边只激活一条；同工作区写节点不并行；并行上限生效且超出者排队 |
@@ -392,6 +397,7 @@ R5 ─────────────────────────�
 | 5 | 预算口径漂移 | R4 引入 run 预算 | R4 | 沿用「未配置 ≠ 0」；run 预算与 turn 预算各自独立，不做乘法换算 |
 | 6 | 下游提前绑定未冻结的 schema | 模板编辑器与 R2–R5 并行开工 | R1 验收后 | R1 冻结前不对下游作承诺；冻结后 schema 变更走新波次，不就地改 |
 | 7 | 契约冻结后仍缺字段 | R5 接入时发现契约不足 | R5 开工首日 | 不就地追加；按 C8 新开一波，或按 §7.2 回退到 R4 重冻结 |
+| 8 | 工具装配出现第二路径 | 编排节点与手动发送各写一份装配逻辑 | R0 收尾补项、R3 开工前 | 装配入口唯一（会话 ?? 模式 ?? 缺省只解析一次），编排层只传会话归属；发现第二实现立即下线，不得以「节点另有一套白名单」为由保留 |
 
 ### 7.2 回退触发与数据处置
 
