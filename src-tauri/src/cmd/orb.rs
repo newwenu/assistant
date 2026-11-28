@@ -112,13 +112,8 @@ pub fn snap_orb_to_screen(app: AppHandle) -> Result<(), String> {
     let screens = placement::get_available_screens(&app);
     let Some(target) = placement::ensure_orb_on_screen(
         &screens,
-        pos.x,
-        pos.y,
-        size.width,
-        size.height,
+        placement::OrbWindowBox::uniform(pos.x, pos.y, size.width, size.height),
         ORB_CHROME_INSET,
-        size.width,
-        size.height,
     ) else {
         if let Err(e) = save_orb_position_sync(&app) {
             log::warn!("save orb position (off-screen) failed: {e}");
@@ -231,13 +226,8 @@ pub fn apply_orb_artboard_size(
     let screens = placement::get_available_screens(&app);
     if let Some(target) = placement::ensure_orb_on_screen(
         &screens,
-        new_x,
-        new_y,
-        phys_w,
-        phys_h,
+        placement::OrbWindowBox::uniform(new_x, new_y, phys_w, phys_h),
         ORB_CHROME_INSET,
-        phys_w,
-        phys_h,
     ) {
         orb.set_position(PhysicalPosition::new(target.x, target.y))
             .map_err(|e| e.to_string())?;

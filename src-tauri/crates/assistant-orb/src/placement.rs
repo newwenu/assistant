@@ -71,22 +71,43 @@ pub fn get_primary_work_area(app: &AppHandle) -> Option<ScreenBounds> {
     })
 }
 
+/// 窗口与命中区几何（物理像素）：`w` / `h` 是 outer bounds，`hitbox_w` / `hitbox_h`
+/// 是可交互区（视觉判定用）。两者分开是为了透明边距不计入「是否在屏内」。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OrbWindowBox {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+    pub hitbox_w: u32,
+    pub hitbox_h: u32,
+}
+
+impl OrbWindowBox {
+    /// 命中区与窗口同尺寸的常见情形（球体无透明边距差异）。
+    pub fn uniform(x: i32, y: i32, w: u32, h: u32) -> Self {
+        Self {
+            x,
+            y,
+            w,
+            h,
+            hitbox_w: w,
+            hitbox_h: h,
+        }
+    }
+}
+
 pub fn ensure_orb_on_screen(
     screens: &[ScreenBounds],
-    win_x: i32,
-    win_y: i32,
-    win_w: u32,
-    win_h: u32,
+    window: OrbWindowBox,
     chrome_inset: u32,
-    hitbox_w: u32,
-    hitbox_h: u32,
 ) -> Option<WindowBounds> {
-    let visual_x = win_x + chrome_inset as i32;
-    let visual_y = win_y + chrome_inset as i32;
-    let visual_bounds = WindowBounds::new(visual_x, visual_y, hitbox_w, hitbox_h);
+    let visual_x = window.x + chrome_inset as i32;
+    let visual_y = window.y + chrome_inset as i32;
+    let visual_bounds = WindowBounds::new(visual_x, visual_y, window.hitbox_w, window.hitbox_h);
     if bounds_inside_screens(screens, visual_bounds) {
         return None;
     }
-    let bounds = WindowBounds::new(win_x, win_y, win_w, win_h);
+    let bounds = WindowBounds::new(window.x, window.y, window.w, window.h);
     Some(snap_to_nearest_screen(screens, bounds))
 }

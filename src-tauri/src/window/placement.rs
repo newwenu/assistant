@@ -21,13 +21,8 @@ pub fn position_orb_window(handle: &tauri::AppHandle, conf: &OrbConf) {
     if let (Some(x), Some(y)) = (conf.position_x, conf.position_y) {
         if let Some(snapped) = placement::ensure_orb_on_screen(
             &screens,
-            x,
-            y,
-            phys_w,
-            phys_h,
+            placement::OrbWindowBox::uniform(x, y, phys_w, phys_h),
             ORB_CHROME_INSET,
-            phys_w,
-            phys_h,
         ) {
             if let Err(e) = window.set_position(tauri::PhysicalPosition::new(snapped.x, snapped.y))
             {
@@ -72,13 +67,8 @@ pub fn spawn_screen_inspection(handle: tauri::AppHandle) {
         let screens = placement::get_available_screens(&handle);
         let Some(snapped) = placement::ensure_orb_on_screen(
             &screens,
-            pos.x,
-            pos.y,
-            size.width,
-            size.height,
+            placement::OrbWindowBox::uniform(pos.x, pos.y, size.width, size.height),
             ORB_CHROME_INSET,
-            size.width,
-            size.height,
         ) else {
             continue;
         };
