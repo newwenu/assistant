@@ -16,7 +16,7 @@ use crate::app_dirs::AppDirs;
 use crate::protocol::events::{emit_broadcast, event_name};
 
 // 可选能力自持目录名：随 `feature = "vault"` 编译，只从 `AppDirs` 取 data 基根。
-// 不加 `vault_` 前缀：`assistant-vault/tests/conf_keys.rs` 会把 `pub vault_*` 当作配置键比对。
+// 目录名不加 `vault_` 前缀：这些是落盘目录，不是配置键（配置键见 `VaultConf` 的 `vault_*` 字段）。
 const SECURITY_DIR: &str = "security";
 const SECURITY_DB_FILE: &str = "security.db";
 const VAULT_DIR: &str = "vault";
