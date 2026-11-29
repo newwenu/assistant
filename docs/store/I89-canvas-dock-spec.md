@@ -139,12 +139,12 @@
 
 | 编号 | 契约 |
 |---|---|
-| C1 | `DockPanel` props：`mode`、`slot`、`offset`、`title`、`labels`（停靠 / 悬浮 / 收起三个文案）、`onMode`、`onOffset`、`children`；**不接收**任何业务回调 |
+| C1 | `DockPanel` props：`mode`、`slot`、`offset`、`title`、`labels`（`collapse` / `expand` 两枚文案；P2 追加形态切换文案）、`classNames`（消费方给的外观类名表）、`boundsRef`（漫游容器）、`onMode`、`onOffset`、`children`；**不接收**任何业务回调 |
 | C2 | `DockPanel` 负责：标题行、拖动柄、三态开关、夹取、层级抬升（拖动中）；**不负责**内容渲染、不读写 store |
-| C3 | 三态开关放在标题行右端（现 `.paletteToggle` 的位置），`aria-pressed` 表达形态；开关 `pointerdown` 必须 `stopPropagation`，避免触发拖动柄 |
+| C3 | 三态开关放在标题行右端（现 `.paletteToggle` 的位置）；P1 只有收起 / 展开，用 `aria-expanded` 表达，P2 引入停靠 / 悬浮切换时改为三态并补 `aria-pressed`；开关 `pointerdown` 必须 `stopPropagation`，避免触发拖动柄 |
 | C4 | `CanvasPaletteList` 承接现放置栏的条目列表与拖出逻辑，导出 `CARD_KIND_MIME`；`CanvasViewport` 的导入路径随之改，行为不变 |
 | C5 | `DockPanel` 的 DOM 标识按 dom-identifier-spec：根节点 `data-dock-panel`、形态 `data-dock-mode`、槽位 `data-dock-slot`、拖动中 `data-dock-dragging` |
-| C6 | 壳内不自带 i18n：`labels` 由消费方传入已翻译文案；新键放 `orch` 命名空间（`orch.dock.docked` / `floating` / `collapse`），`DockPanel` 自己不引 `useTranslation` |
+| C6 | 壳内不自带 i18n：`labels` 由消费方传入已翻译文案；P1 复用现成的 `canvas.palette_collapse` / `canvas.palette_expand`（行为零变化），P2 新增形态切换文案时放 `orch.dock.*`，`DockPanel` 自己不引 `useTranslation` |
 
 `DockPanel` 自带 `memo` 与 `useCallback`，拖动过程只改 `offset`，不重渲染内容子树（内容组件独立 memo，与现 `CanvasPalette` 同款）。
 
