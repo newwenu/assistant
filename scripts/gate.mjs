@@ -39,6 +39,7 @@ import {
   summarizeOutput,
   testSelection,
   tierOf,
+  writesSource,
 } from "./gate-core.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -803,7 +804,19 @@ async function runAll(items, options = {}) {
   // 两条车道：cargo 链必须独占（抢 target 目录锁），其余命令不碰 target，
   // 与 cargo 链同时跑即可把短项藏进长项的墙钟里。链内仍是串行，
   // 只是两条链之间并发，所以归因与耗时学习的形状不变。
-  const lanes = parallel ? splitLanes(units, npmScripts()) : null;
+  // 例外：会改写源码的项（lint --fix / prettier --write / cargo fmt）先单独
+  // 串行跑完，再进车道并发——边改文件边编译 / 跑用例会读到写了一半的源码。
+  const scripts = npmScripts();
+  const writing = units.filter((unit) => writesSource(unit, scripts));
+  const executing = units.filter((unit) => !writesSource(unit, scripts));
+  if (writing.length > 0 && !brief) {
+    console.log(
+      `[gate] 先执行 ${writing.length} 项会改写源码的项（独占，不与编译并发）`,
+    );
+  }
+  for (const unit of writing) await report(unit, "[改写]");
+
+  const lanes = parallel ? splitLanes(executing, scripts) : null;
   const concurrent = Boolean(
     lanes && lanes.cargo.length > 0 && lanes.other.length > 0,
   );
@@ -821,7 +834,7 @@ async function runAll(items, options = {}) {
       }),
     );
   } else {
-    for (const unit of units) await report(unit);
+    for (const unit of executing) await report(unit);
   }
   // 合并组内的成员可能被别的项插开，返回时按原计划顺序重排，
   // 让失败计数、错误落盘编号与计划清单一一对应

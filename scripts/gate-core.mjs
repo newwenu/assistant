@@ -525,6 +525,13 @@ export function guardCommand(item, ctx = {}) {
 
 // ---- 去冗余：同一件事不跑两遍，被删项必须显式回报 ----
 
+// `cargo test -p <pkg>` 的包名单独取出来比对：用字符串前缀判断「同一个包」
+// 会把 `assistant-app-extra` 的定向测试误判成 `assistant-app` 的子集而删掉。
+function cargoTestPackage(cmd) {
+  const match = /\bcargo test -p\s+(\S+)/.exec(String(cmd ?? "").trim());
+  return match ? match[1] : null;
+}
+
 export function dedupe(items) {
   const drop = [];
   const kept = [];
@@ -552,11 +559,14 @@ export function dedupe(items) {
       drop.push({ ...item, dropped: "被 clippy 覆盖" });
       continue;
     }
+    // 整包覆盖更窄的定向测试：包名必须完全相等（不能是前缀），cwd 也要一致，
+    // 否则会把别的包 / 别的目录下的 `--test` 项一并删掉。
     const narrower = wholeTests.some(
       (whole) =>
         whole !== item &&
         /--test\s/.test(item.cmd) &&
-        item.cmd.startsWith(whole.cmd.split(" --")[0]),
+        (item.cwd ?? ".") === (whole.cwd ?? ".") &&
+        cargoTestPackage(item.cmd) === cargoTestPackage(whole.cmd),
     );
     if (narrower) {
       drop.push({ ...item, dropped: "被整包测试覆盖" });
@@ -792,6 +802,26 @@ export function unitLane(unit, scripts = {}) {
   return scriptReachesCargo(npmScriptName(unit.cmd), scripts)
     ? "cargo"
     : "other";
+}
+
+// ---- 会改写源码的项：必须独占执行，不能和编译 / 用例并发 ----
+// `npm run lint` 在清单里会被规范化成 `npm run lint:fix`（先修再验），
+// 它是写文件而不是只读校验。若与 cargo / vitest 并发，对方可能读到写了一半的
+// 文件，门禁结果就会偶发飘。这里只认确定会写源码的写法，`--check` 一律不算。
+function writesSourceCmd(cmd) {
+  const text = String(cmd ?? "").trim();
+  if (/\beslint\b/.test(text) && /\s--fix\b/.test(text)) return true;
+  if (/\bprettier\b/.test(text) && /\s--write\b/.test(text)) return true;
+  if (/^cargo fmt\b/.test(text) && !/\s--check\b/.test(text)) return true;
+  return false;
+}
+
+// 直接命令或一层 npm script 体都要看：`npm run lint:fix` 自身不写，脚本体才写。
+export function writesSource(item, scripts = {}) {
+  const cmd = String(item?.cmd ?? "").trim();
+  if (writesSourceCmd(cmd)) return true;
+  const body = scripts?.[npmScriptName(cmd)];
+  return typeof body === "string" && writesSourceCmd(body);
 }
 
 // 车道内保持计划顺序：并发只改变「两条链之间的相对时序」，链内仍是一条一条跑，

@@ -54,6 +54,7 @@ import {
   testSelection,
   tierOf,
   unitLane,
+  writesSource,
 } from "./gate-core.mjs";
 
 const PKG_SET = new Set([
@@ -615,6 +616,45 @@ describe("车道划分", () => {
   });
 });
 
+describe("改写源码判定", () => {
+  const scripts = {
+    "lint:fix": "eslint . --fix --cache",
+    format: "prettier --write src scripts",
+    "format:check": "prettier --check src scripts",
+  };
+
+  it("直接命令里带 --fix / --write 才算改写", () => {
+    expect(writesSource({ cmd: "eslint . --fix" }, scripts)).toBe(true);
+    expect(writesSource({ cmd: "prettier --write src" }, scripts)).toBe(true);
+    expect(writesSource({ cmd: "eslint . --max-warnings 0" }, scripts)).toBe(
+      false,
+    );
+    expect(writesSource({ cmd: "prettier --check src" }, scripts)).toBe(false);
+  });
+
+  it("cargo fmt 默认写文件，--check 只读", () => {
+    expect(writesSource({ cmd: "cargo fmt --all" }, scripts)).toBe(true);
+    expect(writesSource({ cmd: "cargo fmt --check" }, scripts)).toBe(false);
+  });
+
+  it("npm script 体里带 --fix / --write 也算改写", () => {
+    expect(writesSource({ cmd: "npm run lint:fix" }, scripts)).toBe(true);
+    expect(writesSource({ cmd: "npm run format" }, scripts)).toBe(true);
+    expect(writesSource({ cmd: "npm run format:check" }, scripts)).toBe(false);
+  });
+
+  it("只读命令与未知 script 不算改写", () => {
+    expect(writesSource({ cmd: "npm run typecheck" }, scripts)).toBe(false);
+    expect(writesSource({ cmd: "cargo clippy --all-targets" }, scripts)).toBe(
+      false,
+    );
+    expect(writesSource({ cmd: "npx vitest run a.test.ts" }, scripts)).toBe(
+      false,
+    );
+    expect(writesSource({ cmd: "npm run missing" }, scripts)).toBe(false);
+  });
+});
+
 describe("inferKind", () => {
   it.each([
     ["cargo fmt --all", "cargo-fmt"],
@@ -683,6 +723,28 @@ describe("dedupe", () => {
       "cargo test -p assistant-app",
       "vitest run",
     ]);
+  });
+
+  it("整包测试不覆盖名字只是前缀相同的别的包", () => {
+    const { kept } = dedupe([
+      { cmd: "cargo test -p assistant-app", cwd: "src-tauri" },
+      {
+        cmd: "cargo test -p assistant-app-extra --test x",
+        cwd: "src-tauri",
+      },
+    ]);
+    expect(kept.map((item) => item.cmd)).toEqual([
+      "cargo test -p assistant-app",
+      "cargo test -p assistant-app-extra --test x",
+    ]);
+  });
+
+  it("同包但 cwd 不同的定向测试不被整包覆盖", () => {
+    const { kept } = dedupe([
+      { cmd: "cargo test -p assistant-app", cwd: "src-tauri" },
+      { cmd: "cargo test -p assistant-app --test x", cwd: "elsewhere" },
+    ]);
+    expect(kept).toHaveLength(2);
   });
 
   it("同命令同 cwd 只保留一份", () => {
@@ -1238,12 +1300,13 @@ describe("结构图", () => {
     ]).toEqual(["assistant-app", "assistant-config"]);
   });
 
-  it("reverseEdges 跳过 dev 依赖并累积反向边", () => {
+  it("reverseEdges 保留 normal/dev、跳过 build 依赖并累积反向边", () => {
     const metadata = {
       packages: [
         { id: "a", name: "a" },
         { id: "b", name: "b" },
         { id: "dev", name: "dev" },
+        { id: "build", name: "build" },
       ],
       resolve: {
         nodes: [
@@ -1252,6 +1315,7 @@ describe("结构图", () => {
             deps: [
               { pkg: "b", dep_kinds: [{ kind: null }] },
               { pkg: "dev", dep_kinds: [{ kind: "dev" }] },
+              { pkg: "build", dep_kinds: [{ kind: "build" }] },
             ],
           },
         ],
@@ -1260,6 +1324,7 @@ describe("结构图", () => {
     const edges = reverseEdges(metadata);
     expect([...(edges.get("b") ?? [])]).toEqual(["a"]);
     expect([...(edges.get("dev") ?? [])]).toEqual(["a"]);
+    expect(edges.get("build") ?? new Set()).toEqual(new Set());
   });
 
   it("reverseClosure 取传递反向依赖", () => {
