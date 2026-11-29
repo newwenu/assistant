@@ -8,24 +8,27 @@ mod ledger;
 mod model;
 mod orchestrator;
 mod port;
+mod reconcile;
 mod run;
 mod schedule;
 mod tap;
+mod template_store;
 mod transition;
 mod validate;
 
 pub use compile::{compile_turns, CompileError, CompiledTurn};
-pub use drive::RunOutcome;
+pub use drive::{RunDrive, RunOutcome, RunStarted};
 pub use event::{NoopEventSink, RunEvent, RunEventSink};
 pub use ledger::{LedgerError, MemoryLedger, NodeRunRecord, RunLedger, RunRecord, StorageLedger};
 pub use model::{
     EdgeCondition, NodeKind, Position, TurnNodeParams, WorkflowEdge, WorkflowGroup, WorkflowLayout,
     WorkflowNode, WorkflowTemplate, SCHEMA_VERSION,
 };
-pub use orchestrator::{Orchestrator, RunStartInput};
+pub use orchestrator::{Orchestrator, RunBudgets, RunStartInput};
 pub use port::{LaunchError, LaunchTurnSpec, RunHost, StartedTurn, TurnStatusTap, TurnTap};
 pub use run::{transition_node, transition_run, NodeRunState, RunState};
 pub use schedule::{admit, edge_holds, plan, ReadySet, Slot, Verdict};
+pub use template_store::{TemplateError, TemplateStore};
 pub use validate::{
     load_template, validate, LoadError, ValidateError, ValidateErrorKind, VALIDATE_ERROR_KINDS,
 };
@@ -38,6 +41,24 @@ pub const SKIP_REASON: &str = "edge_not_active";
 
 /// 取消导致节点进入 `cancelled` 的 `reason`。
 pub const CANCELLED_REASON: &str = "cancelled";
+
+/// `hitl` 节点被 reject 时节点的 `reason`（§9.5）。
+pub const REJECTED_REASON: &str = "rejected";
+
+/// run 墙钟超限收口时 run 的 `reason`（§9.6）。
+pub const TIMEOUT_REASON: &str = "timeout";
+
+/// 节点数超限收口时 run / 未发起节点的 `reason`（§9.6）。
+pub const NODE_LIMIT_REASON: &str = "node_limit";
+
+/// `reconcile` 校正：消息 `failed` 的节点 `reason`（§8.7）。
+pub const MESSAGE_FAILED_REASON: &str = "message_failed";
+
+/// `reconcile` 校正：消息 `interrupted` 的节点 `reason`（§8.7）。
+pub const INTERRUPTED_REASON: &str = "interrupted";
+
+/// `reconcile` 校正：消息停在 `streaming` 但会话已空闲，节点 `reason`（§8.7）。
+pub const ORPHANED_REASON: &str = "orphaned";
 
 /// 并行上限缺省值（§9.2 / R3 退出条件⑥）。
 pub const DEFAULT_MAX_PARALLEL: usize = 4;
@@ -56,6 +77,12 @@ pub enum OrchestratorError {
     Stalled { node_id: String },
     #[error("template failed validation ({} error(s))", .errors.len())]
     InvalidTemplate { errors: Vec<ValidateError> },
+    #[error("run {run_id} not found")]
+    RunNotFound { run_id: String },
+    #[error("node {node_id} not found in this run")]
+    NodeNotFound { node_id: String },
+    #[error("node {node_id} is not waiting for a decision")]
+    GateNotPending { node_id: String },
     #[error(transparent)]
     Ledger(#[from] LedgerError),
 }

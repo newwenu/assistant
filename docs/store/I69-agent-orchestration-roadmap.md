@@ -202,8 +202,8 @@
 | DU2 | 已交付 | 2026-11-28 | — | DoD1–DoD7 全部（本 DU 不覆盖） | [I69 tasklist §R1](./I69-agent-orchestration-tasklist.md) |
 | DU3 | 已交付 | 2026-11-28 | DoD4（部分：重启可读、可审计） | DoD1 / DoD2 / DoD3 / DoD5 / DoD6 / DoD7；DoD4 的取消幂等、成本可按节点归因（留待 DU4 / DU5） | [I69 tasklist §R2](./I69-agent-orchestration-tasklist.md) |
 | DU4 | 已交付 | 2026-11-28 | DoD1 / DoD2 / DoD4（部分：取消幂等） | DoD3 / DoD5 / DoD6 / DoD7；DoD4 的成本可按节点归因（留待 DU5） | [I69 tasklist §R3](./I69-agent-orchestration-tasklist.md) |
-| DU5 | 未交付 | — | — | DoD1–DoD7 全部 | — |
-| DU6 | 未交付 | — | — | DoD1–DoD7 全部 | — |
+| DU5 | 已交付 | 2026-11-29 | DoD3 / DoD4（至此完整） | DoD1 / DoD2 / DoD5 / DoD6 / DoD7 | [I69 tasklist §R4](./I69-agent-orchestration-tasklist.md) |
+| DU6 | 已交付 | 2026-11-29 | DoD5 | DoD1 / DoD2 / DoD3 / DoD4（已由 DU4 / DU5 覆盖，本 DU 零回归自证）/ DoD6 / DoD7 | [I69 tasklist §R5](./I69-agent-orchestration-tasklist.md) |
 | DU7 | 未交付 | — | — | DoD1–DoD7 全部 | — |
 
 **填写规则**：

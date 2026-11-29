@@ -59,6 +59,19 @@
   "agent": {
     "no_pending_interaction": "This submission is no longer valid: it may have timed out, been decided already, or belong to another conversation"
   },
+  "workflow": {
+    "template_not_found": "Workflow template not found",
+    "run_not_found": "Workflow run not found",
+    "node_not_found": "Workflow node not found",
+    "gate_not_pending": "This node has no pending decision",
+    "schema_version_mismatch": "Workflow template version does not match the current schema",
+    "node_conversations_invalid": "Invalid node conversation mapping: it references nodes not in the template",
+    "storage_failure": "Failed to read or write the workflow ledger",
+    "template_invalid": "Workflow template failed validation",
+    "template_empty": "Workflow template has no nodes and cannot be started",
+    "template_id_required": "Template ID is required",
+    "template_name_required": "Template name is required"
+  },
   "agent_mode": {
     "builtin_cannot_delete": "Built-in modes cannot be deleted",
     "not_builtin_cannot_reset": "Not a built-in mode; cannot reset to default",

@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
-use assistant_orchestrator::StorageLedger;
+use assistant_orchestrator::{Orchestrator, RunEventSink, RunHost, StorageLedger};
 use tauri::Manager;
 
+use crate::adapters::orchestration::{TauriRunEventSink, TauriRunHost};
 use crate::boot::ctx::StartupCtx;
 use crate::boot::resources::{CapErr, CapValue};
 use crate::db_state::DbState;
@@ -31,4 +32,16 @@ pub fn build(ctx: &StartupCtx<'_>) -> Result<CapValue, CapErr> {
     }
 
     Ok(ledger)
+}
+
+/// 编排器装配：宿主端口与事件出口都绑本进程 `AppHandle`，控制块因此只在本进程有效。
+///
+/// 台账从槽取同一份实例（`orchestration_ledger`），命令层不得另建第二套。
+pub fn build_orchestrator(ctx: &StartupCtx<'_>) -> Result<CapValue, CapErr> {
+    let ledger = ctx.get::<StorageLedger>("orchestration_ledger")?;
+    let host: Arc<dyn RunHost> = Arc::new(TauriRunHost::new(ctx.app.clone()));
+    let events: Arc<dyn RunEventSink> = Arc::new(TauriRunEventSink::new(ctx.app.clone()));
+    Ok(Arc::new(
+        Orchestrator::new(host, ledger).with_events(events),
+    ))
 }

@@ -164,6 +164,31 @@ pub fn get_template(conn: &Connection, id: &str) -> Result<Option<TemplateRow>, 
     .map_err(|e| e.to_string())
 }
 
+/// 模板列表：按更新时间倒序，供 `list_workflow_templates` 取摘要（§3.1）。
+pub fn list_templates(conn: &Connection) -> Result<Vec<TemplateRow>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, name, version, spec_json, layout_json, created_at, updated_at
+             FROM workflow_templates ORDER BY updated_at DESC, id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(TemplateRow {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                version: row.get(2)?,
+                spec_json: row.get(3)?,
+                layout_json: row.get(4)?,
+                created_at: row.get(5)?,
+                updated_at: row.get(6)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())
+}
+
 /// 幂等发起落库：同一 `(template_id, origin_conversation_id, client_run_key)` 已存在时
 /// 返回既有行、不插入；`client_run_key = NULL` 不参与唯一键（允许并发多 run，§8.3）。
 pub fn create_run(conn: &Connection, row: &RunRow) -> Result<RunRow, String> {
@@ -280,6 +305,36 @@ pub fn get_run(conn: &Connection, id: &str) -> Result<Option<RunRow>, String> {
     )
     .optional()
     .map_err(|e| e.to_string())
+}
+
+/// run 列表：可选按模板 / 发起会话过滤，按发起时间倒序（§3.2）。
+///
+/// 过滤为 `None` 时不过滤；`limit` 由调用方收敛（本层不设默认）。
+pub fn list_runs(
+    conn: &Connection,
+    template_id: Option<&str>,
+    origin_conversation_id: Option<&str>,
+    limit: i64,
+) -> Result<Vec<RunRow>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, template_id, template_version, origin_conversation_id, client_run_key,
+                    state, reason, started_at, updated_at, finished_at
+             FROM workflow_runs
+             WHERE (?1 IS NULL OR template_id = ?1)
+               AND (?2 IS NULL OR origin_conversation_id = ?2)
+             ORDER BY started_at DESC, id
+             LIMIT ?3",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(
+            params![template_id, origin_conversation_id, limit],
+            run_from_row,
+        )
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())
 }
 
 /// 节点行整行写入：`(run_id, node_id)` 是主键，重复写即覆盖（编排层每步都写全字段）。
