@@ -1351,7 +1351,7 @@ export const GATE_CATALOG = {
   },
   "i18n-parity": {
     label: "文案对齐",
-    cmd: "node scripts/check-i18n-rust-parity.mjs",
+    cmd: "node scripts/check-i18n.mjs --only rust",
     cwd: ".",
     kind: "node",
   },
