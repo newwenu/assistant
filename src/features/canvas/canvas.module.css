@@ -1155,12 +1155,12 @@
 }
 
 /* 收起后只剩标题行：宽度收到内容宽，标题行不再与列表以分隔线分开。 */
-.palette[data-collapsed="true"] {
+.palette[data-dock-mode="collapsed"] {
   width: auto;
   max-width: 200px;
 }
 
-.palette[data-collapsed="true"] .paletteHead {
+.palette[data-dock-mode="collapsed"] .paletteHead {
   border-bottom: none;
 }
 

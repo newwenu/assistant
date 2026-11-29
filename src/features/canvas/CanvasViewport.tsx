@@ -37,7 +37,7 @@ import { CanvasCard } from "./CanvasCard";
 import { CanvasEdge, type EdgeEndpointSide } from "./CanvasEdge";
 import { CanvasLabel } from "./CanvasLabel";
 import { CanvasLegend, type CanvasLegendGroup } from "./CanvasLegend";
-import { CARD_KIND_MIME } from "./CanvasPalette";
+import { CARD_KIND_MIME } from "./CanvasPaletteList";
 import styles from "./canvas.module.css";
 
 const ZOOM_IN_FACTOR = 1.1;

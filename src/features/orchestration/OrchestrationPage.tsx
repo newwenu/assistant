@@ -187,6 +187,8 @@ export function OrchestrationPage() {
   const placeTokenRef = useRef(0);
   const focusTokenRef = useRef(0);
   const aliveRef = useRef(true);
+  /** 放置栏的漫游容器：P1 是画布宿主，P2 换成停靠坞层（I89 L3）。 */
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
 
   const providers = useProviderStore((store) => store.providers);
   const loadProviders = useProviderStore((store) => store.loadProviders);
@@ -956,11 +958,12 @@ export function OrchestrationPage() {
       </div>
 
       <div className={styles.body}>
-        <div className={styles.canvasHost}>
+        <div className={styles.canvasHost} ref={canvasHostRef}>
           {!locked && (
             <CanvasPalette
               title={t("orch.palette.title")}
               items={paletteItems}
+              hostRef={canvasHostRef}
               onPlace={requestPlace}
             />
           )}

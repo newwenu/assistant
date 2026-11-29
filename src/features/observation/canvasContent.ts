@@ -4,7 +4,7 @@ import {
   BUILTIN_AGENT_PRESET,
 } from "@/features/canvas/presets/builtinAgentPreset";
 import { CARD_KINDS, CARD_KIND_IDS } from "@/features/canvas/presets/cardKinds";
-import type { CanvasPaletteItem } from "@/features/canvas/CanvasPalette";
+import type { CanvasPaletteItem } from "@/features/canvas/CanvasPaletteList";
 import { zoneLabelBoxOf } from "@/features/canvas/presets/placement";
 import {
   aggregatePhasesOf,
