@@ -12,6 +12,7 @@ import {
   estimateCost,
   extractFailures,
   findLegacyAcceptance,
+  formatGateResult,
   gateItems,
   guardCommand,
   LEGACY_HINT,
@@ -21,25 +22,38 @@ import {
   learnTiming,
   learnTimings,
   loadTimings,
+  mergeCargoTestRuns,
+  mergeVitestUnits,
+  npmScriptName,
   ownedPackages,
   ownerOf,
   packageDirs,
   parseAcceptBlocks,
+  parseCargoTestCmd,
+  parseCargoTestSections,
+  parseVitestCmd,
+  parseVitestSections,
   plan,
   pruneTimings,
   referencedPackages,
   relatedTests,
+  replaceGateResult,
+  resultWave,
   reverseClosure,
   reverseEdges,
+  scriptReachesCargo,
   selectAcceptItems,
   selectByBudget,
   selectionItems,
   shouldPersistTimings,
+  splitLanes,
+  splitMergedRun,
   stripAnsi,
   summarize,
   summarizeOutput,
   testSelection,
   tierOf,
+  unitLane,
 } from "./gate-core.mjs";
 
 const PKG_SET = new Set([
@@ -496,6 +510,111 @@ describe("referencedPackages", () => {
   });
 });
 
+describe("车道划分", () => {
+  const scripts = {
+    "contract:gen:commands":
+      "cd src-tauri && cargo test -p assistant-app --test command_contract",
+    "contract:gen":
+      "npm run contract:gen:vault && npm run contract:gen:commands",
+    "contract:check": "node scripts/contract-check.mjs",
+    "lint:fix": "eslint . --fix",
+    test: "vitest run",
+  };
+  const unitOf = (cmd, kind) => ({
+    cmd,
+    cwd: ".",
+    kind,
+    members: [{ cmd, kind }],
+    merged: false,
+  });
+
+  it("npm script 名解析", () => {
+    expect(npmScriptName("npm run contract:gen:commands")).toBe(
+      "contract:gen:commands",
+    );
+    expect(npmScriptName("npm run lint:fix -- --rule x")).toBe("lint:fix");
+    expect(npmScriptName("npm test")).toBeNull();
+    expect(npmScriptName("npx vitest run a.test.ts")).toBeNull();
+    expect(npmScriptName("cargo test -p x")).toBeNull();
+  });
+
+  it("script 里直接或间接出现 cargo 才算 cargo 车道", () => {
+    expect(scriptReachesCargo("contract:gen:commands", scripts)).toBe(true);
+    expect(scriptReachesCargo("contract:gen", scripts)).toBe(true);
+    expect(scriptReachesCargo("contract:check", scripts)).toBe(false);
+    expect(scriptReachesCargo("lint:fix", scripts)).toBe(false);
+    expect(scriptReachesCargo("missing", scripts)).toBe(false);
+    expect(scriptReachesCargo(null, scripts)).toBe(false);
+  });
+
+  it("script 循环引用不会递归失控", () => {
+    const cyclic = { a: "npm run b", b: "npm run a" };
+    expect(scriptReachesCargo("a", cyclic)).toBe(false);
+  });
+
+  it("cargo 类 kind 与间接 cargo 都进 cargo 车道", () => {
+    expect(
+      unitLane(unitOf("cargo test -p x --lib", "cargo-test"), scripts),
+    ).toBe("cargo");
+    expect(unitLane(unitOf("cargo clippy", "cargo-clippy"), scripts)).toBe(
+      "cargo",
+    );
+    expect(
+      unitLane(unitOf("npm run contract:gen:commands", "node"), scripts),
+    ).toBe("cargo");
+    expect(
+      unitLane(unitOf("npx vitest run a.test.ts", "vitest"), scripts),
+    ).toBe("other");
+    expect(unitLane(unitOf("node scripts/x.mjs", "node"), scripts)).toBe(
+      "other",
+    );
+    expect(unitLane(unitOf("npm run lint:fix", "eslint"), scripts)).toBe(
+      "other",
+    );
+  });
+
+  it("按车道分组且车道内保持原顺序", () => {
+    const units = [
+      unitOf("npx vitest run a.test.ts", "vitest"),
+      unitOf("cargo test -p x --lib", "cargo-test"),
+      unitOf("npm run contract:gen:commands", "node"),
+      unitOf("node scripts/x.mjs", "node"),
+      unitOf("cargo test -p y --lib", "cargo-test"),
+    ];
+    const { cargo, other } = splitLanes(units, scripts);
+    expect(cargo.map((unit) => unit.cmd)).toEqual([
+      "cargo test -p x --lib",
+      "npm run contract:gen:commands",
+      "cargo test -p y --lib",
+    ]);
+    expect(other.map((unit) => unit.cmd)).toEqual([
+      "npx vitest run a.test.ts",
+      "node scripts/x.mjs",
+    ]);
+  });
+
+  it("单车道时另一条为空，顺序与入参一致", () => {
+    const units = [
+      unitOf("cargo test -p x --lib", "cargo-test"),
+      unitOf("cargo test -p y --lib", "cargo-test"),
+    ];
+    const lanes = splitLanes(units, scripts);
+    expect(lanes.cargo).toHaveLength(2);
+    expect(lanes.other).toEqual([]);
+    expect(splitLanes([], scripts)).toEqual({ cargo: [], other: [] });
+  });
+
+  it("缺省没有 script 表时只看 kind 与命令行", () => {
+    const units = [
+      unitOf("cargo test -p x --lib", "cargo-test"),
+      unitOf("npm run contract:gen:commands", "node"),
+    ];
+    const lanes = splitLanes(units);
+    expect(lanes.cargo).toHaveLength(1);
+    expect(lanes.other).toHaveLength(1);
+  });
+});
+
 describe("inferKind", () => {
   it.each([
     ["cargo fmt --all", "cargo-fmt"],
@@ -504,6 +623,7 @@ describe("inferKind", () => {
     ["cargo check --no-default-features", "cargo-check"],
     ["cargo build", "cargo-build"],
     ["vitest run", "vitest"],
+    ["npx vitest run a.test.ts", "vitest"],
     ["npm test", "vitest"],
     ["npm run format:check", "format"],
     ["eslint . --max-warnings 0", "eslint"],
@@ -572,6 +692,371 @@ describe("dedupe", () => {
     ]);
     expect(kept).toHaveLength(1);
     expect(drop[0].dropped).toBe("重复命令");
+  });
+});
+
+describe("合并执行", () => {
+  const cargoItem = (pkg, target, extra = {}) => ({
+    id: target ? `test:${pkg}:${target}` : `test:${pkg}:lib`,
+    cmd: target
+      ? `cargo test -p ${pkg} --test ${target}`
+      : `cargo test -p ${pkg} --lib`,
+    cwd: "src-tauri",
+    kind: "cargo-test",
+    cost: 1,
+    ...extra,
+  });
+
+  it("parseCargoTestCmd 只认 -p + --lib/--test 的形态", () => {
+    expect(parseCargoTestCmd("cargo test -p assistant-app --lib")).toEqual({
+      pkg: "assistant-app",
+      targets: ["lib"],
+    });
+    expect(
+      parseCargoTestCmd("cargo test -p assistant-app --test a --test b"),
+    ).toEqual({ pkg: "assistant-app", targets: ["a", "b"] });
+    expect(parseCargoTestCmd("cargo test -p assistant-app")).toBe(null);
+    expect(
+      parseCargoTestCmd("cargo test -p assistant-app --all-features --lib"),
+    ).toBe(null);
+    expect(
+      parseCargoTestCmd(
+        "cargo test -p assistant-app --lib -- --test-threads=1",
+      ),
+    ).toBe(null);
+    expect(parseCargoTestCmd("cargo test --test a")).toBe(null);
+    expect(parseCargoTestCmd("cargo test -p assistant-app --test")).toBe(null);
+    expect(parseCargoTestCmd("vitest run a.test.ts")).toBe(null);
+  });
+
+  it("同包同 cwd 的定向测试合并成一条，带 --no-fail-fast", () => {
+    const items = [
+      cargoItem("assistant-orchestrator", "validate"),
+      {
+        id: "test:vitest:related",
+        cmd: "vitest run a.test.ts",
+        kind: "vitest",
+      },
+      cargoItem("assistant-orchestrator", "serial_run"),
+      cargoItem("assistant-orchestrator", null),
+      cargoItem("assistant-storage", "db"),
+    ];
+    const units = mergeCargoTestRuns(items);
+    expect(units.map((unit) => unit.members.length)).toEqual([3, 1, 1]);
+    expect(units[0].merged).toBe(true);
+    expect(units[0].cmd).toBe(
+      "cargo test -p assistant-orchestrator --test validate --test serial_run --lib --no-fail-fast",
+    );
+    expect(units[1].cmd).toBe("vitest run a.test.ts");
+    expect(units[2].cmd).toBe("cargo test -p assistant-storage --test db");
+  });
+
+  it("单成员保持原命令，cwd 不同不合并", () => {
+    const units = mergeCargoTestRuns([
+      cargoItem("assistant-app", "a"),
+      cargoItem("assistant-app", "b", { cwd: "." }),
+    ]);
+    expect(units.map((unit) => unit.cmd)).toEqual([
+      "cargo test -p assistant-app --test a",
+      "cargo test -p assistant-app --test b",
+    ]);
+    expect(units.every((unit) => unit.merged === false)).toBe(true);
+  });
+
+  it("不可执行 / 人工项不参与合并", () => {
+    const units = mergeCargoTestRuns([
+      cargoItem("assistant-app", "a", { runnable: false }),
+      cargoItem("assistant-app", "b"),
+    ]);
+    expect(units.map((unit) => unit.members.length)).toEqual([1, 1]);
+  });
+
+  it("parseCargoTestSections 按 Running 行切段并识别 lib", () => {
+    const output = [
+      "   Compiling assistant-orchestrator v0.1.0",
+      "    Finished `test` profile [unoptimized] target(s) in 0.1s",
+      "     Running unittests src\\lib.rs (target\\debug\\deps\\x.exe)",
+      "running 0 tests",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; finished in 0.00s",
+      "     Running tests\\validate.rs (target\\debug\\deps\\validate.exe)",
+      "running 22 tests",
+      "test result: ok. 22 passed; 0 failed; 0 ignored; finished in 0.05s",
+      "   Doc-tests assistant_orchestrator",
+    ].join("\n");
+    const sections = parseCargoTestSections(output);
+    expect(sections.map((section) => section.target)).toEqual([
+      "lib",
+      "validate",
+      null,
+    ]);
+    expect(sections[1].text).toContain("22 passed");
+  });
+
+  it("splitMergedRun 按段归因：通过项各记自身耗时 + 启动开销均摊", () => {
+    const unit = {
+      cmd: "cargo test -p x --lib --test a --test b --no-fail-fast",
+      kind: "cargo-test",
+      merged: true,
+      members: [cargoItem("x", null), cargoItem("x", "a"), cargoItem("x", "b")],
+    };
+    const output = [
+      "     Running unittests src\\lib.rs (target\\debug\\deps\\x.exe)",
+      "running 0 tests",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; finished in 0.00s",
+      "     Running tests\\a.rs (target\\debug\\deps\\a.exe)",
+      "running 1 test",
+      "test result: ok. 1 passed; 0 failed; 0 ignored; finished in 0.10s",
+      "     Running tests\\b.rs (target\\debug\\deps\\b.exe)",
+      "running 1 test",
+      "test result: ok. 1 passed; 0 failed; 0 ignored; finished in 0.20s",
+    ].join("\n");
+    const results = splitMergedRun(unit, {
+      ok: true,
+      code: 0,
+      out: output,
+      ms: 900,
+    });
+    expect(results.map((result) => result.ok)).toEqual([true, true, true]);
+    expect(results.map((result) => result.item.id)).toEqual([
+      "test:x:lib",
+      "test:x:a",
+      "test:x:b",
+    ]);
+    // 900ms - (0 + 100 + 200) = 600ms 均摊，每项 +200ms
+    expect(results.map((result) => result.ms)).toEqual([200, 300, 400]);
+  });
+
+  it("splitMergedRun 单项失败只让该成员失败", () => {
+    const unit = {
+      cmd: "cargo test -p x --test a --test b --no-fail-fast",
+      kind: "cargo-test",
+      merged: true,
+      members: [cargoItem("x", "a"), cargoItem("x", "b")],
+    };
+    const output = [
+      "     Running tests\\a.rs (target\\debug\\deps\\a.exe)",
+      "running 1 test",
+      "test a_case ... FAILED",
+      "test result: FAILED. 0 passed; 1 failed; 0 ignored; finished in 0.01s",
+      "     Running tests\\b.rs (target\\debug\\deps\\b.exe)",
+      "running 1 test",
+      "test result: ok. 1 passed; 0 failed; 0 ignored; finished in 0.02s",
+    ].join("\n");
+    const results = splitMergedRun(unit, {
+      ok: false,
+      code: 101,
+      out: output,
+      ms: 500,
+    });
+    expect(results.map((result) => result.ok)).toEqual([false, true]);
+    expect(results[0].out).toContain("a_case ... FAILED");
+    expect(results[1].out).not.toContain("a_case");
+    expect(results[0].code).toBe(101);
+    expect(results[1].code).toBe(0);
+  });
+
+  it("splitMergedRun 编译失败时全部成员按失败上报", () => {
+    const unit = {
+      cmd: "cargo test -p x --test a --test b --no-fail-fast",
+      kind: "cargo-test",
+      merged: true,
+      members: [cargoItem("x", "a"), cargoItem("x", "b")],
+    };
+    const results = splitMergedRun(unit, {
+      ok: false,
+      code: 101,
+      out: "error[E0425]: cannot find value `nope` in this scope",
+      ms: 400,
+    });
+    expect(results.map((result) => result.ok)).toEqual([false, false]);
+    expect(results[0].out).toContain("error[E0425]");
+    expect(results[1].out).toContain("未在输出中找到 b 的测试段");
+  });
+
+  it("splitMergedRun 单成员直接透传", () => {
+    const item = cargoItem("x", "a");
+    const results = splitMergedRun(
+      { cmd: item.cmd, kind: item.kind, members: [item], merged: false },
+      { ok: true, code: 0, out: "whatever", ms: 321 },
+    );
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ item, ok: true, code: 0, ms: 321 });
+  });
+});
+
+describe("vitest 合并执行", () => {
+  const vitestItem = (files, extra = {}) => ({
+    id: `test:vitest:${files.join("_")}`,
+    cmd: `vitest run ${files.join(" ")}`,
+    cwd: ".",
+    kind: "vitest",
+    files,
+    ...extra,
+  });
+
+  it("parseVitestCmd 只认带文件的 run 形态", () => {
+    expect(parseVitestCmd("vitest run a.test.ts")).toEqual({
+      prefix: "vitest",
+      files: ["a.test.ts"],
+    });
+    expect(parseVitestCmd("npx vitest run a.test.ts b.test.ts")).toEqual({
+      prefix: "npx vitest",
+      files: ["a.test.ts", "b.test.ts"],
+    });
+    expect(parseVitestCmd("vitest run")).toBe(null);
+    expect(parseVitestCmd("npm test")).toBe(null);
+    expect(parseVitestCmd("vitest run a.test.ts -t foo")).toBe(null);
+    expect(parseVitestCmd("vitest run --coverage a.test.ts")).toBe(null);
+    expect(parseVitestCmd("cargo test -p x --lib")).toBe(null);
+  });
+
+  it("同 cwd 的多条 vitest 并成一条，文件去重保序", () => {
+    const units = mergeVitestUnits(
+      mergeCargoTestRuns([
+        vitestItem(["a.test.ts"]),
+        vitestItem(["b.test.ts", "a.test.ts"]),
+        vitestItem(["c.test.ts"], { cwd: "src" }),
+      ]),
+    );
+    expect(units.map((unit) => unit.members.length)).toEqual([2, 1]);
+    expect(units[0].merged).toBe(true);
+    expect(units[0].cmd).toBe("vitest run a.test.ts b.test.ts");
+    expect(units[1].cmd).toBe("vitest run c.test.ts");
+  });
+
+  it("npx 与裸 vitest 可合并，沿用首项的写法", () => {
+    const units = mergeVitestUnits(
+      mergeCargoTestRuns([
+        { ...vitestItem(["a.test.ts"]), cmd: "npx vitest run a.test.ts" },
+        vitestItem(["b.test.ts"]),
+      ]),
+    );
+    expect(units).toHaveLength(1);
+    expect(units[0].cmd).toBe("npx vitest run a.test.ts b.test.ts");
+  });
+
+  it("裸 vitest run 与带开关的项不参与合并", () => {
+    const units = mergeVitestUnits(
+      mergeCargoTestRuns([
+        { ...vitestItem([]), cmd: "vitest run" },
+        vitestItem(["a.test.ts"]),
+        { ...vitestItem(["b.test.ts"]), cmd: "vitest run b.test.ts -t foo" },
+      ]),
+    );
+    expect(units.map((unit) => unit.merged)).toEqual([false, false, false]);
+    expect(units.map((unit) => unit.cmd)).toEqual([
+      "vitest run",
+      "vitest run a.test.ts",
+      "vitest run b.test.ts -t foo",
+    ]);
+  });
+
+  it("parseVitestSections 按文件行切段并识别耗时单位", () => {
+    const output = [
+      " RUN  v5.0.3 G:/codeversion/assistant",
+      "",
+      " ✓ src/features/canvas/__tests__/geometry.test.ts (14 tests) 5ms",
+      " ✓ scripts/gate-core.test.mjs (144 tests) 31ms",
+      " ❯ src/features/orchestration/__tests__/draft.test.ts (3 tests | 1 failed) 1.20s",
+      " Test Files  2 passed (3)",
+    ].join("\n");
+    const sections = parseVitestSections(output);
+    expect(sections.map((section) => section.path)).toEqual([
+      "src/features/canvas/__tests__/geometry.test.ts",
+      "scripts/gate-core.test.mjs",
+      "src/features/orchestration/__tests__/draft.test.ts",
+    ]);
+    expect(sections.map((section) => section.ms)).toEqual([5, 31, 1200]);
+  });
+
+  it("splitMergedRun 按文件行归因：失败只落在自己的成员", () => {
+    const unit = {
+      cmd: "vitest run a.test.ts b.test.ts",
+      cwd: ".",
+      kind: "vitest",
+      merged: true,
+      members: [vitestItem(["a.test.ts"]), vitestItem(["b.test.ts"])],
+    };
+    const output = [
+      " ✓ a.test.ts (4 tests) 10ms",
+      " ❯ b.test.ts (3 tests | 1 failed) 20ms",
+      " FAIL  b.test.ts > b_case",
+      "AssertionError: expected 1 to be 2",
+    ].join("\n");
+    const results = splitMergedRun(unit, {
+      ok: false,
+      code: 1,
+      out: output,
+      ms: 700,
+    });
+    expect(results.map((result) => result.ok)).toEqual([true, false]);
+    // 700ms - (10 + 20) = 670ms 均摊，每项 +335ms
+    expect(results[0].ms).toBe(345);
+    expect(results[1].ms).toBe(355);
+    expect(results[0].out).not.toContain("AssertionError");
+    expect(results[1].out).toContain("AssertionError");
+  });
+
+  it("成员写目录时按前缀匹配到具体文件", () => {
+    const unit = {
+      cmd: "vitest run src/features/orchestration/ a.test.ts",
+      cwd: ".",
+      kind: "vitest",
+      merged: true,
+      members: [
+        vitestItem(["src/features/orchestration/"]),
+        vitestItem(["a.test.ts"]),
+      ],
+    };
+    const output = [
+      " ✓ src/features/orchestration/__tests__/draft.test.ts (5 tests) 8ms",
+      " ✓ a.test.ts (2 tests) 3ms",
+    ].join("\n");
+    const results = splitMergedRun(unit, {
+      ok: true,
+      code: 0,
+      out: output,
+      ms: 400,
+    });
+    expect(results.map((result) => result.ok)).toEqual([true, true]);
+    expect(results[0].ms).toBe(203);
+    expect(results[1].ms).toBe(198);
+  });
+
+  it("输出无可解析文件行但退出 0 时按全体通过，不误判", () => {
+    const unit = {
+      cmd: "vitest run a.test.ts b.test.ts",
+      cwd: ".",
+      kind: "vitest",
+      merged: true,
+      members: [vitestItem(["a.test.ts"]), vitestItem(["b.test.ts"])],
+    };
+    const results = splitMergedRun(unit, {
+      ok: true,
+      code: 0,
+      out: "Tests  6 passed (6)",
+      ms: 300,
+    });
+    expect(results.map((result) => result.ok)).toEqual([true, true]);
+    expect(results.map((result) => result.ms)).toEqual([150, 150]);
+  });
+
+  it("找不到某成员的文件段且整条失败时按失败上报", () => {
+    const unit = {
+      cmd: "vitest run a.test.ts b.test.ts",
+      cwd: ".",
+      kind: "vitest",
+      merged: true,
+      members: [vitestItem(["a.test.ts"]), vitestItem(["b.test.ts"])],
+    };
+    const results = splitMergedRun(unit, {
+      ok: false,
+      code: 1,
+      out: " ✓ a.test.ts (4 tests) 10ms",
+      ms: 500,
+    });
+    expect(results.map((result) => result.ok)).toEqual([true, false]);
+    expect(results[1].out).toContain("未在输出中找到 b.test.ts");
   });
 });
 
@@ -1584,5 +2069,127 @@ describe("summarizeOutput", () => {
 
   it("未知类型退化为输出行数", () => {
     expect(summarizeOutput("a\n\nb\n", "node")).toBe("输出 2 行");
+  });
+});
+
+describe("gate-result 结果行", () => {
+  const MARK =
+    "> gate-result: R2 | 2026-11-29 10:00 | 通过 4/4 项 | 9.0s | base=abc1234+dirty(3) · 旧记录";
+  const DOC = [
+    "## R2 — 持久化",
+    "",
+    "```gate-accept",
+    "wave: R2",
+    "- run: cargo test -p assistant-storage",
+    "```",
+    "",
+    MARK,
+    "",
+    "### 功能实现总结",
+    "正文不动。",
+  ].join("\n");
+
+  it("生成单行结果行：批次号、项数、耗时、基线与勿编辑提示", () => {
+    const line = formatGateResult({
+      wave: "R2",
+      at: "2026-11-29 14:22",
+      ran: 5,
+      total: 5,
+      ms: 12400,
+      base: "abc1234",
+      dirty: 7,
+    });
+    expect(line).toBe(
+      "> gate-result: R2 | 2026-11-29 14:22 | 通过 5/5 项 | 12.4s | " +
+        "base=abc1234+dirty(7) · 自动生成行，请勿手动编辑；重复执行会原地替换本行",
+    );
+    expect(line.split("\n")).toHaveLength(1);
+  });
+
+  it("干净基线不带 dirty 标记", () => {
+    const line = formatGateResult({
+      wave: "R2",
+      at: "2026-11-29 14:22",
+      ran: 5,
+      total: 5,
+      ms: 12400,
+      base: "abc1234",
+      dirty: 0,
+    });
+    expect(line).toContain("base=abc1234 · ");
+    expect(line).not.toContain("dirty");
+  });
+
+  it("命中标识行时只换这一行，其余内容逐字节不变", () => {
+    const next = replaceGateResult(DOC, {
+      wave: "R2",
+      line: "> gate-result: R2 | 新",
+    });
+    expect(next.replaced).toBe(true);
+    expect(next.line).toBe(8);
+    const before = DOC.split("\n");
+    const after = next.text.split("\n");
+    expect(after).toHaveLength(before.length);
+    for (const index of before.keys()) {
+      if (index === 7) continue;
+      expect(after[index]).toBe(before[index]);
+    }
+    expect(after[7]).toBe("> gate-result: R2 | 新");
+  });
+
+  it("没有标识行时原样返回、不插入不追加", () => {
+    const noMark = DOC.replace(`${MARK}\n\n`, "");
+    const next = replaceGateResult(noMark, {
+      wave: "R2",
+      line: "> gate-result: R2 | 新",
+    });
+    expect(next).toMatchObject({ replaced: false, line: null });
+    expect(next.text).toBe(noMark);
+  });
+
+  it("重复执行仍是同一行，不会追加第二条", () => {
+    const once = replaceGateResult(DOC, {
+      wave: "R2",
+      line: "> gate-result: R2 | 第一次",
+    });
+    const twice = replaceGateResult(once.text, {
+      wave: "R2",
+      line: "> gate-result: R2 | 第二次",
+    });
+    expect(twice.text.split("\n")).toHaveLength(DOC.split("\n").length);
+    expect(twice.text).toContain("> gate-result: R2 | 第二次");
+    expect(twice.text).not.toContain("第一次");
+  });
+
+  it("只替换本批次：别的批次的结果行不动，纯数字批次号也能命中", () => {
+    const two = `${DOC}\n> gate-result: R3 | 旧\n`;
+    const next = replaceGateResult(two, {
+      wave: "2",
+      line: "> gate-result: R2 | 新",
+    });
+    expect(next.text).toContain("> gate-result: R3 | 旧");
+    expect(next.text).toContain("> gate-result: R2 | 新");
+    expect(next.line).toBe(8);
+  });
+
+  it("保留原文件的 CRLF", () => {
+    const crlf = DOC.replace(/\n/g, "\r\n");
+    const next = replaceGateResult(crlf, {
+      wave: "R2",
+      line: "> gate-result: R2 | 新",
+    });
+    expect(next.text).toContain("> gate-result: R2 | 新\r\n");
+    expect(next.text.replace(/\r\n/g, "\n")).toBe(
+      DOC.replace(MARK, "> gate-result: R2 | 新"),
+    );
+  });
+
+  it("批次号写清单里的写法：块级 wave 优先，否则取标题里的词", () => {
+    expect(resultWave({ wave: "R2", section: "R2 — x" }, "2")).toBe("R2");
+    expect(
+      resultWave({ wave: null, section: "R2 — 持久化（I69 §4.3 / DU3）" }, "2"),
+    ).toBe("R2");
+    expect(resultWave({ wave: null, section: "R6 — 后续" }, "r6")).toBe("R6");
+    expect(resultWave(undefined, "r6")).toBe("R6");
   });
 });
