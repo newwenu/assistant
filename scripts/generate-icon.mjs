@@ -1,5 +1,16 @@
-const fs = require("fs");
-const path = require("path");
+#!/usr/bin/env node
+// 生成应用图标 SVG（圆角十七角星 + 字母 A），输出到 `public/app-icon.svg`。
+// 用法: node scripts/generate-icon.mjs（或 npm run icon:gen）
+//
+// 为什么是生成器而不是手写资产：几何参数（角数 / 半径 / 圆角）是唯一真源，
+// 手改产物会在下次重跑时被覆盖。产物落在 `public/`，由 Vite publicDir
+// 直接提供服务，`index.html` 以 `/app-icon.svg` 引用。
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const SIZE = 1024;
 const CX = SIZE / 2;
@@ -101,6 +112,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${S
   >A</text>
 </svg>`;
 
-const outPath = path.join(__dirname, "app-icon.svg");
+const outPath = path.join(ROOT, "public", "app-icon.svg");
+fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, svg, "utf8");
 console.log(`Generated: ${outPath}`);

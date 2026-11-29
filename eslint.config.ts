@@ -100,7 +100,7 @@ export default defineConfig(
     },
   },
   {
-    files: ["scripts/**/*.mjs", "scripts/**/*.cjs"],
+    files: ["scripts/**/*.mjs"],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
       globals: globals.node,
@@ -109,12 +109,6 @@ export default defineConfig(
       ...tseslint.configs.disableTypeChecked.rules,
       "react-hooks/rules-of-hooks": "off",
       "react-hooks/exhaustive-deps": "off",
-    },
-  },
-  {
-    files: ["scripts/**/*.cjs"],
-    rules: {
-      "@typescript-eslint/no-require-imports": "off",
     },
   },
   {

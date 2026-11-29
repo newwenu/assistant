@@ -13,7 +13,6 @@
     "vite.config.ts",
     "vitest.config.ts",
     "eslint.config.ts",
-    "scripts/**/*.mjs",
-    "scripts/**/*.cjs"
+    "scripts/**/*.mjs"
   ]
 }
