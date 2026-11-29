@@ -13,9 +13,30 @@ import type {
   CanvasBox,
   CanvasLabelView,
   EdgePhase,
+  PaletteDragOut,
+  PlaceSource,
   Point,
 } from "@/features/canvas/types";
 import { CanvasPalette } from "@/features/canvas/CanvasPalette";
+import { DockArea } from "@/features/dock/DockArea";
+import type {
+  DockAreaClassNames,
+  DockAreaLabels,
+} from "@/features/dock/DockArea";
+import {
+  clampDockValue,
+  DOCK_MARGIN,
+  DockPanel,
+} from "@/features/dock/DockPanel";
+import type {
+  DockArea as DockAreaName,
+  DockMode,
+  DockOffset,
+  DockPanelClassNames,
+  DockPanelLabels,
+  DockDropPoint,
+  DockPickup,
+} from "@/features/dock/DockPanel";
 import {
   CanvasViewport,
   type CanvasEditResult,
@@ -85,8 +106,106 @@ const STATUS_KEYS: Record<DraftStatus, I18nPath> = {
 
 const EMPTY_PHASES: ReadonlyMap<string, EdgePhase> = new Map();
 
-/** chat 侧新建会话的缺省模式 id：与 `chatConversationSlice` 同值，这里只读复用。 */
-const NEW_CHAT_MODE_ID = "builtin-default";
+/** 区域壳的共用部件；根类按区域拼接，栅格位置由 CSS 静态给出（I89 L1a）。 */
+const DOCK_AREA_PARTS = {
+  head: styles.dockAreaHead,
+  name: styles.dockAreaName,
+  toggle: styles.dockAreaToggle,
+  divider: styles.dockAreaDivider,
+  strip: styles.dockAreaStrip,
+  content: styles.dockAreaContent,
+} as const;
+
+const DOCK_AREA_CLASSES: Record<DockAreaName, DockAreaClassNames> = {
+  left: {
+    ...DOCK_AREA_PARTS,
+    root: `${styles.dockArea} ${styles.dockAreaLeft}`,
+  },
+  right: {
+    ...DOCK_AREA_PARTS,
+    root: `${styles.dockArea} ${styles.dockAreaRight}`,
+  },
+  bottom: {
+    ...DOCK_AREA_PARTS,
+    root: `${styles.dockArea} ${styles.dockAreaBottom}`,
+  },
+};
+
+/** 面板壳的共用部件：各面板只在根类上补自己的尺寸（I89 C2 / C3）。 */
+const DOCK_PANEL_PARTS = {
+  head: styles.dockPanelHead,
+  grip: styles.dockPanelHeadGrip,
+  title: styles.dockPanelTitle,
+  menu: styles.dockPanelMenu,
+  toggle: styles.dockPanelToggle,
+  body: styles.dockPanelBody,
+} as const;
+
+/** 参数面板：共用基类 + 右区域尺寸，停靠 / 悬浮都由区域与坞层排版。 */
+const PARAM_CLASSES: DockPanelClassNames = {
+  ...DOCK_PANEL_PARTS,
+  root: `${styles.dockPanel} ${styles.paramPanel}`,
+};
+
+/** 汇总列表：共用基类 + 底区域尺寸（P4）。 */
+const ISSUE_CLASSES: DockPanelClassNames = {
+  ...DOCK_PANEL_PARTS,
+  root: `${styles.dockPanel} ${styles.issuePanel}`,
+};
+
+/**
+ * 来源会话的缺省模式 id：编排画布只跑 agent 链路，来源会话必须落在 agent 模式，
+ * 否则未显式选模式的节点（`modeId = null`，继承会话）会落到 chat 缺省模式。
+ */
+const NEW_AGENT_MODE_ID = "builtin-agent";
+
+/** 三块可停靠面板：互斥、拾起与落点都按这个键统一处理（I89 S5 / U12）。 */
+type PanelKey = "palette" | "param" | "issue";
+
+/** 面板形态状态：页面持有，壳只展示（I89 J1 / S5）。 */
+interface PanelDockState {
+  mode: DockMode;
+  area: DockAreaName;
+  offset: DockOffset;
+}
+
+/** 拾起手势会话：夹取边界与起点在按下时读一次，拖动中只做坐标比较（I89 C10）。 */
+interface PanelDragSession {
+  panel: PanelKey;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  origin: DockOffset;
+  bounds: DOMRect;
+  size: { w: number; h: number };
+}
+
+/** 落点命中的区域层序：底 > 右 > 左，矩形重叠时取上层（I89 R10）。 */
+const DOCK_HIT_ORDER: readonly DockAreaName[] = ["bottom", "right", "left"];
+
+/** 悬浮态点击阈值：位移小于它视为点击而非拖动，不触发落点吸附（I89 U12）。 */
+const FLOATING_DROP_THRESHOLD = 4;
+
+/** 按缓存的区域矩形判定落点；都不命中即保持悬浮（I89 U12）。 */
+function hitDockArea(
+  areas: Record<DockAreaName, DOMRect | null>,
+  x: number,
+  y: number,
+): DockAreaName | null {
+  for (const name of DOCK_HIT_ORDER) {
+    const rect = areas[name];
+    if (rect === null) continue;
+    if (
+      x >= rect.left &&
+      x <= rect.right &&
+      y >= rect.top &&
+      y <= rect.bottom
+    ) {
+      return name;
+    }
+  }
+  return null;
+}
 
 const log = createLogger("orchestrationPage");
 
@@ -187,8 +306,51 @@ export function OrchestrationPage() {
   const placeTokenRef = useRef(0);
   const focusTokenRef = useRef(0);
   const aliveRef = useRef(true);
-  /** 放置栏的漫游容器：P1 是画布宿主，P2 换成停靠坞层（I89 L3）。 */
-  const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  /** 停靠坞层：悬浮面板的漫游容器，夹取边界显式取自它（I89 L3 / T5）。 */
+  const dockLayerRef = useRef<HTMLDivElement | null>(null);
+  /** 主体容器：拾起时从它下面按 `data-dock-area-host` 读四个区域矩形（I89 C10）。 */
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  /** 拾起手势会话：跨面板重挂载也存活，拖动跟随与落点判定都读它（I89 U12）。 */
+  const dragSessionRef = useRef<PanelDragSession | null>(null);
+  /** 拾起时缓存的区域矩形：拖动中不再重读，松手直接命中（I89 C10）。 */
+  const dragAreasRef = useRef<Record<DockAreaName, DOMRect | null> | null>(
+    null,
+  );
+  /** 悬浮态拖动起点：用来区分「拖动吸附」与「单纯点击标题条」（I89 U12）。 */
+  const dragOriginPointRef = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  /** 拖动中的面板键：转悬浮后壳会重挂载，靠它维持 Z3 的层级抬升（I89 Z3）。 */
+  const [dragPanel, setDragPanel] = useState<PanelKey | null>(null);
+  /** 回收区：放置栏内容区矩形，卡片拖回即删除（I89 C7 / U7）。 */
+  const paletteTrashRef = useRef<HTMLDivElement | null>(null);
+  const [trashActive, setTrashActive] = useState(false);
+  /** 放置栏拖出会话：条目越过阈值后交给视口接管指针（I89 U10）。 */
+  const [paletteDrag, setPaletteDrag] = useState<PaletteDragOut | null>(null);
+  /** 放置栏形态、所属区域与悬浮位移由页面持有，面板壳只做展示（I89 J1 / S5）。 */
+  const [paletteDock, setPaletteDock] = useState<PanelDockState>({
+    mode: "floating",
+    area: "left",
+    offset: { x: DOCK_MARGIN, y: DOCK_MARGIN },
+  });
+  /** 折叠是区域属性：空区域折叠状态也保留，面板移入后立即生效（I89 T3）。 */
+  const [areaCollapsed, setAreaCollapsed] = useState<
+    Record<DockAreaName, boolean>
+  >({ left: false, right: false, bottom: false });
+  /** 参数面板：默认停靠右区域；悬浮时与其它面板互斥（I89 S5 / J10）。 */
+  const [paramDock, setParamDock] = useState<PanelDockState>({
+    mode: "docked",
+    area: "right",
+    offset: { x: DOCK_MARGIN, y: DOCK_MARGIN },
+  });
+  /** 汇总列表：默认停靠底区域；列表清空即整体不渲染（P4）。 */
+  const [issueDock, setIssueDock] = useState<PanelDockState>({
+    mode: "docked",
+    area: "bottom",
+    offset: { x: DOCK_MARGIN, y: DOCK_MARGIN },
+  });
 
   const providers = useProviderStore((store) => store.providers);
   const loadProviders = useProviderStore((store) => store.loadProviders);
@@ -295,7 +457,7 @@ export function OrchestrationPage() {
    * 来源会话（§4.5）：每次发起都新建一个空会话作为来源容器，用户不再选择。
    * 走编排域自己的 `create_workflow_origin_conversation`：标题在创建时就按
    * 「模板名 · 发起时刻」定好，不留 chat 的占位标题（编排节点不经 sendMessage，K9）。
-   * provider / model 取第一个配了默认模型的提供商，mode 用 chat 侧同一缺省值。
+   * provider / model 取第一个配了默认模型的提供商，mode 取内置 agent 模式。
    */
   const createOriginConversation = useCallback(
     async (templateId: string): Promise<string | null> => {
@@ -317,7 +479,7 @@ export function OrchestrationPage() {
           templateId,
           provider.id,
           modelId,
-          NEW_CHAT_MODE_ID,
+          NEW_AGENT_MODE_ID,
         );
       } catch (error: unknown) {
         log.warn("新建来源会话失败", error);
@@ -465,39 +627,6 @@ export function OrchestrationPage() {
     setDrifted(false);
   }, []);
 
-  const startRun = useCallback(
-    async (draft: RunStartDraft): Promise<boolean> => {
-      setRunBusy(true);
-      try {
-        const originConversationId = await createOriginConversation(
-          draft.templateId,
-        );
-        if (originConversationId === null || !aliveRef.current) return false;
-        const run = await orchestrationService.startRun({
-          ...draft,
-          originConversationId,
-        });
-        if (!aliveRef.current) return false;
-        await refreshRuns();
-        // 只有发起在当前模板上才切换叠加对象；跨模板 run 不进当前候选表。
-        if (aliveRef.current && run.templateId === draftId) {
-          setSelectedRunId(run.id);
-        }
-        return true;
-      } catch (error) {
-        if (aliveRef.current) {
-          message.error(
-            `${t("orch.runPanel.startFailed")}: ${errorMessageOf(error)}`,
-          );
-        }
-        return false;
-      } finally {
-        if (aliveRef.current) setRunBusy(false);
-      }
-    },
-    [createOriginConversation, draftId, message, refreshRuns, t],
-  );
-
   /** 取消（§4.5）：二次确认在面板，这里只管命令 + 整表重拉；重复取消是幂等空操作。 */
   const cancelSelectedRun = useCallback(async () => {
     if (selectedRunId === null) return;
@@ -624,11 +753,11 @@ export function OrchestrationPage() {
   );
 
   const handleDropCard = useCallback(
-    (kind: string, point: Point) => {
+    (kind: string, point: Point, source: PlaceSource) => {
       // 落点请求是一次性的：消费后立刻清空，换 key 重挂载时不会重复落卡。
       setPlaceRequest(null);
       if (draft === null) return;
-      const next = placeNode(draft, { kind, point });
+      const next = placeNode(draft, { kind, point, source });
       if (next === draft) return;
       dispatch({
         type: "edit",
@@ -648,6 +777,385 @@ export function OrchestrationPage() {
     setPlaceRequest({ kind, token: placeTokenRef.current });
   }, []);
 
+  const handlePaletteDragOut = useCallback((drag: PaletteDragOut) => {
+    setPaletteDrag(drag);
+  }, []);
+
+  const handlePaletteDragDone = useCallback(() => {
+    setPaletteDrag(null);
+  }, []);
+
+  /**
+   * 悬浮互斥：同一时刻最多一个面板悬浮，切新悬浮时其余面板回落区域（I89 S5）。
+   * 三块面板各有一条独立状态，互斥只在这里归一，壳本身不感知彼此。
+   */
+  const dockFloatingOthers = useCallback(
+    (keep: "palette" | "param" | "issue") => {
+      if (keep !== "palette") {
+        setPaletteDock((prev) =>
+          prev.mode === "docked" ? prev : { ...prev, mode: "docked" },
+        );
+      }
+      if (keep !== "param") {
+        setParamDock((prev) =>
+          prev.mode === "docked" ? prev : { ...prev, mode: "docked" },
+        );
+      }
+      if (keep !== "issue") {
+        setIssueDock((prev) =>
+          prev.mode === "docked" ? prev : { ...prev, mode: "docked" },
+        );
+      }
+    },
+    [],
+  );
+
+  const handlePaletteMode = useCallback(
+    (mode: DockMode) => {
+      setPaletteDock((prev) => (prev.mode === mode ? prev : { ...prev, mode }));
+      if (mode === "floating") {
+        dockFloatingOthers("palette");
+      }
+    },
+    [dockFloatingOthers],
+  );
+
+  const handlePaletteArea = useCallback((area: DockAreaName) => {
+    setPaletteDock((prev) => (prev.area === area ? prev : { ...prev, area }));
+  }, []);
+
+  const handlePaletteOffset = useCallback((offset: DockOffset) => {
+    setPaletteDock((prev) =>
+      prev.offset.x === offset.x && prev.offset.y === offset.y
+        ? prev
+        : { ...prev, offset },
+    );
+  }, []);
+
+  const handleParamMode = useCallback(
+    (mode: DockMode) => {
+      setParamDock((prev) => (prev.mode === mode ? prev : { ...prev, mode }));
+      if (mode === "floating") {
+        dockFloatingOthers("param");
+      }
+    },
+    [dockFloatingOthers],
+  );
+
+  const handleParamArea = useCallback((area: DockAreaName) => {
+    setParamDock((prev) => (prev.area === area ? prev : { ...prev, area }));
+  }, []);
+
+  const handleParamOffset = useCallback((offset: DockOffset) => {
+    setParamDock((prev) =>
+      prev.offset.x === offset.x && prev.offset.y === offset.y
+        ? prev
+        : { ...prev, offset },
+    );
+  }, []);
+
+  const handleIssueMode = useCallback(
+    (mode: DockMode) => {
+      setIssueDock((prev) => (prev.mode === mode ? prev : { ...prev, mode }));
+      if (mode === "floating") {
+        dockFloatingOthers("issue");
+      }
+    },
+    [dockFloatingOthers],
+  );
+
+  const handleIssueArea = useCallback((area: DockAreaName) => {
+    setIssueDock((prev) => (prev.area === area ? prev : { ...prev, area }));
+  }, []);
+
+  const handleIssueOffset = useCallback((offset: DockOffset) => {
+    setIssueDock((prev) =>
+      prev.offset.x === offset.x && prev.offset.y === offset.y
+        ? prev
+        : { ...prev, offset },
+    );
+  }, []);
+
+  /** 面板状态统一写入口：拾起与落点按面板键分派，互斥逻辑不重复写（I89 S5）。 */
+  const setPanelDock = useCallback(
+    (panel: PanelKey, update: (prev: PanelDockState) => PanelDockState) => {
+      const setter =
+        panel === "palette"
+          ? setPaletteDock
+          : panel === "param"
+            ? setParamDock
+            : setIssueDock;
+      setter(update);
+    },
+    [],
+  );
+
+  /** 区域矩形缓存：每次拾起重读一次，折叠后的条带矩形同样计入命中（I89 C10 / R10）。 */
+  const readAreaRects = useCallback(() => {
+    const rects: Record<DockAreaName, DOMRect | null> = {
+      left: null,
+      right: null,
+      bottom: null,
+    };
+    const hosts =
+      bodyRef.current?.querySelectorAll<HTMLElement>(
+        '[data-dock-area-host="true"]',
+      ) ?? [];
+    for (const host of hosts) {
+      const name = host.dataset.dockArea;
+      if (name === "left" || name === "right" || name === "bottom") {
+        rects[name] = host.getBoundingClientRect();
+      }
+    }
+    return rects;
+  }, []);
+
+  /** 停靠态拾起：原地转悬浮，并记下手势会话供 window 层跟随（I89 U12）。 */
+  const beginPanelPickup = useCallback(
+    (panel: PanelKey, pickup: DockPickup) => {
+      const host = dockLayerRef.current;
+      if (host === null) return;
+      const bounds = host.getBoundingClientRect();
+      const origin: DockOffset = {
+        x: pickup.rect.left - bounds.left,
+        y: pickup.rect.top - bounds.top,
+      };
+      dragAreasRef.current = readAreaRects();
+      dragOriginPointRef.current = null;
+      dragSessionRef.current = {
+        panel,
+        pointerId: pickup.pointerId,
+        startX: pickup.clientX,
+        startY: pickup.clientY,
+        origin,
+        bounds,
+        size: { w: pickup.rect.width, h: pickup.rect.height },
+      };
+      setDragPanel(panel);
+      dockFloatingOthers(panel);
+      setPanelDock(panel, (prev) => ({
+        ...prev,
+        mode: "floating",
+        offset: origin,
+      }));
+    },
+    [dockFloatingOthers, readAreaRects, setPanelDock],
+  );
+
+  /** 松手落点：命中区域即停靠该区域，未命中保持悬浮并保留 `area` 供 `Esc` 回落（I89 U12）。 */
+  const finishPanelDrop = useCallback(
+    (panel: PanelKey, point: DockDropPoint) => {
+      dragSessionRef.current = null;
+      const areas = dragAreasRef.current ?? readAreaRects();
+      dragAreasRef.current = null;
+      setDragPanel(null);
+      /** 悬浮态只是点了一下标题条（没位移）：保持悬浮，不吸附（I89 U12）。 */
+      const originPoint = dragOriginPointRef.current;
+      dragOriginPointRef.current = null;
+      if (originPoint !== null) {
+        const moved = Math.hypot(
+          point.clientX - originPoint.x,
+          point.clientY - originPoint.y,
+        );
+        if (moved < FLOATING_DROP_THRESHOLD) return;
+      }
+      const area = hitDockArea(areas, point.clientX, point.clientY);
+      if (area === null) return;
+      setPanelDock(panel, (prev) => ({ ...prev, mode: "docked", area }));
+    },
+    [readAreaRects, setPanelDock],
+  );
+
+  /** 悬浮态拾起只缓存区域矩形：跟随仍由壳自己做，松手再统一命中（I89 U12）。 */
+  const handlePalettePickup = useCallback(
+    (pickup: DockPickup) => {
+      if (paletteDock.mode === "floating") {
+        dragAreasRef.current = readAreaRects();
+        dragOriginPointRef.current = {
+          pointerId: pickup.pointerId,
+          x: pickup.clientX,
+          y: pickup.clientY,
+        };
+        return;
+      }
+      beginPanelPickup("palette", pickup);
+    },
+    [beginPanelPickup, paletteDock.mode, readAreaRects],
+  );
+  const handlePaletteDrop = useCallback(
+    (point: DockDropPoint) => finishPanelDrop("palette", point),
+    [finishPanelDrop],
+  );
+
+  const handleParamPickup = useCallback(
+    (pickup: DockPickup) => {
+      if (paramDock.mode === "floating") {
+        dragAreasRef.current = readAreaRects();
+        dragOriginPointRef.current = {
+          pointerId: pickup.pointerId,
+          x: pickup.clientX,
+          y: pickup.clientY,
+        };
+        return;
+      }
+      beginPanelPickup("param", pickup);
+    },
+    [beginPanelPickup, paramDock.mode, readAreaRects],
+  );
+  const handleParamDrop = useCallback(
+    (point: DockDropPoint) => finishPanelDrop("param", point),
+    [finishPanelDrop],
+  );
+
+  const handleIssuePickup = useCallback(
+    (pickup: DockPickup) => {
+      if (issueDock.mode === "floating") {
+        dragAreasRef.current = readAreaRects();
+        dragOriginPointRef.current = {
+          pointerId: pickup.pointerId,
+          x: pickup.clientX,
+          y: pickup.clientY,
+        };
+        return;
+      }
+      beginPanelPickup("issue", pickup);
+    },
+    [beginPanelPickup, issueDock.mode, readAreaRects],
+  );
+  const handleIssueDrop = useCallback(
+    (point: DockDropPoint) => finishPanelDrop("issue", point),
+    [finishPanelDrop],
+  );
+
+  /**
+   * 停靠态拾起后的跟随与松手：监听挂在 window 上，面板转悬浮重挂载也不中断（I89 U12 / C10）。
+   * 夹取用面板当前实际尺寸：转悬浮后宽高会变，不能沿用停靠态矩形。
+   */
+  useEffect(() => {
+    const handleMove = (event: PointerEvent) => {
+      const session = dragSessionRef.current;
+      if (session === null || session.pointerId !== event.pointerId) return;
+      const live =
+        dockLayerRef.current?.querySelector<HTMLElement>("[data-dock-panel]");
+      const width = live?.offsetWidth ?? session.size.w;
+      const height = live?.offsetHeight ?? session.size.h;
+      const maxX = session.bounds.width - width - DOCK_MARGIN;
+      const maxY = session.bounds.height - height - DOCK_MARGIN;
+      setPanelDock(session.panel, (prev) => ({
+        ...prev,
+        offset: {
+          x: clampDockValue(
+            session.origin.x + event.clientX - session.startX,
+            -DOCK_MARGIN,
+            maxX,
+          ),
+          y: clampDockValue(
+            session.origin.y + event.clientY - session.startY,
+            -DOCK_MARGIN,
+            maxY,
+          ),
+        },
+      }));
+    };
+    const handleUp = (event: PointerEvent) => {
+      const session = dragSessionRef.current;
+      if (session === null || session.pointerId !== event.pointerId) return;
+      finishPanelDrop(session.panel, event);
+    };
+    const handleCancel = (event: PointerEvent) => {
+      const session = dragSessionRef.current;
+      if (session === null || session.pointerId !== event.pointerId) return;
+      dragSessionRef.current = null;
+      dragAreasRef.current = null;
+      dragOriginPointRef.current = null;
+      setDragPanel(null);
+    };
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleCancel);
+    return () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleCancel);
+    };
+  }, [finishPanelDrop, setPanelDock]);
+
+  /** 选中被清空时参数面板回落右区域：悬浮的编辑器不能编辑不存在的对象（I89 U5）。 */
+  useEffect(() => {
+    if (selectedId !== null) return;
+    setParamDock((prev) =>
+      prev.mode === "docked"
+        ? prev
+        : { ...prev, mode: "docked", area: "right" },
+    );
+  }, [selectedId]);
+
+  /** 待修列表清空时汇总面板整体不渲染；悬浮态回落上次区域，再出现时按停靠态展示。 */
+  useEffect(() => {
+    if (issueRows.length > 0) return;
+    setIssueDock((prev) =>
+      prev.mode === "docked" ? prev : { ...prev, mode: "docked" },
+    );
+  }, [issueRows.length]);
+
+  const handleAreaCollapsed = useCallback(
+    (area: DockAreaName, collapsed: boolean) => {
+      setAreaCollapsed((prev) =>
+        prev[area] === collapsed ? prev : { ...prev, [area]: collapsed },
+      );
+    },
+    [],
+  );
+
+  const handleLeftCollapsed = useCallback(
+    (collapsed: boolean) => handleAreaCollapsed("left", collapsed),
+    [handleAreaCollapsed],
+  );
+  const handleRightCollapsed = useCallback(
+    (collapsed: boolean) => handleAreaCollapsed("right", collapsed),
+    [handleAreaCollapsed],
+  );
+  const handleBottomCollapsed = useCallback(
+    (collapsed: boolean) => handleAreaCollapsed("bottom", collapsed),
+    [handleAreaCollapsed],
+  );
+
+  /** 区域文案与动作名：展开 / 折叠是区域属性，不是面板形态（I89 C1 / T4）。 */
+  const areaLabels = useMemo<Record<DockAreaName, DockAreaLabels>>(
+    () => ({
+      left: {
+        name: t("canvas.dock_area_left"),
+        expand: t("canvas.dock_expand"),
+        collapse: t("canvas.dock_collapse"),
+      },
+      right: {
+        name: t("canvas.dock_area_right"),
+        expand: t("canvas.dock_expand"),
+        collapse: t("canvas.dock_collapse"),
+      },
+      bottom: {
+        name: t("canvas.dock_area_bottom"),
+        expand: t("canvas.dock_expand"),
+        collapse: t("canvas.dock_collapse"),
+      },
+    }),
+    [t],
+  );
+
+  /** 面板菜单文案：壳不自带 i18n，文案由页面翻译后传入（I89 C7）。 */
+  const panelLabels = useMemo<DockPanelLabels>(
+    () => ({
+      menu: t("orch.dock.menu"),
+      floating: t("orch.dock.floating"),
+      left: t("orch.dock.left"),
+      right: t("orch.dock.right"),
+      bottom: t("orch.dock.bottom"),
+      minimize: t("orch.dock.minimize"),
+      expand: t("orch.dock.expand"),
+    }),
+    [t],
+  );
+
   const selectedNode = useMemo(
     () => draft?.spec.nodes.find((node) => node.id === selectedId) ?? null,
     [draft, selectedId],
@@ -664,8 +1172,12 @@ export function OrchestrationPage() {
     );
   }, [draft, selectedEdge]);
 
+  /** 编排画布只跑 agent 链路：模式下拉只列 `kind === "agent"` 的模式（I89 J18 / C8）。 */
   const modeOptions = useMemo<ParamOption[]>(
-    () => modes.map((mode) => ({ value: mode.id, label: mode.name })),
+    () =>
+      modes
+        .filter((mode) => mode.kind === "agent")
+        .map((mode) => ({ value: mode.id, label: mode.name })),
     [modes],
   );
   const providerOptions = useMemo<ParamOption[]>(
@@ -715,9 +1227,10 @@ export function OrchestrationPage() {
     [draft, selectedId],
   );
 
-  const saveDraft = useCallback(async () => {
-    if (draft === null) return;
-    if (state.status !== "dirty" && state.status !== "invalid") return;
+  /** 保存草稿；返回 `true` 仅表示「已落库且无 issue」，「保存并启动」据此决定是否发起。 */
+  const saveDraft = useCallback(async (): Promise<boolean> => {
+    if (draft === null) return false;
+    if (state.status !== "dirty" && state.status !== "invalid") return false;
     dispatch({ type: "saveStart" });
     try {
       const result = await orchestrationService.saveTemplate({
@@ -726,27 +1239,84 @@ export function OrchestrationPage() {
         spec: draft.spec,
         layout: draft.layout,
       });
-      if (!aliveRef.current) return;
+      if (!aliveRef.current) return false;
       if (result.issues.length > 0) {
         // 校验不通过：草稿原样保留，一次标全部 issues，停在 invalid。
         dispatch({ type: "saveIssues", issues: result.issues });
-        return;
+        return false;
       }
       if (result.template === null) {
         dispatch({ type: "saveFail", error: t("orch.toolbar.saveFailed") });
-        return;
+        return false;
       }
       dispatch({ type: "saveOk", template: result.template });
       setSelectedId(null);
       setFocusRequest(null);
       await refreshTemplates();
+      return true;
     } catch (error) {
       // 非校验类失败（含版本不等 D22）：回 dirty 并提示，绝不静默进 clean。
       if (aliveRef.current) {
         dispatch({ type: "saveFail", error: errorMessageOf(error) });
       }
+      return false;
     }
   }, [draft, refreshTemplates, state.status, t]);
+
+  /**
+   * 保存并启动（U12）：运行目标就是当前模板且草稿未落库时，先保存再发起。
+   * 保存不通过（校验 issue 或命令失败）就停在保存态，不发起一份「未保存内容」的运行；
+   * 运行目标换成别的模板时没有要保存的草稿，直接发起。
+   */
+  const startRun = useCallback(
+    async (input: RunStartDraft): Promise<boolean> => {
+      if (
+        draft !== null &&
+        draft.id === input.templateId &&
+        (state.status === "dirty" || state.status === "invalid")
+      ) {
+        const saved = await saveDraft();
+        if (!saved) return false;
+      }
+      setRunBusy(true);
+      try {
+        const originConversationId = await createOriginConversation(
+          input.templateId,
+        );
+        if (originConversationId === null || !aliveRef.current) return false;
+        const run = await orchestrationService.startRun({
+          ...input,
+          originConversationId,
+        });
+        if (!aliveRef.current) return false;
+        await refreshRuns();
+        // 只有发起在当前模板上才切换叠加对象；跨模板 run 不进当前候选表。
+        if (aliveRef.current && run.templateId === draftId) {
+          setSelectedRunId(run.id);
+        }
+        return true;
+      } catch (error) {
+        if (aliveRef.current) {
+          message.error(
+            `${t("orch.runPanel.startFailed")}: ${errorMessageOf(error)}`,
+          );
+        }
+        return false;
+      } finally {
+        if (aliveRef.current) setRunBusy(false);
+      }
+    },
+    [
+      createOriginConversation,
+      draft,
+      draftId,
+      message,
+      refreshRuns,
+      saveDraft,
+      state.status,
+      t,
+    ],
+  );
 
   const createTemplate = useCallback(async () => {
     const input = emptyTemplateOf(
@@ -870,6 +1440,86 @@ export function OrchestrationPage() {
 
   const locked = isEditingLocked(state.status);
   const paletteItems = orchPaletteItemsOf(t);
+  /** 放置栏唯一实例：停靠时挂进对应区域内容，悬浮时挂进坞层（I89 S4）。 */
+  const paletteNode = !locked ? (
+    <CanvasPalette
+      title={t("orch.palette.title")}
+      items={paletteItems}
+      mode={paletteDock.mode}
+      area={paletteDock.area}
+      offset={paletteDock.offset}
+      boundsRef={dockLayerRef}
+      trashRef={paletteTrashRef}
+      trashActive={trashActive}
+      onMode={handlePaletteMode}
+      onArea={handlePaletteArea}
+      onOffset={handlePaletteOffset}
+      dragging={dragPanel === "palette"}
+      onPickup={handlePalettePickup}
+      onDrop={handlePaletteDrop}
+      onPlace={requestPlace}
+      onDragOut={handlePaletteDragOut}
+    />
+  ) : null;
+  const paletteDocked = paletteDock.mode === "docked";
+  const paramDocked = paramDock.mode === "docked";
+  const issueDocked = issueDock.mode === "docked";
+  /** 参数面板唯一实例：停靠时挂进对应区域内容，悬浮时挂进坞层（I89 S4）。 */
+  const paramNode = (
+    <DockPanel
+      title={t("orch.paramPanel.title")}
+      mode={paramDock.mode}
+      area={paramDock.area}
+      offset={paramDock.offset}
+      labels={panelLabels}
+      classNames={PARAM_CLASSES}
+      boundsRef={dockLayerRef}
+      dragging={dragPanel === "param"}
+      onPickup={handleParamPickup}
+      onDrop={handleParamDrop}
+      onMode={handleParamMode}
+      onArea={handleParamArea}
+      onOffset={handleParamOffset}
+    >
+      <ParamPanel
+        node={selectedNode}
+        edge={selectedEdge}
+        edgeSourceKind={edgeSourceKind}
+        modeOptions={modeOptions}
+        providerOptions={providerOptions}
+        modelOptions={modelOptions}
+        disabled={locked}
+        onTitle={handleTitle}
+        onParams={handleParams}
+        onCondition={handleCondition}
+      />
+    </DockPanel>
+  );
+  /** 汇总列表唯一实例：有待修项才存在，否则底区域回到空态（P4）。 */
+  const issueNode =
+    issueRows.length === 0 ? null : (
+      <DockPanel
+        title={t("orch.issue.title")}
+        mode={issueDock.mode}
+        area={issueDock.area}
+        offset={issueDock.offset}
+        labels={panelLabels}
+        classNames={ISSUE_CLASSES}
+        boundsRef={dockLayerRef}
+        dragging={dragPanel === "issue"}
+        onPickup={handleIssuePickup}
+        onDrop={handleIssueDrop}
+        onMode={handleIssueMode}
+        onArea={handleIssueArea}
+        onOffset={handleIssueOffset}
+      >
+        <IssueList
+          rows={issueRows}
+          activeKey={activeIssueKey}
+          onLocate={locateIssue}
+        />
+      </DockPanel>
+    );
 
   return (
     <div className={styles.page}>
@@ -957,16 +1607,20 @@ export function OrchestrationPage() {
         </Button>
       </div>
 
-      <div className={styles.body}>
-        <div className={styles.canvasHost} ref={canvasHostRef}>
-          {!locked && (
-            <CanvasPalette
-              title={t("orch.palette.title")}
-              items={paletteItems}
-              hostRef={canvasHostRef}
-              onPlace={requestPlace}
-            />
-          )}
+      <div className={styles.body} ref={bodyRef}>
+        <DockArea
+          area="left"
+          collapsed={areaCollapsed.left}
+          classNames={DOCK_AREA_CLASSES.left}
+          labels={areaLabels.left}
+          onCollapsed={handleLeftCollapsed}
+        >
+          {paletteDocked && paletteDock.area === "left" ? paletteNode : null}
+          {paramDocked && paramDock.area === "left" ? paramNode : null}
+          {issueDocked && issueDock.area === "left" ? issueNode : null}
+        </DockArea>
+
+        <div className={styles.canvasHost}>
           <CanvasViewport
             key={canvasKey}
             cards={view.cards}
@@ -977,18 +1631,24 @@ export function OrchestrationPage() {
             gutter={CANVAS_METRICS.loopGutter}
             dropPreviewSize={{ w: CARD_METRICS.cellW, h: CARD_METRICS.cellH }}
             placeRequest={placeRequest}
+            paletteDrag={paletteDrag}
+            onPaletteDragDone={handlePaletteDragDone}
             focusRequest={focusRequest}
+            trashRef={paletteTrashRef}
+            onTrashHover={setTrashActive}
             onDropCard={handleDropCard}
             onEditResult={handleEditResult}
           />
-          <IssueList
-            rows={issueRows}
-            activeKey={activeIssueKey}
-            onLocate={locateIssue}
-          />
         </div>
 
-        <div className={styles.side}>
+        <DockArea
+          area="right"
+          collapsed={areaCollapsed.right}
+          classNames={DOCK_AREA_CLASSES.right}
+          labels={areaLabels.right}
+          onCollapsed={handleRightCollapsed}
+        >
+          {paletteDocked && paletteDock.area === "right" ? paletteNode : null}
           <RunPanel
             templateId={draft.id}
             templates={templates ?? []}
@@ -1003,18 +1663,26 @@ export function OrchestrationPage() {
               void resolveGate(nodeId, proceed)
             }
           />
-          <ParamPanel
-            node={selectedNode}
-            edge={selectedEdge}
-            edgeSourceKind={edgeSourceKind}
-            modeOptions={modeOptions}
-            providerOptions={providerOptions}
-            modelOptions={modelOptions}
-            disabled={locked}
-            onTitle={handleTitle}
-            onParams={handleParams}
-            onCondition={handleCondition}
-          />
+          {paramDocked && paramDock.area === "right" ? paramNode : null}
+          {issueDocked && issueDock.area === "right" ? issueNode : null}
+        </DockArea>
+
+        <DockArea
+          area="bottom"
+          collapsed={areaCollapsed.bottom}
+          classNames={DOCK_AREA_CLASSES.bottom}
+          labels={areaLabels.bottom}
+          onCollapsed={handleBottomCollapsed}
+        >
+          {paletteDocked && paletteDock.area === "bottom" ? paletteNode : null}
+          {paramDocked && paramDock.area === "bottom" ? paramNode : null}
+          {issueDocked && issueDock.area === "bottom" ? issueNode : null}
+        </DockArea>
+
+        <div className={styles.dockLayer} ref={dockLayerRef}>
+          {paletteDocked ? null : paletteNode}
+          {paramDocked ? null : paramNode}
+          {issueDocked ? null : issueNode}
         </div>
       </div>
     </div>

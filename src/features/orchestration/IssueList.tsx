@@ -47,58 +47,55 @@ export function IssueList({ rows, activeKey, onLocate }: IssueListProps) {
   if (rows.length === 0) return null;
 
   return (
-    <section className={styles.issuePanel} aria-label={t("orch.issue.title")}>
-      <header className={styles.issueHead}>{t("orch.issue.title")}</header>
-      <ul className={styles.issueList}>
-        {rows.map((row) => {
-          const active = row.entry.key === activeKey;
-          return (
-            <li
-              key={row.entry.key}
-              className={styles.issueItem}
-              data-active={active}
+    <ul className={styles.issueList}>
+      {rows.map((row) => {
+        const active = row.entry.key === activeKey;
+        return (
+          <li
+            key={row.entry.key}
+            className={styles.issueItem}
+            data-active={active}
+          >
+            <button
+              type="button"
+              className={styles.issueLocate}
+              data-target={row.entry.target}
+              aria-pressed={active}
+              aria-label={t(
+                active ? "orch.issue.deselect" : "orch.issue.locate",
+              )}
+              title={t(active ? "orch.issue.deselect" : "orch.issue.locate")}
+              onClick={() => onLocate(row.entry)}
             >
-              <button
-                type="button"
-                className={styles.issueLocate}
-                data-target={row.entry.target}
-                aria-pressed={active}
-                aria-label={t(
-                  active ? "orch.issue.deselect" : "orch.issue.locate",
-                )}
-                title={t(active ? "orch.issue.deselect" : "orch.issue.locate")}
-                onClick={() => onLocate(row.entry)}
-              >
-                <span className={styles.issueKind}>{t(row.entry.kindKey)}</span>
-                {row.targetLabel === null ? null : (
-                  <span className={styles.issueTarget}>{row.targetLabel}</span>
-                )}
-                {active ? (
-                  <CloseOutlined className={styles.issueIcon} />
-                ) : (
-                  <AimOutlined className={styles.issueIcon} />
-                )}
-              </button>
-              <div className={styles.issueBody}>
-                <span className={styles.issueHint}>
-                  {t(ISSUE_HINT_KEYS[row.entry.kind])}
-                </span>
-                <Tooltip title={t("common.actions.copy")}>
-                  <Button
-                    type="text"
-                    size="small"
-                    className={styles.issueCopy}
-                    icon={<CopyOutlined />}
-                    aria-label={t("common.actions.copy")}
-                    onClick={() => handleCopy(row)}
-                  />
-                </Tooltip>
-              </div>
-              <span className={styles.issueMessage}>{row.entry.message}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+              <span className={styles.issueKind}>{t(row.entry.kindKey)}</span>
+              {row.targetLabel === null ? null : (
+                <span className={styles.issueTarget}>{row.targetLabel}</span>
+              )}
+              {active ? (
+                <CloseOutlined className={styles.issueIcon} />
+              ) : (
+                <AimOutlined className={styles.issueIcon} />
+              )}
+            </button>
+            <div className={styles.issueBody}>
+              <span className={styles.issueHint}>
+                {t(ISSUE_HINT_KEYS[row.entry.kind])}
+              </span>
+              <Tooltip title={t("common.actions.copy")}>
+                <Button
+                  type="text"
+                  size="small"
+                  className={styles.issueCopy}
+                  icon={<CopyOutlined />}
+                  aria-label={t("common.actions.copy")}
+                  onClick={() => handleCopy(row)}
+                />
+              </Tooltip>
+            </div>
+            <span className={styles.issueMessage}>{row.entry.message}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

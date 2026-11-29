@@ -61,6 +61,18 @@
   "palette": {
     "title": "Cards"
   },
+  "dock": {
+    "menu": "Panel menu",
+    "floating": "Float",
+    "left": "Dock left",
+    "right": "Dock right",
+    "bottom": "Dock bottom",
+    "minimize": "Collapse panel",
+    "expand": "Expand panel"
+  },
+  "paramPanel": {
+    "title": "Parameters"
+  },
   "toolbar": {
     "templates": "Template",
     "noTemplate": "No template",
@@ -154,7 +166,7 @@
     "wallClockHint": "Actual time limit from start to end; on timeout the run fails and running nodes are cancelled. Clear to leave unlimited",
     "maxNodesHint": "Cap on nodes already started (failed included, skipped excluded); once reached, no new nodes start. Clear to leave unlimited",
     "maxParallelHint": "Maximum nodes running at the same time; extra nodes wait in queue. Clear to use the backend default of 4",
-    "start": "Start",
+    "start": "Save & Start",
     "startFailed": "Failed to start the run",
     "overviewTitle": "Current run",
     "noRun": "No run selected",

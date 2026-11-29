@@ -1,4 +1,4 @@
-// 本文件由 scripts/gen-i18n-index.mjs 生成，请勿手改（I82 §4.1 S5 / J9）。
+// 本文件由 npm run i18n:index 生成，请勿手改（I82 §4.1 S5 / J9）。
 
 import zhCNCanvas from "./zh-CN/canvas.json";
 import zhCNChat from "./zh-CN/chat.json";

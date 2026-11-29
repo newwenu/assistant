@@ -12,7 +12,6 @@ import {
   allowedConditionsOf,
   applyEditResult,
   defaultConditionOf,
-  freePositionOf,
   placeNode,
   setCondition,
   setGroup,
@@ -132,92 +131,69 @@ describe("placeNode", () => {
     );
   });
 
-  it("moves the second card beside the first instead of stacking", () => {
+  it("places the second card at the same point, no avoidance", () => {
     const draft = draftWith([]);
     const first = placeNode(draft, { kind: "turn", point: { x: 0, y: 0 } });
     const second = placeNode(first, { kind: "turn", point: { x: 0, y: 0 } });
+    expect(second.layout.positions["node-2"]).toEqual(
+      second.layout.positions["node-1"],
+    );
+  });
+
+  it("keeps the drop point even when a card is already there", () => {
+    const draft = draftWith([]);
+    const first = placeNode(draft, {
+      kind: "turn",
+      point: { x: 400, y: 300 },
+    });
+    const second = placeNode(first, {
+      kind: "hitl",
+      point: { x: 400, y: 300 },
+    });
     const firstPosition = first.layout.positions["node-1"];
     const secondPosition = second.layout.positions["node-2"];
-    expect(secondPosition.x).toBe(
-      firstPosition.x + CARD_METRICS.cellW + CARD_METRICS.gap,
-    );
-    expect(secondPosition.y).toBe(firstPosition.y);
-  });
-
-  it("places six cards at one point without any overlap", () => {
-    let draft = draftWith([]);
-    for (let index = 0; index < 6; index += 1) {
-      draft = placeNode(draft, { kind: "turn", point: { x: 0, y: 0 } });
-    }
-    const boxes = Object.values(draft.layout.positions).map((position) => ({
-      x: position.x,
-      y: position.y,
-      w: CARD_METRICS.cellW,
-      h: CARD_METRICS.cellH,
-    }));
-    expect(boxes).toHaveLength(6);
-    for (let i = 0; i < boxes.length; i += 1) {
-      for (let j = i + 1; j < boxes.length; j += 1) {
-        const a = boxes[i];
-        const b = boxes[j];
-        const apart =
-          a.x + a.w <= b.x ||
-          b.x + b.w <= a.x ||
-          a.y + a.h <= b.y ||
-          b.y + b.h <= a.y;
-        expect(apart, `cards ${i} and ${j} overlap`).toBe(true);
-      }
-    }
-  });
-});
-
-describe("freePositionOf", () => {
-  const stepX = CARD_METRICS.cellW + CARD_METRICS.gap;
-  const stepY = CARD_METRICS.cellH + CARD_METRICS.gap;
-
-  function rectAt(x: number, y: number) {
-    return { x, y, w: CARD_METRICS.cellW, h: CARD_METRICS.cellH };
-  }
-
-  /** 以落点为原点铺满半径 `radius` 内的全部网格位。 */
-  function filledRing(radius: number) {
-    const rects = [];
-    for (let dx = -radius; dx <= radius; dx += 1) {
-      for (let dy = -radius; dy <= radius; dy += 1) {
-        rects.push(rectAt(dx * stepX, dy * stepY));
-      }
-    }
-    return rects;
-  }
-
-  it("keeps the drop point when it is free", () => {
-    expect(freePositionOf({ x: 10, y: 20 }, [])).toEqual({ x: 10, y: 20 });
-  });
-
-  it("grows to the right before the next ring", () => {
-    expect(freePositionOf({ x: 0, y: 0 }, [rectAt(0, 0)])).toEqual({
-      x: stepX,
-      y: 0,
+    expect(secondPosition).toEqual(firstPosition);
+    expect(secondPosition).toEqual({
+      x: 400 - CARD_METRICS.cellW / 2,
+      y: 300 - CARD_METRICS.cellH / 2,
     });
   });
 
-  it("stays within three grid steps of the drop point", () => {
-    const taken = filledRing(2);
-    expect(freePositionOf({ x: 0, y: 0 }, taken)).toEqual({
-      x: 3 * stepX,
-      y: 0,
+  it("stacks click placements with a fixed diagonal offset", () => {
+    const draft = draftWith([]);
+    const point = { x: 0, y: 0 };
+    const baseX = point.x - CARD_METRICS.cellW / 2;
+    const baseY = point.y - CARD_METRICS.cellH / 2;
+    const first = placeNode(draft, { kind: "turn", point, source: "click" });
+    const second = placeNode(first, { kind: "turn", point, source: "click" });
+    const third = placeNode(second, { kind: "turn", point, source: "click" });
+    expect(first.layout.positions["node-1"]).toEqual({ x: baseX, y: baseY });
+    expect(second.layout.positions["node-2"]).toEqual({
+      x: baseX + 24,
+      y: baseY + 24,
+    });
+    expect(third.layout.positions["node-3"]).toEqual({
+      x: baseX + 48,
+      y: baseY + 48,
     });
   });
 
-  it("stops at the drop point once the 7×7 ring is exhausted", () => {
-    const taken = filledRing(3);
-    expect(freePositionOf({ x: 0, y: 0 }, taken)).toEqual({ x: 0, y: 0 });
-  });
-
-  it("is deterministic for the same input", () => {
-    const taken = [rectAt(0, 0), rectAt(stepX, 0)];
-    const first = freePositionOf({ x: 0, y: 0 }, taken);
-    expect(freePositionOf({ x: 0, y: 0 }, taken)).toEqual(first);
+  it("does not stagger click placements at a free point", () => {
+    const draft = draftWith([]);
+    const first = placeNode(draft, {
+      kind: "turn",
+      point: { x: 0, y: 0 },
+      source: "click",
+    });
+    const second = placeNode(first, {
+      kind: "turn",
+      point: { x: 2000, y: 2000 },
+      source: "click",
+    });
+    expect(second.layout.positions["node-2"]).toEqual({
+      x: 2000 - CARD_METRICS.cellW / 2,
+      y: 2000 - CARD_METRICS.cellH / 2,
+    });
   });
 });
 

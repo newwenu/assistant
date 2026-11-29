@@ -8,6 +8,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { CANVAS_METRICS } from "./layout";
@@ -31,13 +32,15 @@ import type {
   CanvasBox,
   CanvasPortSide,
   EdgeRoute,
+  PaletteDragOut,
+  PlaceSource,
   Point,
+  RectLike,
 } from "./types";
 import { CanvasCard } from "./CanvasCard";
 import { CanvasEdge, type EdgeEndpointSide } from "./CanvasEdge";
 import { CanvasLabel } from "./CanvasLabel";
 import { CanvasLegend, type CanvasLegendGroup } from "./CanvasLegend";
-import { CARD_KIND_MIME } from "./CanvasPaletteList";
 import styles from "./canvas.module.css";
 
 const ZOOM_IN_FACTOR = 1.1;
@@ -70,6 +73,8 @@ interface CardDragState {
   startY: number;
   box: CanvasBox;
   moved: boolean;
+  /** 回收区矩形：拖拽开始时读一次，后续移动只做坐标比较（I89 U9）。 */
+  trash: DOMRect | null;
 }
 
 interface ReconnectState {
@@ -151,14 +156,22 @@ export interface CanvasViewportProps {
   gutter?: number;
   /** 放置栏落下的卡片（编辑层会话状态，由调用方持有；不持久化）。 */
   placedCards?: readonly CanvasCardView[];
-  /** 从放置栏拖入画布 / 放置栏回车：把类别交给调用方生成卡片。 */
-  onDropCard?: (kind: string, point: Point) => void;
+  /** 从放置栏落卡：把类别、落点与来源交给调用方生成卡片。 */
+  onDropCard?: (kind: string, point: Point, source: PlaceSource) => void;
   /** 放置栏回车的落点请求：视口中心，由视口算好世界坐标再回调。 */
   placeRequest?: CanvasPlaceRequest | null;
+  /** 放置栏拖出会话：视口接管指针、画落点预览，画布内松手才落卡（I89 U10）。 */
+  paletteDrag?: PaletteDragOut | null;
+  /** 拖出会话结束（落卡或取消）：视口回调，调用方据此清空会话（I89 U10）。 */
+  onPaletteDragDone?: () => void;
   /** 汇总列表点击定位：把目标盒子平移到视口中心（只改视口平移，不改缩放）。 */
   focusRequest?: CanvasFocusRequest | null;
   /** 放置栏拖入时的落点预览框尺寸；省略则取观测栅格单元。 */
   dropPreviewSize?: { w: number; h: number };
+  /** 回收区根节点：卡片拖到其矩形内松手即删除（I89 U7 / U9）。 */
+  trashRef?: RefObject<HTMLElement | null>;
+  /** 指针进入 / 离开回收区：由调用方切换回收区高亮（I89 U8）。 */
+  onTrashHover?: (active: boolean) => void;
   onEditResult?: (result: CanvasEditResult) => void;
 }
 
@@ -177,6 +190,24 @@ function cardIdAtPoint(clientX: number, clientY: number): string | null {
   return card.dataset.cardId ?? null;
 }
 
+/**
+ * 回收区判定只用矩形包含：被拖动的卡片恒在指针下方，`elementFromPoint`
+ * 会命中卡片本身（I89 U9）。矩形在拖拽开始时读一次，这里只做坐标比较。
+ */
+function isPointInRect(
+  rect: RectLike | null,
+  clientX: number,
+  clientY: number,
+): boolean {
+  if (rect === null) return false;
+  return (
+    clientX >= rect.left &&
+    clientX <= rect.right &&
+    clientY >= rect.top &&
+    clientY <= rect.bottom
+  );
+}
+
 export function CanvasViewport({
   cards,
   edges = [],
@@ -191,8 +222,12 @@ export function CanvasViewport({
   placedCards = [],
   onDropCard,
   placeRequest = null,
+  paletteDrag = null,
+  onPaletteDragDone,
   dropPreviewSize = { w: CANVAS_METRICS.cellW, h: CANVAS_METRICS.cellH },
   focusRequest = null,
+  trashRef,
+  onTrashHover,
   onEditResult,
 }: CanvasViewportProps) {
   const { t } = useTranslation();
@@ -273,6 +308,8 @@ export function CanvasViewport({
   const boxesRef = useRef<Map<string, CanvasBox>>(new Map());
   const onDropCardRef = useRef(onDropCard);
   onDropCardRef.current = onDropCard;
+  const onPaletteDragDoneRef = useRef(onPaletteDragDone);
+  onPaletteDragDoneRef.current = onPaletteDragDone;
   const onEditResultRef = useRef(onEditResult);
   onEditResultRef.current = onEditResult;
   const edgeEndpointsRef = useRef(edgeEndpoints);
@@ -317,6 +354,48 @@ export function CanvasViewport({
       select(id);
     },
     [select],
+  );
+
+  /** 回收区高亮只在跨过边界时回调一次，避免每次 pointermove 都写状态（I89 U8）。 */
+  const trashHoverRef = useRef(false);
+  const setTrashHover = useCallback(
+    (active: boolean) => {
+      if (trashHoverRef.current === active) return;
+      trashHoverRef.current = active;
+      onTrashHover?.(active);
+    },
+    [onTrashHover],
+  );
+
+  /**
+   * 删除卡片的唯一出口：Delete 键与「拖回回收区」共用同一条链路（I89 J17）。
+   * 级联边先记进 `removedEdges`，模板侧的 `applyEditResult` 再按 `removed.nodes` 合并。
+   */
+  const removeCard = useCallback(
+    (id: string) => {
+      setRemovedCards((prev) => new Set(prev).add(id));
+      setRemovedEdges((prev) => {
+        const next = new Set(prev);
+        for (const edge of [...edges, ...addedEdges]) {
+          if (edge.from === id || edge.to === id) next.add(edge.id);
+        }
+        return next;
+      });
+      setMovedBoxes((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Map(prev);
+        next.delete(id);
+        movedBoxesRef.current = next;
+        return next;
+      });
+      emitEditResult({
+        moved: [],
+        removed: { nodes: [id], edges: [] },
+        addedEdges: [],
+        rewired: [],
+      });
+    },
+    [addedEdges, edges, emitEditResult],
   );
 
   /** 任何指针按下都回到指针模态（含浮层控件，故挂在根节点捕获阶段）。 */
@@ -507,12 +586,13 @@ export function CanvasViewport({
     if (points.length !== PINCH_POINTER_COUNT) return;
     dragRef.current = null;
     cardDragRef.current = null;
+    setTrashHover(false);
     pinchRef.current = {
       center: gestureCenter(points[0], points[1]),
       distance: gestureDistance(points[0], points[1]),
     };
     setPanning(true);
-  }, []);
+  }, [setTrashHover]);
 
   const handlePointerDown = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
@@ -552,6 +632,7 @@ export function CanvasViewport({
             startY: event.clientY,
             box,
             moved: false,
+            trash: trashRef?.current?.getBoundingClientRect() ?? null,
           };
         }
         return;
@@ -572,7 +653,7 @@ export function CanvasViewport({
 
       beginPan(event.pointerId, event.clientX, event.clientY);
     },
-    [beginPan, beginPinch, readRect],
+    [beginPan, beginPinch, readRect, trashRef],
   );
 
   const handlePointerMove = useCallback(
@@ -644,6 +725,9 @@ export function CanvasViewport({
             movedBoxesRef.current = next;
             return next;
           });
+          setTrashHover(
+            isPointInRect(cardDrag.trash, event.clientX, event.clientY),
+          );
         }
         return;
       }
@@ -656,7 +740,7 @@ export function CanvasViewport({
       drag.y = event.clientY;
       scheduleGesture();
     },
-    [scheduleGesture, worldPointOf],
+    [scheduleGesture, setTrashHover, worldPointOf],
   );
 
   /** 端点手柄拖拽落到另一张卡片：只改写端点，不校验类型、不重算区带（§6.4 E5）。 */
@@ -792,7 +876,16 @@ export function CanvasViewport({
       const cardDrag = cardDragRef.current;
       if (cardDrag !== null && cardDrag.pointerId === event.pointerId) {
         cardDragRef.current = null;
-        if (cardDrag.moved) {
+        setTrashHover(false);
+        const droppedOnTrash =
+          event.type !== "pointercancel" &&
+          cardDrag.moved &&
+          isPointInRect(cardDrag.trash, event.clientX, event.clientY);
+        if (droppedOnTrash) {
+          suppressClickUntilRef.current = performance.now() + CLICK_SUPPRESS_MS;
+          if (selected === cardDrag.id) select(null);
+          removeCard(cardDrag.id);
+        } else if (cardDrag.moved) {
           suppressClickUntilRef.current = performance.now() + CLICK_SUPPRESS_MS;
           const box = movedBoxesRef.current.get(cardDrag.id);
           if (box !== undefined) {
@@ -843,8 +936,11 @@ export function CanvasViewport({
       finishConnect,
       finishReconnect,
       flushGesture,
+      removeCard,
       select,
       selectCard,
+      selected,
+      setTrashHover,
     ],
   );
 
@@ -904,22 +1000,9 @@ export function CanvasViewport({
       });
       return;
     }
-    setRemovedCards((prev) => new Set(prev).add(id));
-    setRemovedEdges((prev) => {
-      const next = new Set(prev);
-      for (const edge of [...edges, ...addedEdges]) {
-        if (edge.from === id || edge.to === id) next.add(edge.id);
-      }
-      return next;
-    });
     select(null);
-    emitEditResult({
-      moved: [],
-      removed: { nodes: [id], edges: [] },
-      addedEdges: [],
-      rewired: [],
-    });
-  }, [addedEdges, edges, emitEditResult, select, selected]);
+    removeCard(id);
+  }, [addedEdges, edges, emitEditResult, removeCard, select, selected]);
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -1137,10 +1220,67 @@ export function CanvasViewport({
       x: (rect.width / 2 - x) / scale,
       y: (rect.height / 2 - y) / scale,
     };
-    onDropCardRef.current?.(placeRequest.kind, point);
+    onDropCardRef.current?.(placeRequest.kind, point, "click");
     // 只认令牌变化：回调与视口状态不进依赖，避免每次渲染都落卡。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placeRequest?.token]);
+
+  /**
+   * 放置栏拖出（I89 U10）：指针被放置栏条目捕获，视口只能在窗口层面听。
+   * 落点判定用「在画布内且不在放置栏内」：拖出后又拖回放置栏即取消（U10 规则 3）。
+   */
+  useEffect(() => {
+    if (paletteDrag === null) return;
+    const rect = readRect();
+    if (rect === null) return;
+    const target = (clientX: number, clientY: number): boolean =>
+      isPointInRect(rect, clientX, clientY) &&
+      !isPointInRect(paletteDrag.source, clientX, clientY);
+    const handleMove = (event: PointerEvent): void => {
+      if (event.pointerId !== paletteDrag.pointerId) return;
+      if (!target(event.clientX, event.clientY)) {
+        setDropPoint(null);
+        return;
+      }
+      const point = worldPointOf(event.clientX, event.clientY);
+      if (point === null) return;
+      setDropPoint({
+        x: point.x - dropPreviewSize.w / 2,
+        y: point.y - dropPreviewSize.h / 2,
+      });
+    };
+    const handleUp = (event: PointerEvent): void => {
+      if (event.pointerId !== paletteDrag.pointerId) return;
+      setDropPoint(null);
+      if (target(event.clientX, event.clientY)) {
+        const point = worldPointOf(event.clientX, event.clientY);
+        if (point !== null) {
+          onDropCardRef.current?.(paletteDrag.kind, point, "drag");
+        }
+      }
+      onPaletteDragDoneRef.current?.();
+    };
+    const handleCancel = (event: PointerEvent): void => {
+      if (event.pointerId !== paletteDrag.pointerId) return;
+      setDropPoint(null);
+      onPaletteDragDoneRef.current?.();
+    };
+    window.addEventListener("pointermove", handleMove, true);
+    window.addEventListener("pointerup", handleUp, true);
+    window.addEventListener("pointercancel", handleCancel, true);
+    return () => {
+      window.removeEventListener("pointermove", handleMove, true);
+      window.removeEventListener("pointerup", handleUp, true);
+      window.removeEventListener("pointercancel", handleCancel, true);
+      setDropPoint(null);
+    };
+  }, [
+    paletteDrag,
+    dropPreviewSize.h,
+    dropPreviewSize.w,
+    readRect,
+    worldPointOf,
+  ]);
 
   /** 汇总列表点击定位（I69c §3.6）：目标盒子中心对齐视口中心，缩放不变。 */
   useEffect(() => {
@@ -1157,44 +1297,6 @@ export function CanvasViewport({
     // 只认令牌变化：视口状态与提交函数不进依赖，避免每次渲染都平移。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusRequest?.token]);
-
-  const handleDragOver = useCallback(
-    (event: React.DragEvent<HTMLDivElement>) => {
-      if (!event.dataTransfer.types.includes(CARD_KIND_MIME)) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
-      const point = worldPointOf(event.clientX, event.clientY);
-      if (point !== null) {
-        setDropPoint({
-          x: point.x - dropPreviewSize.w / 2,
-          y: point.y - dropPreviewSize.h / 2,
-        });
-      }
-    },
-    [dropPreviewSize.h, dropPreviewSize.w, worldPointOf],
-  );
-
-  const handleDragLeave = useCallback(
-    (event: React.DragEvent<HTMLDivElement>) => {
-      const next = event.relatedTarget;
-      if (next instanceof Node && event.currentTarget.contains(next)) return;
-      setDropPoint(null);
-    },
-    [],
-  );
-
-  const handleDrop = useCallback(
-    (event: React.DragEvent<HTMLDivElement>) => {
-      const kind = event.dataTransfer.getData(CARD_KIND_MIME);
-      if (kind === "") return;
-      event.preventDefault();
-      setDropPoint(null);
-      const point = worldPointOf(event.clientX, event.clientY);
-      if (point === null) return;
-      onDropCardRef.current?.(kind, point);
-    },
-    [worldPointOf],
-  );
 
   const worldStyle = {
     transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})`,
@@ -1230,9 +1332,6 @@ export function CanvasViewport({
         onPointerUp={endPointer}
         onPointerCancel={endPointer}
         onKeyDown={handleKeyDown}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
       >
         <div className={styles.grid} aria-hidden="true">
           <div className={styles.gridMinor} style={minorGridStyle} />

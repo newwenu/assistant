@@ -3,6 +3,33 @@ export interface Point {
   y: number;
 }
 
+/** 矩形快照：跨组件只传四条边，不传 `DOMRect` 实例。 */
+export interface RectLike {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * 放置栏拖出会话（I89 U10）：条目按下后位移越过阈值即进入拖出态，
+ * 画布视口接管指针、画落点预览，在画布内松手才落卡。
+ * 走指针而非 HTML5 拖放：Windows 上 Tauri 接管了 WebView2 的拖放处理器（I89 J19）。
+ */
+export interface PaletteDragOut {
+  kind: string;
+  pointerId: number;
+  /** 放置栏面板矩形：松手落在其中即取消，不落卡。 */
+  source: RectLike;
+}
+
+/**
+ * 落卡来源：`click` 是放置栏点击 / 回车，落点由视口中心给出（程序定）；
+ * `drag` 是拖出放置栏，落点由用户松手位置给出。
+ * 点击放置需要与上一张错开（否则连点会完全叠死），拖出必须落在松手处。
+ */
+export type PlaceSource = "click" | "drag";
+
 export interface CanvasBox {
   x: number;
   y: number;

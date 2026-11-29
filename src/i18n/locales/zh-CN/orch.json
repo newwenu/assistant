@@ -61,6 +61,18 @@
   "palette": {
     "title": "放置栏"
   },
+  "dock": {
+    "menu": "面板菜单",
+    "floating": "悬浮",
+    "left": "停靠左侧",
+    "right": "停靠右侧",
+    "bottom": "停靠底部",
+    "minimize": "收起面板",
+    "expand": "展开面板"
+  },
+  "paramPanel": {
+    "title": "参数面板"
+  },
   "toolbar": {
     "templates": "模板",
     "noTemplate": "暂无模板",
@@ -154,7 +166,7 @@
     "wallClockHint": "从发起到结束的实际上限，超时则本次运行失败、在跑节点被取消；清空即不设限",
     "maxNodesHint": "已发起节点数上限（含失败、不含跳过），达到后不再发起新节点；清空即不设限",
     "maxParallelHint": "同一时刻最多同时运行的节点数，超出的节点排队等待；清空取后端缺省 4",
-    "start": "发起",
+    "start": "保存并启动",
     "startFailed": "发起失败",
     "overviewTitle": "当前运行",
     "noRun": "未选中运行",

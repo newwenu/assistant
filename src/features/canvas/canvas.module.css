@@ -1083,12 +1083,11 @@
   pointer-events: none;
 }
 
-/* 放置栏：浮在画布左上角的竖条，不占栅格列、不进世界坐标。 */
+/* 放置栏：悬浮时贴停靠坞层左上，位移由外壳 transform 给出，不进世界坐标。 */
 .palette {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 2;
+  top: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   width: 200px;
@@ -1099,6 +1098,27 @@
   background: var(--ant-color-bg-container);
   box-shadow: var(--shadow-panel);
   overflow: hidden;
+}
+
+/* 拖动中的面板抬到拖动刻度，释放后回落到坞层刻度（I89 Z3）。 */
+.palette[data-dock-dragging="true"] {
+  z-index: var(--dock-z-drag);
+}
+
+/* 停靠态由区域排版：满宽、无浮层装饰、无位移（I89 L1 / L3）。 */
+.palette[data-dock-mode="docked"] {
+  position: static;
+  width: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 停靠态标题行也是拖动柄：按下即转悬浮并跟随指针（I89 U12 / C4）。 */
+.palette[data-dock-mode="docked"] .paletteHead {
+  cursor: grab;
 }
 
 /* 标题行兼任拖动柄：面板头部，与列表以分隔线分开，不参与条目悬浮效果。 */
@@ -1138,6 +1158,7 @@
 }
 
 .paletteTitle {
+  flex: 1 1 auto;
   min-width: 0;
   font-size: 12px;
   font-weight: 500;
@@ -1147,26 +1168,49 @@
   text-overflow: ellipsis;
 }
 
-/* 顶部菜单贴在标题行右端：不吃标题的省略空间，按下不触发标题行拖动。 */
-.paletteMenu {
+/* 顶部动作贴在标题行右端：不吃标题的省略空间，按下不触发标题行拖动。 */
+.paletteToggle {
   flex: none;
   margin-left: auto;
   color: var(--ant-color-text-secondary);
 }
 
-/* 收起后只剩标题行：宽度收到内容宽，标题行不再与列表以分隔线分开。 */
-.palette[data-dock-mode="collapsed"] {
-  width: auto;
-  max-width: 200px;
+.paletteMenu {
+  flex: none;
+  color: var(--ant-color-text-secondary);
 }
 
-.palette[data-dock-mode="collapsed"] .paletteHead {
-  border-bottom: none;
+/* 内容容器：面板自身的收起只是隐藏它，节点与内容状态都保留（I89 T8 / U13）。 */
+.paletteBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* 收起态是面板自己的功能：只剩标题行，高度收到标题行（I89 T8 / S6）。 */
+.palette[data-dock-minimized="true"] .paletteBody {
+  display: none;
+}
+
+.palette[data-dock-minimized="true"] .paletteHead {
+  border-bottom: 0;
+}
+
+/* 悬浮态收起后宽度收到内容宽；停靠态仍由区域排版满宽（I89 L1）。 */
+.palette[data-dock-minimized="true"] {
+  width: auto;
+  max-height: none;
+}
+
+.palette[data-dock-mode="docked"][data-dock-minimized="true"] {
+  width: 100%;
 }
 
 /* 条目区是唯一滚动容器；面板外壳不滚，头部随之固定。 */
 .paletteList {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 4px;
   min-height: 0;
@@ -1174,6 +1218,37 @@
   padding: 6px;
   list-style: none;
   overflow-y: auto;
+}
+
+/* 回收区（I89 T4 / C7）：内容区矩形即删除落点，只负责矩形与高亮。 */
+.paletteDrop {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.paletteDrop[data-trash-active="true"] {
+  background: var(--ant-color-error-bg);
+  box-shadow: inset 0 0 0 2px var(--ant-color-error);
+}
+
+/* 提示压在条目区之上：不吃指针，避免与拖拽落点判定抢事件（I89 U8）。 */
+.paletteTrashHint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 12px;
+  background: var(--ant-color-error-bg);
+  color: var(--ant-color-error);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .paletteItem {
@@ -1191,6 +1266,7 @@
   color: inherit;
   text-align: left;
   cursor: grab;
+  touch-action: none;
   overflow: hidden;
 }
 

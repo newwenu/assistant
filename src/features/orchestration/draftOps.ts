@@ -1,4 +1,5 @@
 import type { CanvasEditResult } from "../canvas/CanvasViewport";
+import type { PlaceSource } from "../canvas/types";
 import { CARD_METRICS } from "../canvas/presets/metrics";
 import type {
   TurnNodeParamsDto,
@@ -63,17 +64,15 @@ export interface PlaceNodeInput {
   kind: string;
   /** 落点世界坐标：卡片中心对齐指针位置。 */
   point: WorkflowPositionDto;
+  /** 落卡来源：`click` 走错位放置，`drag` 落点即位置；缺省按 `drag`。 */
+  source?: PlaceSource;
 }
 
-/** 放置避让的网格步长：卡片尺寸 + 间距，与视图派生同一组度量（不另立常量）。 */
-const PLACE_STEP_X = CARD_METRICS.cellW + CARD_METRICS.gap;
-const PLACE_STEP_Y = CARD_METRICS.cellH + CARD_METRICS.gap;
-
 /**
- * 放置避让的环形半径上限：最远候选离落点 3 个网格步，仍在常见视口内。
- * 不读视口、不读 DOM——换算「落点 → 视口」属视口数学，不在本函数职责内。
+ * 点击放置的错位步长：点击 / 回车的落点恒为视口中心，连点会完全叠死；
+ * 每多一张压在落点上的卡片就沿右下错开这么多，形成可辨认的阶梯。
  */
-const MAX_PLACE_RADIUS = 3;
+const CLICK_PLACE_OFFSET = 24;
 
 interface CardRect {
   readonly x: number;
@@ -88,71 +87,35 @@ function overlaps(a: CardRect, b: CardRect): boolean {
   );
 }
 
-function freeOf(
+/**
+ * 落在该位置的已落位卡片数：点击错位按它取步数，纯函数、确定序、无随机。
+ * 只统计「与落点矩形相交」的卡片，不寻找空位——这不是避让，只是错开叠放。
+ */
+function stackCountOf(
   position: WorkflowPositionDto,
-  taken: readonly CardRect[],
-): boolean {
+  layout: WorkflowLayoutDto,
+): number {
   const box: CardRect = {
     x: position.x,
     y: position.y,
     w: CARD_METRICS.cellW,
     h: CARD_METRICS.cellH,
   };
-  return !taken.some((other) => overlaps(box, other));
-}
-
-/**
- * 同半径的环形偏移，按「右 → 下 → 左 → 上」固定顺序展开：
- * 连续放置优先向右、向下生长，不往视口左上角堆（那里更容易落到视口外）。
- */
-function ringOffsets(radius: number): ReadonlyArray<readonly [number, number]> {
-  const offsets: Array<readonly [number, number]> = [];
-  for (let dy = 0; dy <= radius; dy += 1) offsets.push([radius, dy]);
-  for (let dy = -1; dy >= -radius; dy -= 1) offsets.push([radius, dy]);
-  for (let dx = radius - 1; dx >= -radius; dx -= 1) offsets.push([dx, radius]);
-  for (let dy = radius - 1; dy >= -radius; dy -= 1) offsets.push([-radius, dy]);
-  for (let dx = -radius + 1; dx <= radius - 1; dx += 1) {
-    offsets.push([dx, -radius]);
-  }
-  return offsets;
-}
-
-/**
- * 落点避让（§3.5 放置）：落点空着就用落点；被占则从落点所在网格按环形
- * 由近到远找第一个不与任何已放置卡片重叠的网格位。纯函数、确定序、无随机。
- * 半径上限 `MAX_PLACE_RADIUS`：穷尽后停在落点，允许与已占卡片重叠——
- * 不把卡片推到世界坐标深处（画布不自动滚动，用户没有回看入口）。
- */
-export function freePositionOf(
-  desired: WorkflowPositionDto,
-  taken: readonly CardRect[],
-): WorkflowPositionDto {
-  if (freeOf(desired, taken)) return desired;
-  for (let radius = 1; radius <= MAX_PLACE_RADIUS; radius += 1) {
-    for (const [dx, dy] of ringOffsets(radius)) {
-      const candidate: WorkflowPositionDto = {
-        x: desired.x + dx * PLACE_STEP_X,
-        y: desired.y + dy * PLACE_STEP_Y,
-      };
-      if (freeOf(candidate, taken)) return candidate;
-    }
-  }
-  return desired;
-}
-
-/** 已落位卡片盒：只用于放置避让，不进任何视图或模板字段。 */
-function takenRectsOf(layout: WorkflowLayoutDto): CardRect[] {
-  return Object.values(layout.positions).map((position) => ({
-    x: position.x,
-    y: position.y,
-    w: CARD_METRICS.cellW,
-    h: CARD_METRICS.cellH,
-  }));
+  return Object.values(layout.positions).filter((other) =>
+    overlaps(box, {
+      x: other.x,
+      y: other.y,
+      w: CARD_METRICS.cellW,
+      h: CARD_METRICS.cellH,
+    }),
+  ).length;
 }
 
 /**
  * 放置栏落卡：类别只取 `turn` / `hitl`，其余原样返回（调用方不生成未知类别）。
- * 落点空着就按落点（卡片中心对齐指针）；被占则就近找空位，避免连续放置重叠。
+ * 拖出（`drag`）落点即位置：松手处就是卡片出现处，不做任何避让。
+ * 点击 / 回车（`click`）落点由视口中心给出，按压在落点上的卡片数沿右下错开
+ * `CLICK_PLACE_OFFSET` 的整数倍，避免连点完全叠死。
  * 每次放置都生成全模板唯一 id。
  */
 export function placeNode(
@@ -175,7 +138,12 @@ export function placeNode(
     x: input.point.x - CARD_METRICS.cellW / 2,
     y: input.point.y - CARD_METRICS.cellH / 2,
   };
-  const position = freePositionOf(desired, takenRectsOf(draft.layout));
+  const stacked =
+    input.source === "click" ? stackCountOf(desired, draft.layout) : 0;
+  const position: WorkflowPositionDto = {
+    x: desired.x + stacked * CLICK_PLACE_OFFSET,
+    y: desired.y + stacked * CLICK_PLACE_OFFSET,
+  };
   return {
     ...draft,
     spec: { ...draft.spec, nodes: [...draft.spec.nodes, node] },
