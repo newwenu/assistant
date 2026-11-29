@@ -3,7 +3,7 @@
 // `RunLedger` 签名不因落库而改变，编排层其余逻辑不感知实现差异。
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::Instant;
 
 use assistant_storage::orchestration as store;
@@ -63,23 +63,6 @@ pub trait RunLedger: Send + Sync {
     fn save_node_run(&self, node: &NodeRunRecord) -> Result<(), LedgerError>;
     fn get_run(&self, run_id: &str) -> Result<Option<RunRecord>, LedgerError>;
     fn list_node_runs(&self, run_id: &str) -> Result<Vec<NodeRunRecord>, LedgerError>;
-    /// 过滤查询（wire `list_workflow_runs`）：`None` = 该条件不过滤，`limit` 由调用方收敛。
-    fn list_runs(
-        &self,
-        template_id: Option<&str>,
-        origin_conversation_id: Option<&str>,
-        limit: i64,
-    ) -> Result<Vec<RunRecord>, LedgerError>;
-    /// 幂等键查既有 run（§8.3）：发起前置查，命中即不产生新 run。
-    fn find_run_by_key(
-        &self,
-        template_id: &str,
-        origin_conversation_id: &str,
-        client_run_key: &str,
-    ) -> Result<Option<RunRecord>, LedgerError>;
-    /// 只读：`messages.status`（闭集 `streaming` / `completed` / `interrupted` / `failed`）。
-    /// `reconcile` 的第二处事实来源（§8.7）；`None` = 消息行已删除或未知，校正按「未知」不动。
-    fn message_status(&self, message_id: &str) -> Result<Option<String>, LedgerError>;
 }
 
 /// R0 内存台账：串行 run 的可验收实现，键控与将来 SQLite 版一致。
@@ -87,20 +70,11 @@ pub trait RunLedger: Send + Sync {
 pub struct MemoryLedger {
     runs: Mutex<BTreeMap<String, RunRecord>>,
     nodes: Mutex<BTreeMap<(String, String), NodeRunRecord>>,
-    statuses: Mutex<BTreeMap<String, String>>,
 }
 
 impl MemoryLedger {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// 测试注入消息状态：`MemoryLedger` 没有 `messages` 表，`reconcile` 的读通道靠这里喂。
-    pub fn set_message_status(&self, message_id: &str, status: &str) {
-        self.statuses
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(message_id.to_string(), status.to_string());
     }
 
     fn runs(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, RunRecord>> {
@@ -147,54 +121,6 @@ impl RunLedger for MemoryLedger {
             .map(|(_, rec)| rec.clone())
             .collect())
     }
-
-    fn list_runs(
-        &self,
-        template_id: Option<&str>,
-        origin_conversation_id: Option<&str>,
-        limit: i64,
-    ) -> Result<Vec<RunRecord>, LedgerError> {
-        let mut runs: Vec<RunRecord> = self
-            .runs()
-            .values()
-            .filter(|rec| template_id.is_none_or(|id| rec.template_id == id))
-            .filter(|rec| origin_conversation_id.is_none_or(|id| rec.origin_conversation_id == id))
-            .cloned()
-            .collect();
-        runs.sort_by(|a, b| {
-            b.started_at
-                .cmp(&a.started_at)
-                .then_with(|| a.id.cmp(&b.id))
-        });
-        runs.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
-        Ok(runs)
-    }
-
-    fn find_run_by_key(
-        &self,
-        template_id: &str,
-        origin_conversation_id: &str,
-        client_run_key: &str,
-    ) -> Result<Option<RunRecord>, LedgerError> {
-        Ok(self
-            .runs()
-            .values()
-            .find(|rec| {
-                rec.template_id == template_id
-                    && rec.origin_conversation_id == origin_conversation_id
-                    && rec.client_run_key.as_deref() == Some(client_run_key)
-            })
-            .cloned())
-    }
-
-    fn message_status(&self, message_id: &str) -> Result<Option<String>, LedgerError> {
-        Ok(self
-            .statuses
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(message_id)
-            .cloned())
-    }
 }
 
 /// 落库版台账：与 `MemoryLedger` 键控完全一致，只把行写进 `assistant-storage` 三表。
@@ -228,11 +154,6 @@ impl StorageLedger {
     ) -> Result<Vec<String>, LedgerError> {
         let now = self.now_ms();
         self.call(|conn| store::recover_orphaned(conn, now, is_busy))
-    }
-
-    /// 连接句柄：模板存储与台账共用同一份连接，不另开库。
-    pub fn conn(&self) -> SharedConn {
-        Arc::clone(&self.conn)
     }
 
     fn call<T>(&self, f: impl FnOnce(&store::Conn) -> Result<T, String>) -> Result<T, LedgerError> {
@@ -276,40 +197,6 @@ impl RunLedger for StorageLedger {
     fn list_node_runs(&self, run_id: &str) -> Result<Vec<NodeRunRecord>, LedgerError> {
         let rows = self.call(|conn| store::list_node_runs(conn, run_id))?;
         rows.into_iter().map(node_record).collect()
-    }
-
-    fn list_runs(
-        &self,
-        template_id: Option<&str>,
-        origin_conversation_id: Option<&str>,
-        limit: i64,
-    ) -> Result<Vec<RunRecord>, LedgerError> {
-        let rows =
-            self.call(|conn| store::list_runs(conn, template_id, origin_conversation_id, limit))?;
-        rows.into_iter().map(run_record).collect()
-    }
-
-    fn find_run_by_key(
-        &self,
-        template_id: &str,
-        origin_conversation_id: &str,
-        client_run_key: &str,
-    ) -> Result<Option<RunRecord>, LedgerError> {
-        let row = self.call(|conn| {
-            store::find_run_by_key(
-                conn,
-                template_id,
-                origin_conversation_id,
-                Some(client_run_key),
-            )
-        })?;
-        row.map(run_record).transpose()
-    }
-
-    fn message_status(&self, message_id: &str) -> Result<Option<String>, LedgerError> {
-        self.call(|conn| {
-            assistant_storage::conversations::msg_ops::get_message_status(conn, message_id)
-        })
     }
 }
 

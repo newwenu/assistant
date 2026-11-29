@@ -11,7 +11,7 @@
 | [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器、工具临时区所有者、后台任务关闭记录 | 86 |
 | [vault/](./vault/) | 密码箱：密钥体系、条目加密、同步、审计、生物识别、恢复与 IPC 契约、审计摄取 | 39 |
 | [chat/](./chat/) | 对话与消息链路：服务拆分、流事件、历史、分支、重试、附件/多模态、截图提问、Token Usage、对话视图区域化与滚动 | 36 |
-| [ui/](./ui/) | Orb、主窗口与 mini 模式、设置系统、i18n、Mascot、时钟与布局、观测画布与存储管理器、Provider 设置页、存储条目统计/目录/管理弹窗、Orb 引擎几何、派生缓存整目录清空 | 54 |
+| [ui/](./ui/) | Orb、主窗口与 mini 模式、设置系统、i18n、Mascot、时钟与布局、观测画布与存储管理器、Provider 设置页、存储条目统计/目录/管理弹窗、Orb 引擎几何 | 53 |
 | [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没、启动分层、可选功能二进制编译、串口调试特性、受管目录配置基根、应用启动分析 | 51 |
 
 ## 文档清单
@@ -192,7 +192,7 @@
 | [`I35-screenshot-qa-spec.md`](./chat/I35-screenshot-qa-spec.md) | achievement10 | I35 — 截屏提问规格（rev11 已实现；§11.3 手动验收待执行） |
 | [`I48-chat-region-layout-and-scroll-spec.md`](./chat/I48-chat-region-layout-and-scroll-spec.md) | store | I48 — 对话视图区域化与滚动意图 实施规格（S1a–S3 已实施） |
 
-### ui/ (54)
+### ui/ (53)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -249,7 +249,6 @@
 | [`I85-storage-entry-manage-dialog-spec.md`](./ui/I85-storage-entry-manage-dialog-spec.md) | store | I85 — 存储条目管理弹窗规格（单一入口） |
 | [`I86-orb-engine-driven-geometry-spec.md`](./ui/I86-orb-engine-driven-geometry-spec.md) | store | I86 — Orb 引擎驱动的窗口几何规格 |
 | [`I86-orb-engine-driven-geometry-tasklist.md`](./ui/I86-orb-engine-driven-geometry-tasklist.md) | store | I86 — Orb 引擎驱动几何任务清单 |
-| [`quicktask-derived-cache-full-clear-spec.md`](./ui/quicktask-derived-cache-full-clear-spec.md) | store | quicktask — 派生缓存改为整目录清空（PDF 文本侧车） |
 
 ### infra/ (51)
 

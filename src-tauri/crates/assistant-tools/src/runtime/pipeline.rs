@@ -58,9 +58,6 @@ pub struct ToolOutcome {
     pub stage: PipelineStage,
     /// 校验阶段的「不可改写绕过」标记，供上层决定是否允许模型改输入重试。
     pub blocks_input_rewrite: bool,
-    /// 用户主动拒绝审批的事实（与策略拒绝、审批超时分开）：
-    /// 上层据此区分「换个做法还能继续」与「确定性失败」。
-    pub rejected_by_user: bool,
     pub result: ToolResult,
     /// 回填模型的文本：落盘后为引用 + 预览，否则为原始回填文本。
     pub assistant_text: String,
@@ -452,7 +449,7 @@ impl ToolPipeline {
                     Some(reason) => format!("rejected by user: {}", reason),
                     None => "rejected by user".to_string(),
                 };
-                let mut outcome = ToolOutcome::new(
+                return ToolOutcome::new(
                     call,
                     PipelineStage::Gateway,
                     ToolResult::from_exec_error_kind(
@@ -461,8 +458,6 @@ impl ToolPipeline {
                         message,
                     ),
                 );
-                outcome.rejected_by_user = true;
-                return outcome;
             }
             // 超时不是「用户拒绝」：打 `Timeout` 标并给出「无人应答」的文案，
             // 否则模型会误判用户意图（把「不在场」理解成「不同意」）。
@@ -552,7 +547,6 @@ impl ToolOutcome {
             tool_name: call.tool_name.clone(),
             stage,
             blocks_input_rewrite: false,
-            rejected_by_user: false,
             result,
             assistant_text,
             persisted,

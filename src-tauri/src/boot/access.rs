@@ -35,18 +35,6 @@ pub fn tools(app: &AppHandle) -> Result<Arc<assistant_tools::ToolRegistry>, CapE
     typed(slot(app, "tool_runtime")?, "tool_runtime")
 }
 
-/// 编排器：命令层只经本访问器取实例，不得按命令新建（控制块须进程内唯一）。
-pub fn orchestration(app: &AppHandle) -> Result<Arc<assistant_orchestrator::Orchestrator>, CapErr> {
-    typed(slot(app, "orchestration")?, "orchestration")
-}
-
-/// 台账：编排器与命令层共用同一份实例（`Arc` 同一指针）。
-pub fn orchestration_ledger(
-    app: &AppHandle,
-) -> Result<Arc<assistant_orchestrator::StorageLedger>, CapErr> {
-    typed(slot(app, "orchestration_ledger")?, "orchestration_ledger")
-}
-
 pub fn tool_exec(app: &AppHandle) -> Result<Arc<crate::adapters::PipelineToolExecution>, CapErr> {
     typed(slot(app, "tool_exec")?, "tool_exec")
 }

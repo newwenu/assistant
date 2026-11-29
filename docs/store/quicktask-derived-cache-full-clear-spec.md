@@ -4,9 +4,9 @@
 |---|---|
 | 状态 | 已实施（清单 11 项全勾；`cargo test` / `cargo check --all-targets` / `npm run check` 全绿） |
 | 日期 | 2026-11-27 |
-| 类型 | 简易规格（quicktask，命名与清单规则见 [doc-naming-spec](../../store/doc-naming-spec.md) §7） |
+| 类型 | 简易规格（quicktask，命名与清单规则见 [doc-naming-spec](./doc-naming-spec.md) §7） |
 | 适用性 | 满足 §7：① 单一议题（`E2` 清理语义从「只删孤儿」改为「整目录清空」）；② 无跨层契约变更（不改 DTO、不跑 `contract:gen`、不动构建链）；③ 无新增依赖；④ 源码目录 3 个（`assistant-storage`、`cmd/storage`、`app_dirs` 仅注释一行），测试、文案与文档目录按 §7 不计入；⑤ 内联清单 11 项 ≤ 15 |
-| 依据 | [CODE-REVIEW-PRINCIPLE](../../principle/CODE-REVIEW-PRINCIPLE.md) D1（确定行为）、D4（无双实现）、D5（一致性收敛到单点）、D6（文档与代码一致）、D8（缓存生命周期）；[CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)（owner 边界） |
+| 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D1（确定行为）、D4（无双实现）、D5（一致性收敛到单点）、D6（文档与代码一致）、D8（缓存生命周期）；[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（owner 边界） |
 | 关联 | I61 存储管理器规格（已归档）的 `E2` 原始设计；I79 存储条目异步统计规格（已归档）`E2` 采样档与失效理由；I81 存储条目打开目录规格（已归档）§3.2 `E2` 可开目录；I85 存储条目管理弹窗规格（已归档）§5.4 清理弹窗 |
 | 影响范围 | 后端：`src-tauri/crates/assistant-storage/src/attachment_store.rs`（及其 `tests/attachment_store.rs`）、`src-tauri/src/cmd/storage/reclaim/executors.rs`、`src-tauri/src/cmd/storage/sample/rows.rs`、`src-tauri/src/app_dirs/registry.rs`（仅注释）、`src-tauri/tests/storage_reclaim.rs`。文案与文档：`src/i18n/locales/{zh-CN,en-US}.json`、`docs/ARCHITECTURE.md`、`I79-storage-entry-stats-mode-spec.md`（已归档）。**不改** DTO、不跑 `contract:gen`、不改前端组件 |
 | 一句话 | `attachments/derived` 是**可重建的缓存**，清理动作改为「清空整个目录」而不是「只删找不到基附件的孤儿侧车」；可回收量与执行侧同源为整目录字节 |

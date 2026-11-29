@@ -16,8 +16,6 @@ function CanvasLabelImpl({ label }: CanvasLabelProps) {
       className={styles.label}
       data-tone={label.tone ?? "default"}
       data-frame={label.frame === true}
-      data-issue={label.issue !== undefined}
-      title={label.issue}
       style={{
         left: label.box.x,
         top: label.box.y,

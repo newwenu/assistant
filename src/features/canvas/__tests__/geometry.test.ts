@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  anchorOf,
-  anchorsOf,
-  edgeGeometryOf,
-  routeOf,
-} from "@/features/canvas/geometry";
+import { anchorOf, edgeGeometryOf } from "@/features/canvas/geometry";
 import type { CanvasBox } from "@/features/canvas/types";
 
 const a: CanvasBox = { x: 0, y: 24, w: 132, h: 78 };
@@ -22,125 +17,103 @@ describe("anchorOf", () => {
   });
 });
 
-describe("routeOf", () => {
-  it("covers the four quadrants", () => {
-    expect(routeOf(a, b)).toBe("horizontal");
-    expect(routeOf(a, c)).toBe("horizontal");
-    expect(routeOf(c, d)).toBe("vertical");
-    expect(routeOf(d, a)).toBe("outer-track");
-  });
-
-  it("routes a target above the source around the outer track", () => {
-    const above: CanvasBox = { x: 0, y: -100, w: 132, h: 78 };
-    expect(routeOf(a, above)).toBe("outer-track");
-  });
-
-  it("picks the main axis by gap size when the target is right and below", () => {
-    const wide: CanvasBox = { x: 300, y: 110, w: 132, h: 78 };
-    const tall: CanvasBox = { x: 140, y: 200, w: 132, h: 78 };
-    expect(routeOf(a, wide)).toBe("horizontal");
-    expect(routeOf(a, tall)).toBe("vertical");
-  });
-
-  it("falls back to the centre displacement when boxes overlap", () => {
-    const overlap: CanvasBox = { x: 60, y: 60, w: 132, h: 78 };
-    expect(routeOf(a, overlap)).toBe("horizontal");
-  });
-});
-
-describe("anchorsOf", () => {
-  it("derives sides from the relative position, not a route table", () => {
-    expect(anchorsOf(a, b)).toEqual({ source: "right", target: "left" });
-    expect(anchorsOf(c, d)).toEqual({ source: "bottom", target: "top" });
-    const left: CanvasBox = { x: -300, y: 40, w: 132, h: 78 };
-    const above: CanvasBox = { x: 0, y: -100, w: 132, h: 78 };
-    expect(anchorsOf(a, left)).toEqual({ source: "top", target: "top" });
-    expect(anchorsOf(a, above)).toEqual({ source: "left", target: "left" });
-  });
-});
-
 describe("edgeGeometryOf", () => {
   it("draws a horizontal edge from the right border to the left border", () => {
     const geometry = edgeGeometryOf(a, b, "horizontal", gutter);
 
-    expect(geometry.d).toBe("M 132 63 L 140 63");
-    expect(geometry.arrow).toEqual({ x: 140, y: 63, angle: 0 });
+    expect(geometry.segments).toEqual([{ x: 132, y: 62.5, w: 8, h: 1 }]);
+    expect(geometry.arrow).toEqual({ x: 140, y: 63, direction: "right" });
   });
 
   it("draws a vertical edge from the bottom border to the top border", () => {
     const geometry = edgeGeometryOf(c, d, "vertical", gutter);
 
-    expect(geometry.d).toBe("M 486 102 L 486 110");
-    expect(geometry.arrow).toEqual({ x: 486, y: 110, angle: 90 });
+    expect(geometry.segments).toEqual([{ x: 485.5, y: 102, w: 1, h: 8 }]);
+    expect(geometry.arrow).toEqual({ x: 486, y: 110, direction: "down" });
   });
 
-  it("adds a rounded three-segment dogleg for an offset horizontal pair", () => {
-    const offset: CanvasBox = { x: 140, y: 110, w: 132, h: 78 };
-    const geometry = edgeGeometryOf(a, offset, "horizontal", gutter);
-
-    expect(geometry.d.startsWith("M 132 63")).toBe(true);
-    expect(geometry.d.endsWith("L 140 149")).toBe(true);
-    expect(geometry.d.match(/ Q /g)).toHaveLength(2);
-    expect(geometry.arrow).toEqual({ x: 140, y: 149, angle: 0 });
-  });
-
-  it("adds a rounded three-segment dogleg for an offset vertical pair", () => {
-    const offset: CanvasBox = { x: 430, y: 200, w: 132, h: 78 };
-    const geometry = edgeGeometryOf(c, offset, "vertical", gutter);
-
-    expect(geometry.d.startsWith("M 486 102")).toBe(true);
-    expect(geometry.d.endsWith("L 496 200")).toBe(true);
-    expect(geometry.d.match(/ Q /g)).toHaveLength(2);
-    expect(geometry.arrow).toEqual({ x: 496, y: 200, angle: 90 });
-  });
-
-  it("routes the outer track above the two-box bounding box", () => {
+  it("routes the outer track around the loop gutter", () => {
     const geometry = edgeGeometryOf(d, a, "outer-track", gutter);
 
-    expect(geometry.d).toBe(
-      "M 486 110 L 486 16 Q 486 8 478 8 L 74 8 Q 66 8 66 16 L 66 24",
-    );
-    expect(geometry.arrow).toEqual({ x: 66, y: 24, angle: 90 });
+    expect(geometry.segments).toEqual([
+      { x: 551.5, y: 16, w: 1, h: 94 },
+      { x: 0, y: 15.5, w: 552, h: 1 },
+      { x: 0, y: 16, w: 1, h: 8 },
+    ]);
+    expect(geometry.arrow).toEqual({ x: 0, y: 16, direction: "left" });
   });
 
-  it("routes the outer track beside the two-box bounding box when the target is above", () => {
-    const above: CanvasBox = { x: 0, y: -100, w: 132, h: 78 };
-    const geometry = edgeGeometryOf(a, above, "outer-track", gutter);
-
-    expect(geometry.d).toBe(
-      "M 0 63 L -8 63 Q -16 63 -16 55 L -16 -53 Q -16 -61 -8 -61 L 0 -61",
+  it("derives the endpoints from the box anchors", () => {
+    const horizontal = edgeGeometryOf(a, b, "horizontal", gutter);
+    expect(horizontal.segments[0]).toEqual(
+      expect.objectContaining({
+        x: anchorOf(a, "right").x,
+        y: anchorOf(a, "right").y - 0.5,
+      }),
     );
-    expect(geometry.arrow).toEqual({ x: 0, y: -61, angle: 0 });
+    expect(horizontal.arrow).toEqual({
+      x: anchorOf(b, "left").x,
+      y: anchorOf(b, "left").y,
+      direction: "right",
+    });
+
+    const vertical = edgeGeometryOf(c, d, "vertical", gutter);
+    expect(vertical.segments[0]).toEqual(
+      expect.objectContaining({
+        x: anchorOf(c, "bottom").x - 0.5,
+        y: anchorOf(c, "bottom").y,
+      }),
+    );
+    expect(vertical.arrow).toEqual({
+      x: anchorOf(d, "top").x,
+      y: anchorOf(d, "top").y,
+      direction: "down",
+    });
+
+    const outer = edgeGeometryOf(d, a, "outer-track", gutter);
+    expect(outer.segments[0].x).toBe(anchorOf(d, "right").x - 0.5);
+    expect(outer.segments[2].x).toBe(anchorOf(a, "left").x);
+    expect(outer.arrow).toEqual({
+      x: anchorOf(a, "left").x,
+      y: gutter,
+      direction: "left",
+    });
   });
 
-  it("starts at the source anchor and ends at the target anchor in every quadrant", () => {
-    const rightBelow: CanvasBox = { x: 300, y: 200, w: 132, h: 78 };
-    const right: CanvasBox = { x: 300, y: 40, w: 132, h: 78 };
-    const leftAbove: CanvasBox = { x: -300, y: -200, w: 132, h: 78 };
-    const left: CanvasBox = { x: -300, y: 40, w: 132, h: 78 };
-    const above: CanvasBox = { x: 0, y: -200, w: 132, h: 78 };
-    const below: CanvasBox = { x: 0, y: 200, w: 132, h: 78 };
-    const cases = [rightBelow, right, leftAbove, left, above, below];
+  it("keeps both ends of every segment on a box border within half a pixel", () => {
+    const cases = [
+      { route: "horizontal", from: a, to: b },
+      { route: "vertical", from: c, to: d },
+      { route: "outer-track", from: d, to: a },
+    ] as const;
 
-    for (const to of cases) {
-      const route = routeOf(a, to);
-      const anchors = anchorsOf(a, to);
-      const source = anchorOf(a, anchors.source);
-      const target = anchorOf(to, anchors.target);
-      const geometry = edgeGeometryOf(a, to, route, gutter);
+    const near = (value: number, target: number) =>
+      Math.abs(value - target) <= 0.5;
 
-      expect(geometry.d.startsWith(`M ${source.x} ${source.y}`)).toBe(true);
-      expect(geometry.d.endsWith(`L ${target.x} ${target.y}`)).toBe(true);
-      expect(geometry.arrow.x).toBe(target.x);
-      expect(geometry.arrow.y).toBe(target.y);
-      expect(Number.isFinite(geometry.arrow.angle)).toBe(true);
+    for (const { route, from, to } of cases) {
+      const geometry = edgeGeometryOf(from, to, route, gutter);
+      const first = geometry.segments[0];
+      const last = geometry.segments[geometry.segments.length - 1];
+
+      const firstOnFrom =
+        near(first.x, from.x + from.w) || near(first.y, from.y + from.h);
+      const lastOnTo =
+        near(last.x, to.x) ||
+        near(last.x + last.w, to.x) ||
+        near(last.y, to.y) ||
+        near(last.y + last.h, to.y);
+
+      expect(firstOnFrom).toBe(true);
+      expect(lastOnTo).toBe(true);
     }
   });
 
-  it("never places the path inside either endpoint box", () => {
+  it("never places a segment centre inside either endpoint box", () => {
     const geometry = edgeGeometryOf(a, b, "horizontal", gutter);
+    const segment = geometry.segments[0];
 
-    expect(geometry.d.startsWith(`M ${a.x + a.w} `)).toBe(true);
-    expect(geometry.d.endsWith(`L ${b.x} ${b.y + b.h / 2}`)).toBe(true);
+    expect(segment.x).toBeGreaterThanOrEqual(a.x + a.w);
+    expect(segment.x).toBeLessThanOrEqual(b.x);
+    expect(segment.w).toBeGreaterThan(0);
   });
 });

@@ -37,21 +37,6 @@ fn result(
         is_error,
         stage,
         error_kind: kind,
-        rejected_by_user: false,
-        confirmation_wait_ms: None,
-    }
-}
-
-/// 用户主动拒绝：`(Gateway, Denied)` 且 `rejected_by_user = true`。
-fn user_rejected(tool: &str) -> ToolExecResult {
-    ToolExecResult {
-        call_id: format!("call-{tool}"),
-        tool_name: tool.to_string(),
-        content: "rejected by user: nope".to_string(),
-        is_error: true,
-        stage: ToolStage::Gateway,
-        error_kind: Some(ToolErrorClass::Denied),
-        rejected_by_user: true,
         confirmation_wait_ms: None,
     }
 }
@@ -83,67 +68,48 @@ fn p4_chain_matches_declared_order() {
 #[test]
 fn failure_classification_matches_d25_table() {
     assert_eq!(
-        classify_failure(ToolStage::Find, Some(ToolErrorClass::Internal), false),
+        classify_failure(ToolStage::Find, Some(ToolErrorClass::Internal)),
         Some(FailureClass::Validation)
     );
     assert_eq!(
-        classify_failure(ToolStage::Validate, Some(ToolErrorClass::Business), false),
+        classify_failure(ToolStage::Validate, Some(ToolErrorClass::Business)),
         Some(FailureClass::Validation)
     );
     assert_eq!(
-        classify_failure(ToolStage::Gateway, Some(ToolErrorClass::Denied), false),
+        classify_failure(ToolStage::Gateway, Some(ToolErrorClass::Denied)),
         Some(FailureClass::Permission)
     );
     assert_eq!(
-        classify_failure(ToolStage::Gateway, Some(ToolErrorClass::Internal), false),
+        classify_failure(ToolStage::Gateway, Some(ToolErrorClass::Internal)),
         Some(FailureClass::Transient)
     );
     assert_eq!(
-        classify_failure(ToolStage::Execute, Some(ToolErrorClass::Timeout), false),
+        classify_failure(ToolStage::Execute, Some(ToolErrorClass::Timeout)),
         Some(FailureClass::UncertainSideEffect)
     );
     assert_eq!(
-        classify_failure(ToolStage::Execute, Some(ToolErrorClass::Business), false),
+        classify_failure(ToolStage::Execute, Some(ToolErrorClass::Business)),
         Some(FailureClass::Validation)
     );
     assert_eq!(
-        classify_failure(ToolStage::Execute, Some(ToolErrorClass::Internal), false),
+        classify_failure(ToolStage::Execute, Some(ToolErrorClass::Internal)),
         Some(FailureClass::Transient)
     );
     assert_eq!(
-        classify_failure(ToolStage::Persist, Some(ToolErrorClass::Internal), false),
+        classify_failure(ToolStage::Persist, Some(ToolErrorClass::Internal)),
         None
     );
     assert_eq!(
-        classify_failure(ToolStage::Execute, Some(ToolErrorClass::Cancelled), false),
+        classify_failure(ToolStage::Execute, Some(ToolErrorClass::Cancelled)),
         None
     );
-    assert_eq!(classify_failure(ToolStage::Execute, None, false), None);
-}
-
-#[test]
-fn user_rejection_has_its_own_class() {
-    // 同一个 `(Gateway, Denied)`，只有「用户主动拒绝」才换成 UserRejected。
-    assert_eq!(
-        classify_failure(ToolStage::Gateway, Some(ToolErrorClass::Denied), true),
-        Some(FailureClass::UserRejected)
-    );
-    // 其余组合不受 `rejected_by_user` 影响（该事实只可能出现在网关拒绝路径）。
-    assert_eq!(
-        classify_failure(ToolStage::Execute, Some(ToolErrorClass::Business), true),
-        Some(FailureClass::Validation)
-    );
-    assert_eq!(
-        classify_failure(ToolStage::Execute, Some(ToolErrorClass::Cancelled), true),
-        None
-    );
+    assert_eq!(classify_failure(ToolStage::Execute, None), None);
 }
 
 #[test]
 fn retry_budgets_match_d25_table() {
     assert_eq!(FailureClass::Validation.retry_budget(), 1);
     assert_eq!(FailureClass::Permission.retry_budget(), 0);
-    assert_eq!(FailureClass::UserRejected.retry_budget(), 1);
     assert_eq!(FailureClass::Transient.retry_budget(), 2);
     assert_eq!(FailureClass::UncertainSideEffect.retry_budget(), 1);
 }
@@ -324,55 +290,6 @@ async fn permission_denial_halts_on_first_failure() {
             assert_eq!(middleware, "repeated-failure");
             assert!(reason.contains("write"));
             assert!(!reason.contains("repeated-failure"));
-        }
-        other => panic!("期望 StopTurn，实际 {other:?}"),
-    }
-}
-
-#[tokio::test]
-async fn user_rejection_nudges_instead_of_halting() {
-    let chain = MiddlewareChain::p4(6);
-    let ctx = ctx();
-    let mut res = user_rejected("write");
-    let _ = run_after_tool(&chain, &mut res, "fp", "write").await;
-
-    let nudges = chain.take_pending_nudges();
-    assert_eq!(nudges.len(), 1, "用户拒绝首次必须给出提示");
-    assert!(
-        nudges[0].contains("用户拒绝了工具 write"),
-        "提示必须点明用户拒绝：{}",
-        nudges[0]
-    );
-    assert!(
-        nudges[0].contains("不要重试同一目标"),
-        "提示必须要求换做法：{}",
-        nudges[0]
-    );
-    assert_eq!(
-        chain.after_iteration(&ctx).await,
-        MiddlewareOutcome::Continue,
-        "用户拒绝不得直接停轮"
-    );
-}
-
-#[tokio::test]
-async fn second_user_rejection_halts_with_dedicated_summary() {
-    let chain = MiddlewareChain::p4(6);
-    let ctx = ctx();
-    let mut first = user_rejected("write");
-    let _ = run_after_tool(&chain, &mut first, "fp", "write").await;
-    let _ = chain.after_iteration(&ctx).await;
-
-    let mut second = user_rejected("write");
-    let _ = run_after_tool(&chain, &mut second, "fp", "write").await;
-    match chain.after_iteration(&ctx).await {
-        MiddlewareOutcome::StopTurn { middleware, reason } => {
-            assert_eq!(middleware, "repeated-failure");
-            assert_eq!(reason, "你已拒绝工具 write 的调用 2 次，本轮到此结束。");
-            assert!(
-                !reason.contains("rejected by user"),
-                "拒绝理由已在 tool 行，halt 文案不得复述：{reason}"
-            );
         }
         other => panic!("期望 StopTurn，实际 {other:?}"),
     }

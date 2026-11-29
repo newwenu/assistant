@@ -126,8 +126,6 @@ fn input(template: WorkflowTemplate, bindings: &[(&str, &str)]) -> RunStartInput
         client_run_key: None,
         node_conversations,
         max_parallel: None,
-        wall_clock_ms: None,
-        max_nodes: None,
     }
 }
 
@@ -305,30 +303,6 @@ impl RunLedger for FailingLedger {
         run_id: &str,
     ) -> Result<Vec<assistant_orchestrator::NodeRunRecord>, LedgerError> {
         self.inner.list_node_runs(run_id)
-    }
-
-    fn list_runs(
-        &self,
-        template_id: Option<&str>,
-        origin_conversation_id: Option<&str>,
-        limit: i64,
-    ) -> Result<Vec<assistant_orchestrator::RunRecord>, LedgerError> {
-        self.inner
-            .list_runs(template_id, origin_conversation_id, limit)
-    }
-
-    fn find_run_by_key(
-        &self,
-        template_id: &str,
-        origin_conversation_id: &str,
-        client_run_key: &str,
-    ) -> Result<Option<assistant_orchestrator::RunRecord>, LedgerError> {
-        self.inner
-            .find_run_by_key(template_id, origin_conversation_id, client_run_key)
-    }
-
-    fn message_status(&self, message_id: &str) -> Result<Option<String>, LedgerError> {
-        self.inner.message_status(message_id)
     }
 }
 

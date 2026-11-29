@@ -28,8 +28,6 @@ pub mod event_name {
     pub const STORAGE_ENTRY_STATS_UPDATED: &str = "storage:entry-stats-updated";
     /// 能力状态变更（I75 §4.4 C4）：载荷 `CapabilityStateDto`，仅迁移处发。
     pub const STARTUP_CAPABILITY_CHANGED: &str = "startup:capability-changed";
-    /// 编排 run / 节点迁移（I69b §2.4）：载荷 `WorkflowRunEventDto`，仅台账迁移点发。
-    pub const WORKFLOW_RUN_EVENT: &str = "workflow-run-event";
 }
 
 pub fn emit_broadcast(app: &tauri::AppHandle, event: &str, payload: impl serde::Serialize + Clone) {

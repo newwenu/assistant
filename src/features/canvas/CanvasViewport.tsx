@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { CANVAS_METRICS } from "./layout";
-import { anchorOf, routeOf } from "./geometry";
+import { anchorOf } from "./geometry";
 import {
   anchorWithinViewport,
   gestureCenter,
@@ -30,7 +30,6 @@ import type {
   CanvasLabelView,
   CanvasBox,
   CanvasPortSide,
-  EdgeRoute,
   Point,
 } from "./types";
 import { CanvasCard } from "./CanvasCard";
@@ -86,8 +85,6 @@ interface ConnectState {
 interface EdgeEndpoints {
   from: string;
   to: string;
-  /** 端点改写后按 M1 重算的路由（派生值，不进草稿）。 */
-  route?: EdgeRoute;
 }
 
 /**
@@ -99,16 +96,6 @@ let persistedViewport: CanvasViewportState | null = null;
 export interface CanvasPlaceRequest {
   kind: string;
   /** 递增令牌：变化即请求在视口中心落一张卡片。 */
-  token: number;
-}
-
-/**
- * 定位请求（I69c §3.6）：汇总列表点击后把目标盒子平移到视口中心。
- * 只改视口 `x` / `y`，不改缩放、不改任何卡片与模板数据。
- */
-export interface CanvasFocusRequest {
-  box: CanvasBox;
-  /** 递增令牌：变化即请求平移视口。 */
   token: number;
 }
 
@@ -126,10 +113,7 @@ export interface CanvasEditEdge {
 
 export interface CanvasEditResult {
   moved: readonly CanvasEditMove[];
-  removed: {
-    nodes: readonly string[];
-    edges: readonly string[];
-  };
+  removed: readonly string[];
   addedEdges: readonly CanvasEditEdge[];
   rewired: readonly CanvasEditEdge[];
 }
@@ -153,8 +137,6 @@ export interface CanvasViewportProps {
   onDropCard?: (kind: string, point: Point) => void;
   /** 放置栏回车的落点请求：视口中心，由视口算好世界坐标再回调。 */
   placeRequest?: CanvasPlaceRequest | null;
-  /** 汇总列表点击定位：把目标盒子平移到视口中心（只改视口平移，不改缩放）。 */
-  focusRequest?: CanvasFocusRequest | null;
   /** 放置栏拖入时的落点预览框尺寸；省略则取观测栅格单元。 */
   dropPreviewSize?: { w: number; h: number };
   onEditResult?: (result: CanvasEditResult) => void;
@@ -190,7 +172,6 @@ export function CanvasViewport({
   onDropCard,
   placeRequest = null,
   dropPreviewSize = { w: CANVAS_METRICS.cellW, h: CANVAS_METRICS.cellH },
-  focusRequest = null,
   onEditResult,
 }: CanvasViewportProps) {
   const { t } = useTranslation();
@@ -270,8 +251,6 @@ export function CanvasViewport({
   edgesRef.current = edges;
   const addedEdgesRef = useRef(addedEdges);
   addedEdgesRef.current = addedEdges;
-  /** 位移的最新值（状态更新可能晚于 pointerup，故用镜像引用取终值回填）。 */
-  const movedBoxesRef = useRef<ReadonlyMap<string, CanvasBox>>(new Map());
 
   const emitEditResult = useCallback((result: CanvasEditResult) => {
     onEditResultRef.current?.(result);
@@ -603,11 +582,7 @@ export function CanvasViewport({
             w: cardDrag.box.w,
             h: cardDrag.box.h,
           };
-          setMovedBoxes((prev) => {
-            const next = new Map(prev).set(cardDrag.id, box);
-            movedBoxesRef.current = next;
-            return next;
-          });
+          setMovedBoxes((prev) => new Map(prev).set(cardDrag.id, box));
         }
         return;
       }
@@ -643,11 +618,6 @@ export function CanvasViewport({
         if (next.from === next.to) {
           return;
         }
-        const nextFrom = boxesRef.current.get(next.from);
-        const nextTo = boxesRef.current.get(next.to);
-        if (nextFrom !== undefined && nextTo !== undefined) {
-          next.route = routeOf(nextFrom, nextTo);
-        }
         const base =
           edgesRef.current.find((edge) => edge.id === reconnect.id) ??
           addedEdgesRef.current.find((edge) => edge.id === reconnect.id);
@@ -659,7 +629,7 @@ export function CanvasViewport({
         ) {
           emitEditResult({
             moved: [],
-            removed: { nodes: [], edges: [] },
+            removed: [],
             addedEdges: [],
             rewired: [{ id: reconnect.id, from: next.from, to: next.to }],
           });
@@ -684,26 +654,22 @@ export function CanvasViewport({
         const fromBox = boxesRef.current.get(connect.from);
         const toBox = boxesRef.current.get(targetId);
         const route =
-          fromBox !== undefined && toBox !== undefined
-            ? routeOf(fromBox, toBox)
+          fromBox !== undefined &&
+          toBox !== undefined &&
+          Math.abs(toBox.y - fromBox.y) >= fromBox.h
+            ? "vertical"
             : "horizontal";
         const id = `${connect.from}->${targetId}-${Math.round(performance.now())}`;
         setAddedEdges((prev) => [
           ...prev,
           { id, from: connect.from, to: targetId, route, phase: "idle" },
         ]);
-        emitEditResult({
-          moved: [],
-          removed: { nodes: [], edges: [] },
-          addedEdges: [{ id, from: connect.from, to: targetId }],
-          rewired: [],
-        });
       }
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId);
       }
     },
-    [emitEditResult],
+    [],
   );
 
   const endPointer = useCallback(
@@ -758,15 +724,6 @@ export function CanvasViewport({
         cardDragRef.current = null;
         if (cardDrag.moved) {
           suppressClickUntilRef.current = performance.now() + CLICK_SUPPRESS_MS;
-          const box = movedBoxesRef.current.get(cardDrag.id);
-          if (box !== undefined) {
-            emitEditResult({
-              moved: [{ id: cardDrag.id, x: box.x, y: box.y }],
-              removed: { nodes: [], edges: [] },
-              addedEdges: [],
-              rewired: [],
-            });
-          }
         } else {
           selectCard(cardDrag.id);
         }
@@ -797,7 +754,6 @@ export function CanvasViewport({
     [
       beginPan,
       commit,
-      emitEditResult,
       finishConnect,
       finishReconnect,
       flushGesture,
@@ -834,7 +790,7 @@ export function CanvasViewport({
     (
       id: string,
       side: EdgeEndpointSide,
-      event: React.PointerEvent<SVGCircleElement>,
+      event: React.PointerEvent<HTMLButtonElement>,
     ) => {
       event.preventDefault();
       event.stopPropagation();
@@ -853,12 +809,6 @@ export function CanvasViewport({
     ) {
       setRemovedEdges((prev) => new Set(prev).add(id));
       select(null);
-      emitEditResult({
-        moved: [],
-        removed: { nodes: [], edges: [id] },
-        addedEdges: [],
-        rewired: [],
-      });
       return;
     }
     setRemovedCards((prev) => new Set(prev).add(id));
@@ -870,13 +820,7 @@ export function CanvasViewport({
       return next;
     });
     select(null);
-    emitEditResult({
-      moved: [],
-      removed: { nodes: [id], edges: [] },
-      addedEdges: [],
-      rewired: [],
-    });
-  }, [addedEdges, edges, emitEditResult, select, selected]);
+  }, [addedEdges, edges, select, selected]);
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -923,50 +867,18 @@ export function CanvasViewport({
   boxesRef.current = boxes;
 
   const visibleEdges = useMemo(() => {
-    const merged = new Map<string, CanvasEdgeView>();
-    for (const edge of [...edges, ...addedEdges]) merged.set(edge.id, edge);
-    return Array.from(merged.values())
+    const all = [...edges, ...addedEdges];
+    return all
       .filter((edge) => !removedEdges.has(edge.id))
       .map((edge) => {
         const endpoints = edgeEndpoints.get(edge.id);
-        return endpoints === undefined
-          ? edge
-          : {
-              ...edge,
-              from: endpoints.from,
-              to: endpoints.to,
-              route: endpoints.route ?? edge.route,
-            };
+        return endpoints === undefined ? edge : { ...edge, ...endpoints };
       })
       .filter(
         (edge) =>
           boxes.has(edge.from) && boxes.has(edge.to) && edge.from !== edge.to,
       );
   }, [addedEdges, boxes, edgeEndpoints, edges, removedEdges]);
-
-  /** 边层视框（M6）：覆盖全部卡片盒子 + 外轨间距，使命中描边落在 `<svg>` 自身范围内。
-      SVG 根对超出视口的绘制虽可 `overflow: visible`，但命中测试只认视口内区域，
-      故不能用一个零尺寸根。 */
-  const edgeLayerFrame = useMemo(() => {
-    if (boxes.size === 0) return null;
-    let minX = Number.POSITIVE_INFINITY;
-    let minY = Number.POSITIVE_INFINITY;
-    let maxX = Number.NEGATIVE_INFINITY;
-    let maxY = Number.NEGATIVE_INFINITY;
-    for (const box of boxes.values()) {
-      minX = Math.min(minX, box.x);
-      minY = Math.min(minY, box.y);
-      maxX = Math.max(maxX, box.x + box.w);
-      maxY = Math.max(maxY, box.y + box.h);
-    }
-    const pad = gutter + 16;
-    return {
-      x: minX - pad,
-      y: minY - pad,
-      w: maxX - minX + pad * 2,
-      h: maxY - minY + pad * 2,
-    };
-  }, [boxes, gutter]);
 
   const edgeNodes = useMemo(
     () =>
@@ -1059,22 +971,6 @@ export function CanvasViewport({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placeRequest?.token]);
 
-  /** 汇总列表点击定位（I69c §3.6）：目标盒子中心对齐视口中心，缩放不变。 */
-  useEffect(() => {
-    if (focusRequest === null) return;
-    const rect = readRect();
-    if (rect === null) return;
-    const { scale } = viewportRef.current;
-    commit({
-      scale,
-      x: rect.width / 2 - (focusRequest.box.x + focusRequest.box.w / 2) * scale,
-      y:
-        rect.height / 2 - (focusRequest.box.y + focusRequest.box.h / 2) * scale,
-    });
-    // 只认令牌变化：视口状态与提交函数不进依赖，避免每次渲染都平移。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusRequest?.token]);
-
   const handleDragOver = useCallback(
     (event: React.DragEvent<HTMLDivElement>) => {
       if (!event.dataTransfer.types.includes(CARD_KIND_MIME)) return;
@@ -1156,20 +1052,7 @@ export function CanvasViewport({
           <div className={styles.gridMajor} style={majorGridStyle} />
         </div>
         <div className={styles.world} style={worldStyle}>
-          {edgeLayerFrame === null ? null : (
-            <svg
-              className={styles.edgeLayer}
-              viewBox={`${edgeLayerFrame.x} ${edgeLayerFrame.y} ${edgeLayerFrame.w} ${edgeLayerFrame.h}`}
-              style={{
-                left: edgeLayerFrame.x,
-                top: edgeLayerFrame.y,
-                width: edgeLayerFrame.w,
-                height: edgeLayerFrame.h,
-              }}
-            >
-              {edgeNodes}
-            </svg>
-          )}
+          <div className={styles.layer}>{edgeNodes}</div>
           <div className={styles.layer}>{cardNodes}</div>
           <div className={styles.layerOverlays}>
             {labelNodes}

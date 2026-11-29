@@ -386,10 +386,6 @@ async fn gateway_denial_stops_before_execution() {
 
     assert_eq!(outcomes[0].stage, PipelineStage::Gateway);
     assert_eq!(outcomes[0].result.error_kind, Some(ToolErrorKind::Denied));
-    assert!(
-        !outcomes[0].rejected_by_user,
-        "策略拒绝不是用户拒绝，不得给换做法预算"
-    );
     assert_eq!(
         h.executed.load(Ordering::SeqCst),
         0,
@@ -444,7 +440,6 @@ async fn approval_timeout_is_tagged_timeout_not_denied() {
         !error.contains("rejected by user"),
         "超时不得伪装成用户拒绝：{error}"
     );
-    assert!(!outcomes[0].rejected_by_user, "审批超时不是用户拒绝");
     assert_eq!(executed.load(Ordering::SeqCst), 0, "超时调用不得执行");
     assert_eq!(
         audit.entries()[0].outcome,
@@ -468,10 +463,6 @@ async fn rejected_by_user_is_tagged_denied() {
 
     assert_eq!(outcomes[0].stage, PipelineStage::Gateway);
     assert_eq!(outcomes[0].result.error_kind, Some(ToolErrorKind::Denied));
-    assert!(
-        outcomes[0].rejected_by_user,
-        "用户主动拒绝必须单独置位（wire 仍是 denied）"
-    );
     assert!(outcomes[0]
         .result
         .error

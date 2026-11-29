@@ -31,7 +31,6 @@ pub(super) fn cancelled_results(calls: &[FinalizedToolCall]) -> Vec<ToolExecResu
             is_error: true,
             stage: ToolStage::Gateway,
             error_kind: Some(ToolErrorClass::Cancelled),
-            rejected_by_user: false,
             confirmation_wait_ms: None,
         })
         .collect()

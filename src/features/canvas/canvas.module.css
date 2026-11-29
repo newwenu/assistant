@@ -183,11 +183,6 @@
   color: var(--ant-color-text-tertiary);
 }
 
-/* 校验命中的卡片（I69c §3.6）：错误色内环 + `tone: danger` 头部条（双通道，不夺选中态）。 */
-.card[data-issue="true"] {
-  box-shadow: inset 0 0 0 1px var(--ant-color-error);
-}
-
 /* 选择态：实线外扩；焦点态：虚线内缩——两者形态可分、可同时成立。 */
 .card[data-selected="true"] {
   outline: 2px solid var(--ant-color-primary);
@@ -831,16 +826,10 @@
   color: var(--ant-color-text-secondary);
 }
 
-/* 边层（M6）：世界坐标内的一个 SVG 容器，尺寸 / 原点由视口按内容包围盒下发
-   （`viewBox` 与 `left/top/width/height` 同值，用户单位即世界像素）；
-   根 `pointer-events: none`，只有命中路径与端点手柄自行开启命中。 */
-.edgeLayer {
-  position: absolute;
-  overflow: visible;
-  pointer-events: none;
-}
-
 .edge {
+  position: absolute;
+  top: 0;
+  left: 0;
   color: var(--ant-color-border);
   pointer-events: none;
 }
@@ -853,56 +842,106 @@
 }
 
 .edgeLine {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1;
-}
-
-/* 校验命中的边（I69c §3.6）：错误色 + 加粗；不改路由、不改命中带。 */
-.edge[data-issue="true"] {
-  color: var(--ant-color-error);
-}
-
-.edge[data-issue="true"] .edgeLine {
-  stroke-width: 2;
+  position: absolute;
+  background-color: currentColor;
 }
 
 .edgeLine[data-phase="untaken"] {
-  stroke-dasharray: 3 3;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg,
+    currentColor 0 3px,
+    transparent 3px 6px
+  );
+  background-size: 6px 100%;
 }
 
 /* `idle`：实线 1px、弱色、无箭头（与默认样式同相，显式写出以便图例与画布共用同一选择器）。 */
 .edgeLine[data-phase="idle"] {
-  stroke-width: 1;
+  background-color: currentColor;
 }
 
-.edgeLine[data-phase="passed"],
-.edgeLine[data-phase="active"] {
-  stroke-width: 2;
+.edgeLine[data-phase="untaken"][data-orientation="vertical"] {
+  background-image: repeating-linear-gradient(
+    180deg,
+    currentColor 0 3px,
+    transparent 3px 6px
+  );
+  background-size: 100% 6px;
+}
+
+.edgeLine[data-orientation="horizontal"][data-phase="passed"],
+.edgeLine[data-orientation="horizontal"][data-phase="active"] {
+  min-height: 2px;
+}
+
+.edgeLine[data-orientation="vertical"][data-phase="passed"],
+.edgeLine[data-orientation="vertical"][data-phase="active"] {
+  min-width: 2px;
 }
 
 .edgeLine[data-phase="active"] {
-  stroke-dasharray: 4 4;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg,
+    currentColor 0 4px,
+    transparent 4px 8px
+  );
+  background-size: 8px 100%;
   animation: canvas-edge-flow 1.2s linear infinite;
 }
 
-/* 一套样式覆盖任意方向：`dashoffset` 沿 path 起点到终点推进，回边 / 上行不逆流。 */
+.edgeLine[data-phase="active"][data-orientation="vertical"] {
+  background-image: repeating-linear-gradient(
+    180deg,
+    currentColor 0 4px,
+    transparent 4px 8px
+  );
+  background-size: 100% 8px;
+  animation-name: canvas-edge-flow-vertical;
+}
+
 @keyframes canvas-edge-flow {
   to {
-    stroke-dashoffset: -8;
+    background-position: 12px 0;
+  }
+}
+
+@keyframes canvas-edge-flow-vertical {
+  to {
+    background-position: 0 12px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .edgeLine[data-phase="active"] {
     animation: none;
-    stroke-dasharray: 3 3;
+    background: none;
+    outline: 1px dashed currentColor;
   }
 }
 
 .edgeArrow {
-  fill: currentColor;
-  stroke: none;
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-color: transparent;
+}
+
+.edgeArrow[data-direction="right"] {
+  border-width: 5px 0 5px 7px;
+  border-left-color: currentColor;
+}
+
+.edgeArrow[data-direction="left"] {
+  border-width: 5px 7px 5px 0;
+  border-right-color: currentColor;
+}
+
+.edgeArrow[data-direction="down"] {
+  border-width: 7px 5px 0 5px;
+  border-top-color: currentColor;
 }
 
 .label {
@@ -917,11 +956,6 @@
 
 .label[data-tone="muted"] {
   color: var(--ant-color-text-tertiary);
-}
-
-/* 校验命中的分组标题标签（I69c §3.6）：错误色 + 虚线框由 frame 负责。 */
-.label[data-tone="danger"] {
-  color: var(--ant-color-error);
 }
 
 /* 可选虚线框（INC3）：`frame` 为真时把纯文字标签升级为「框 + 左上标题」。
@@ -992,31 +1026,23 @@
   color: var(--ant-color-border);
 }
 
-/* 图例小样自带描边样式（M6）：不依赖画布侧的 `.edge` / `.edgeLine` 选择器。 */
-.edgeSwatchGlyph {
-  display: block;
+.edgeSwatch .edgeLine {
+  position: static;
   width: 24px;
-  height: 8px;
-  overflow: visible;
 }
 
-.edgeSwatchLine {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1;
+.edgeSwatch .edgeLine[data-phase="untaken"],
+.edgeSwatch .edgeLine[data-phase="idle"] {
+  height: 1px;
 }
 
-.edgeSwatchLine[data-phase="untaken"] {
-  stroke-dasharray: 3 3;
-}
-
-.edgeSwatchLine[data-phase="passed"],
-.edgeSwatchLine[data-phase="active"] {
-  stroke-width: 2;
+.edgeSwatch .edgeLine[data-phase="passed"],
+.edgeSwatch .edgeLine[data-phase="active"] {
+  height: 2px;
 }
 
 /* 图例是静态编码表：不随内容变化运行动画（无活动边时页面必须零动画，K26）。 */
-.edgeSwatchLine[data-phase="active"] {
+.edgeSwatch .edgeLine[data-phase="active"] {
   animation: none;
 }
 
@@ -1030,28 +1056,32 @@
   background: var(--ant-color-bg-container);
 }
 
-/* 连线编辑层（I68 §6.4 / M4）：命中区是同一条 `d` 的透明粗描边，端点手柄只在选中时出现。 */
+/* 连线编辑层（I68 §6.4）：命中区沿路径加宽，端点手柄只在选中时出现。 */
 .edge[data-selected="true"] {
   color: var(--ant-color-primary);
 }
 
 .edgeHit {
-  fill: none;
-  stroke: transparent;
-  pointer-events: stroke;
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  pointer-events: auto;
   cursor: pointer;
 }
 
-/* SVG 元素没有可靠的 outline：键盘聚焦时把命中带染成半透明主色作为焦点环。 */
-.edge:focus-visible .edgeHit {
-  stroke: var(--ant-color-primary);
-  stroke-opacity: 0.4;
+.edgeHit:focus-visible {
+  outline: 2px dashed var(--ant-color-primary);
+  outline-offset: 1px;
 }
 
 .edgeHandle {
-  fill: var(--ant-color-bg-elevated);
-  stroke: var(--ant-color-primary);
-  stroke-width: 1;
+  position: absolute;
+  padding: 0;
+  border: 1px solid var(--ant-color-primary);
+  border-radius: 50%;
+  background: var(--ant-color-bg-elevated);
   pointer-events: auto;
   cursor: grab;
   touch-action: none;
@@ -1059,6 +1089,11 @@
 
 .edgeHandle:active {
   cursor: grabbing;
+}
+
+.edgeHandle:focus-visible {
+  outline: 2px dashed var(--ant-color-primary);
+  outline-offset: 1px;
 }
 
 /* 端口拖出的临时连线：世界层之上的一根直线，不参与几何。 */

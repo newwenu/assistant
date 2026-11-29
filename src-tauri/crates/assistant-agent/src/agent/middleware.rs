@@ -113,9 +113,6 @@ pub struct CapturedToolOutcome {
 pub enum FailureClass {
     Validation,
     Permission,
-    /// 用户主动拒绝审批：用户拒绝的含义是「别这么做」，允许模型换个做法继续，
-    /// 因此与策略拒绝（确定性失败）分开计预算。
-    UserRejected,
     Transient,
     UncertainSideEffect,
 }
@@ -126,48 +123,33 @@ impl FailureClass {
         match self {
             Self::Validation => 1,
             Self::Permission => 0,
-            Self::UserRejected => 1,
             Self::Transient => 2,
             Self::UncertainSideEffect => 1,
         }
     }
 }
 
-/// 分类只看 `(stage, error_kind, rejected_by_user)`，不扫错误文本（D25）。
+/// 分类只看 `(stage, error_kind)`，不扫错误文本（D25）。
 ///
 /// `Cancelled` 不是失败；`Persist` 及其余组合不分类，落 D19 通用阶梯。
-/// `rejected_by_user` 是端口给出的结构化事实，不是文本推断：只有用户拒绝才换成
-/// `UserRejected`，策略拒绝（`denied` 但非用户拒绝）仍是 `Permission`（预算 0）。
-pub fn classify_failure(
-    stage: ToolStage,
-    kind: Option<ToolErrorClass>,
-    rejected_by_user: bool,
-) -> Option<FailureClass> {
-    match (stage, kind, rejected_by_user) {
-        (_, Some(ToolErrorClass::Cancelled), _) => None,
-        (ToolStage::Gateway, Some(ToolErrorClass::Denied), true) => {
-            Some(FailureClass::UserRejected)
-        }
-        (ToolStage::Find, Some(ToolErrorClass::Internal), _) => Some(FailureClass::Validation),
-        (ToolStage::Validate, Some(ToolErrorClass::Business), _) => Some(FailureClass::Validation),
-        (ToolStage::Gateway, Some(ToolErrorClass::Denied), false) => Some(FailureClass::Permission),
-        (ToolStage::Gateway, Some(ToolErrorClass::Internal), _) => Some(FailureClass::Transient),
-        (ToolStage::Execute, Some(ToolErrorClass::Timeout), _) => {
+pub fn classify_failure(stage: ToolStage, kind: Option<ToolErrorClass>) -> Option<FailureClass> {
+    match (stage, kind) {
+        (_, Some(ToolErrorClass::Cancelled)) => None,
+        (ToolStage::Find, Some(ToolErrorClass::Internal)) => Some(FailureClass::Validation),
+        (ToolStage::Validate, Some(ToolErrorClass::Business)) => Some(FailureClass::Validation),
+        (ToolStage::Gateway, Some(ToolErrorClass::Denied)) => Some(FailureClass::Permission),
+        (ToolStage::Gateway, Some(ToolErrorClass::Internal)) => Some(FailureClass::Transient),
+        (ToolStage::Execute, Some(ToolErrorClass::Timeout)) => {
             Some(FailureClass::UncertainSideEffect)
         }
-        (ToolStage::Execute, Some(ToolErrorClass::Business), _) => Some(FailureClass::Validation),
-        (ToolStage::Execute, Some(ToolErrorClass::Internal), _) => Some(FailureClass::Transient),
+        (ToolStage::Execute, Some(ToolErrorClass::Business)) => Some(FailureClass::Validation),
+        (ToolStage::Execute, Some(ToolErrorClass::Internal)) => Some(FailureClass::Transient),
         _ => None,
     }
 }
 
 fn nudge_text(stage: ToolStage, class: FailureClass, tool: &str) -> Option<String> {
     let text = match (class, stage) {
-        (FailureClass::UserRejected, _) => format!(
-            "用户拒绝了工具 {} 的调用，理由见上一条工具结果。不要重试同一目标；\
-             请换一种做法继续，或直接说明无法继续并询问用户。",
-            tool
-        ),
         (FailureClass::Validation, _) => format!(
             "工具 {} 上次调用未通过校验/不存在，请修正参数后重试一次。",
             tool
@@ -184,19 +166,7 @@ fn nudge_text(stage: ToolStage, class: FailureClass, tool: &str) -> Option<Strin
     Some(text)
 }
 
-fn halt_summary(
-    tool: &str,
-    attempts: u32,
-    last_error: &str,
-    class: Option<FailureClass>,
-) -> String {
-    // 用户拒绝的理由已经在 tool 行里，halt 文案会作为 assistant 正文落库，不复述第二遍。
-    if class == Some(FailureClass::UserRejected) {
-        return format!(
-            "你已拒绝工具 {} 的调用 {} 次，本轮到此结束。",
-            tool, attempts
-        );
-    }
+fn halt_summary(tool: &str, attempts: u32, last_error: &str) -> String {
     let reason = last_error.trim();
     let reason: String = reason.chars().take(200).collect();
     format!(
@@ -445,7 +415,7 @@ impl TurnMiddleware for RepeatedFailureMiddleware {
             return MiddlewareOutcome::Continue;
         }
 
-        match classify_failure(result.stage, result.error_kind, result.rejected_by_user) {
+        match classify_failure(result.stage, result.error_kind) {
             Some(class) => {
                 let key = (class, result.tool_name.clone(), res.scope.to_string());
                 if !ledger.classified_counted_this_iteration.insert(key.clone()) {
@@ -455,12 +425,7 @@ impl TurnMiddleware for RepeatedFailureMiddleware {
                 *count += 1;
                 let attempts = *count;
                 if attempts > class.retry_budget() {
-                    ledger.halt = Some(halt_summary(
-                        &result.tool_name,
-                        attempts,
-                        &result.content,
-                        Some(class),
-                    ));
+                    ledger.halt = Some(halt_summary(&result.tool_name, attempts, &result.content));
                 } else if attempts == 1 {
                     if let Some(text) = nudge_text(result.stage, class, &result.tool_name) {
                         ledger.nudges.push(text);
@@ -479,12 +444,7 @@ impl TurnMiddleware for RepeatedFailureMiddleware {
                 *count += 1;
                 let attempts = *count;
                 if attempts >= REPEATED_FAILURE_HALT_AT {
-                    ledger.halt = Some(halt_summary(
-                        &result.tool_name,
-                        attempts,
-                        &result.content,
-                        None,
-                    ));
+                    ledger.halt = Some(halt_summary(&result.tool_name, attempts, &result.content));
                 } else if attempts == REPEATED_FAILURE_NUDGE_AT {
                     ledger.nudges.push(format!(
                         "你刚才重复了同一调用（{}），请换一种方式或修正参数。",

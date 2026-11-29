@@ -30,8 +30,7 @@ const EDGE_PHASES: readonly EdgePhase[] = [
 const EXIT_TONES: readonly ExitTone[] = ["failed", "cancelled", "stopped"];
 
 /**
- * 图例条目与画布元素共用同一组相位色变量（§10.2）：改一处即两处变。
- * 边小样自 M6 起改画 SVG 描边，用自带样式，不依赖画布侧选择器。
+ * 图例条目与画布元素共用同一组 CSS 类（§10.2）：改一处即两处变，不另写图例专用样式。
  */
 function LegendItemView({ item }: { item: CanvasLegendItem }) {
   switch (item.kind) {
@@ -39,17 +38,11 @@ function LegendItemView({ item }: { item: CanvasLegendItem }) {
       return (
         <span className={styles.legendItem}>
           <span className={styles.edgeSwatch} data-phase={item.phase}>
-            <svg
-              className={styles.edgeSwatchGlyph}
-              viewBox="0 0 24 8"
-              aria-hidden="true"
-            >
-              <path
-                className={styles.edgeSwatchLine}
-                data-phase={item.phase}
-                d="M 0 4 L 24 4"
-              />
-            </svg>
+            <span
+              className={styles.edgeLine}
+              data-phase={item.phase}
+              data-orientation="horizontal"
+            />
           </span>
           {item.label}
         </span>

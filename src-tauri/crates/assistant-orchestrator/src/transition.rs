@@ -2,7 +2,7 @@
 // 迁移合法性判定属 `run.rs` 的闭集，本文件只负责「判定通过后如何落库并发事件」。
 
 use crate::event::{RunEvent, RunEventSink};
-use crate::ledger::{LedgerError, NodeRunRecord, RunLedger, RunRecord};
+use crate::ledger::{LedgerError, NodeRunRecord, RunLedger};
 use crate::model::NodeKind;
 use crate::port::RunHost;
 use crate::run::{transition_node, transition_run, NodeRunState, RunState};
@@ -11,7 +11,7 @@ use crate::{Orchestrator, OrchestratorError};
 impl Orchestrator {
     pub(crate) fn set_run_state(
         &self,
-        run: &mut RunRecord,
+        run: &mut crate::ledger::RunRecord,
         to: RunState,
     ) -> Result<(), LedgerError> {
         apply_run_state(
@@ -21,19 +21,6 @@ impl Orchestrator {
             run,
             to,
         )
-    }
-
-    /// run 收口：`waiting` 不能直达 `finished`（§8.2 迁移表），先回 `running` 再收口，
-    /// 因此 gate 解决后前端会看到 `waiting → running → finished` 两条 run 级事件。
-    pub(crate) fn settle_run_state(
-        &self,
-        run: &mut RunRecord,
-        to: RunState,
-    ) -> Result<(), LedgerError> {
-        if run.state == RunState::Waiting && to == RunState::Finished {
-            self.set_run_state(run, RunState::Running)?;
-        }
-        self.set_run_state(run, to)
     }
 
     pub(crate) fn set_node_state(
@@ -52,12 +39,6 @@ impl Orchestrator {
         )
     }
 
-    /// 唤醒后重读台账的节点行并补发事件：`resolve_workflow_gate` 只改台账不发声，
-    /// 事件仍由循环发（§9.7 单发射点）。
-    pub(crate) fn publish_node_snapshot(&self, rec: &NodeRunRecord) {
-        self.events.publish(node_event(rec, self.host.now_ms()));
-    }
-
     /// 建台账行前先做结构校验：结构错误必须在任何 turn 发起前返回。
     pub(crate) fn materialize_nodes(
         &self,
@@ -73,35 +54,34 @@ impl Orchestrator {
 
         let mut nodes = Vec::with_capacity(input.template.nodes.len());
         for node in &input.template.nodes {
-            let conversation_id = match node.kind {
-                NodeKind::Turn => {
-                    let params =
-                        node.params
-                            .as_ref()
-                            .ok_or_else(|| OrchestratorError::MissingParams {
-                                node_id: node.id.clone(),
-                            })?;
-                    if params.content.trim().is_empty() {
-                        return Err(OrchestratorError::MissingParams {
-                            node_id: node.id.clone(),
-                        });
-                    }
-                    Some(
-                        input
-                            .node_conversations
-                            .get(&node.id)
-                            .cloned()
-                            .unwrap_or_else(|| input.origin_conversation_id.clone()),
-                    )
-                }
-                // `hitl` 不发起 turn：会话归属恒为 NULL，即使 `nodeConversations` 写了也不落该列（§9.5）。
-                NodeKind::Hitl => None,
-            };
+            if node.kind != NodeKind::Turn {
+                return Err(OrchestratorError::UnsupportedNodeKind {
+                    node_id: node.id.clone(),
+                    kind: node.kind,
+                });
+            }
+            let params = node
+                .params
+                .as_ref()
+                .ok_or_else(|| OrchestratorError::MissingParams {
+                    node_id: node.id.clone(),
+                })?;
+            if params.content.trim().is_empty() {
+                return Err(OrchestratorError::MissingParams {
+                    node_id: node.id.clone(),
+                });
+            }
+
+            let conversation_id = input
+                .node_conversations
+                .get(&node.id)
+                .cloned()
+                .unwrap_or_else(|| input.origin_conversation_id.clone());
             let rec = NodeRunRecord {
                 run_id: input.run_id.clone(),
                 node_id: node.id.clone(),
                 kind: node.kind,
-                conversation_id,
+                conversation_id: Some(conversation_id),
                 turn_id: None,
                 assistant_message_id: None,
                 state: NodeRunState::Pending,
@@ -122,7 +102,7 @@ pub(crate) fn apply_run_state(
     host: &dyn RunHost,
     ledger: &dyn RunLedger,
     events: &dyn RunEventSink,
-    run: &mut RunRecord,
+    run: &mut crate::ledger::RunRecord,
     to: RunState,
 ) -> Result<(), LedgerError> {
     let next = transition_run(run.state, to);
@@ -167,21 +147,12 @@ pub(crate) fn apply_node_state(
         rec.finished_at = Some(now);
     }
     ledger.save_node_run(rec)?;
-    events.publish(node_event(rec, now));
-    Ok(())
-}
-
-/// 节点级事件一律取自台账迁移后的行值（§1.1「字段来源」）。
-fn node_event(rec: &NodeRunRecord, at: i64) -> RunEvent {
-    RunEvent::NodeStateChanged {
+    events.publish(RunEvent::NodeStateChanged {
         run_id: rec.run_id.clone(),
         node_id: rec.node_id.clone(),
-        kind: rec.kind,
-        state: rec.state,
+        state: next,
         reason: rec.reason.clone(),
-        turn_id: rec.turn_id.clone(),
-        assistant_message_id: rec.assistant_message_id.clone(),
-        note: rec.note.clone(),
-        at,
-    }
+        at: now,
+    });
+    Ok(())
 }

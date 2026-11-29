@@ -238,29 +238,29 @@ wave: R3
 
 能力侧（纯后端）：
 
-- [x] `hitl` 节点与 gate 状态机：run 停 `waiting`，proceed / reject 分别置 `finished` / `failed`，`note` 落台账、**不进**对话历史（A22 / I69a §9.5）
-- [x] gate 无默认超时：只有显式取消或解决能结束等待
-- [x] run 墙钟预算（`now_ms` 单调口径）耗尽 → `failed(timeout)` 且在跑节点被取消（A23 / I69a §9.6）；`RunStartInput` 增加 `wall_clock_ms` / `max_nodes`（`None` = 未配置，不得当 0，I69a §9.6）
-- [x] 节点数上限 → 后续节点不发起，run `failed(node_limit)`（A24）；已激活未发起节点 `failed(node_limit)`、未激活节点保持 `pending`（I69a §9.6）
-- [x] token 归因只读、按节点分摊；审计与归因一律走 `assistant_message_id`（不依赖进程内 `turn_id`）；`assistant-storage::token_usage::get_usage_by_message_id` 新增按 message 读接口，归因在 `adapters` 层 join（I69a §9.6）
-- [x] run 驱动循环按 I69a §9.7 收口：宿主侧 `tokio::spawn`（命令立即返回、不等 run 结束）；循环用 `select!` 在「`join_next` / gate 唤醒通道 / 墙钟剩余」三路择一（未配置 `wall_clock_ms` 时不建定时分支）；`resolve_workflow_gate` 写台账后经唤醒通道通知循环，事件仍由循环单点发出。**落点 `assistant-orchestrator/src/drive.rs`**，不得继续堆进 `lib.rs`（I69a §5.5）
-- [x] `hitl` 行的 `conversation_id` 恒 `NULL`、不建 `Slot`（I69a §9.7）；`nodeConversations` 给 `hitl` 写会话不报错但不落该列
-- [x] `assistant-orchestrator/src/lib.rs` 收口为纯门面（`mod` 声明 + `pub use` + 共享常量 + `OrchestratorError`，非空行 ≤150、无 `impl` 块体）：`orchestrator.rs`（结构与控制表）、`drive.rs`（驱动循环）、`transition.rs`（台账迁移写）、`tap.rs`（`ChannelTap`）机械搬移，**单独一次提交**后再加 `select!` / gate 唤醒（原则 §7 禁止搬移与改写混合；公开路径零 diff，I69a §5.5）
+- [ ] `hitl` 节点与 gate 状态机：run 停 `waiting`，proceed / reject 分别置 `finished` / `failed`，`note` 落台账、**不进**对话历史（A22 / I69a §9.5）
+- [ ] gate 无默认超时：只有显式取消或解决能结束等待
+- [ ] run 墙钟预算（`now_ms` 单调口径）耗尽 → `failed(timeout)` 且在跑节点被取消（A23 / I69a §9.6）；`RunStartInput` 增加 `wall_clock_ms` / `max_nodes`（`None` = 未配置，不得当 0，I69a §9.6）
+- [ ] 节点数上限 → 后续节点不发起，run `failed(node_limit)`（A24）；已激活未发起节点 `failed(node_limit)`、未激活节点保持 `pending`（I69a §9.6）
+- [ ] token 归因只读、按节点分摊；审计与归因一律走 `assistant_message_id`（不依赖进程内 `turn_id`）；`assistant-storage::token_usage::get_usage_by_message_id` 新增按 message 读接口，归因在 `adapters` 层 join（I69a §9.6）
+- [ ] run 驱动循环按 I69a §9.7 收口：宿主侧 `tokio::spawn`（命令立即返回、不等 run 结束）；循环用 `select!` 在「`join_next` / gate 唤醒通道 / 墙钟剩余」三路择一（未配置 `wall_clock_ms` 时不建定时分支）；`resolve_workflow_gate` 写台账后经唤醒通道通知循环，事件仍由循环单点发出。**落点 `assistant-orchestrator/src/drive.rs`**，不得继续堆进 `lib.rs`（I69a §5.5）
+- [ ] `hitl` 行的 `conversation_id` 恒 `NULL`、不建 `Slot`（I69a §9.7）；`nodeConversations` 给 `hitl` 写会话不报错但不落该列
+- [ ] `assistant-orchestrator/src/lib.rs` 收口为纯门面（`mod` 声明 + `pub use` + 共享常量 + `OrchestratorError`，非空行 ≤150、无 `impl` 块体）：`orchestrator.rs`（结构与控制表）、`drive.rs`（驱动循环）、`transition.rs`（台账迁移写）、`tap.rs`（`ChannelTap`）机械搬移，**单独一次提交**后再加 `select!` / gate 唤醒（原则 §7 禁止搬移与改写混合；公开路径零 diff，I69a §5.5）
 
 契约侧（一次性出齐，波内顺序固定：协议类型 → 命令 → 事件 → 生成物 → 绑定登记，I69 §2 C8）：
 
-- [x] `src-tauri/crates/assistant-protocol/src/orchestration.rs`：I69b §2.1 全部 DTO 一次出齐（含 `WorkflowGateInputDto`、`WorkflowValidationIssueDto` / `WorkflowValidationIssueKindDto`、`WorkflowRunEventDto`、`WorkflowRunBudgetsInputDto`）；**按 I69b §2.5.3 类型清点表的 26 个类型逐项勾选**（5 个闭集枚举 + 3 个值对象 + 14 个输出 DTO + 4 个输入 DTO），不以「生成了就算齐」判定；`WorkflowNodeKindDto` 取 3 值（`unknown` 只出现在输出侧，I69b §2.5.1）。`assistant-protocol/src/lib.rs` 只加 `pub mod orchestration;` 与必要 `pub use`，DTO 定义不进 `lib.rs`（I69b §2.6）
-- [x] `src-tauri/src/cmd/orchestration/`（**目录，不写单文件 `cmd/orchestration.rs`**）：10 个命令一次出齐，按 I69b §2.6 分文件——`mod.rs`（仅 `generate_handler!` 注册与共享类型，≤80 非空行）、`template.rs`（模板读 / 存）、`run.rs`（发起 / 取消 / 单查 / 列表）、`node.rs`（节点明细 / gate 解决）、`reconcile.rs`（校正）；错误码映射落各自文件，不集中 `errors.rs`
-- [x] `src-tauri/src/adapters/orchestration/`（**目录，R4 首次落地即为目录**）：按 I69b §2.6 分文件——`mod.rs`（仅 `pub use`，≤80 非空行）、`template.rs`（模板类 DTO ↔ 领域）、`run.rs`（run 类 DTO + 派生量 `elapsedMs` / `nodeCounts` / `templateName`，I69b §2.5.2）、`node.rs`（节点 DTO + `tokens` 按 `assistantMessageId` join 用量）、`input.rs`（`nodeConversations` / `clientRunKey` / `budgets` 三值语义，I69b §2.2）、`event.rs`（`RunEvent` → `WorkflowRunEventDto` 两级互斥填充）；`WorkflowRunDto.budgets` 对非本进程 / 已终态 run 回 `null`（I69a §8.1）；crate 不依赖 `assistant-protocol`
-- [x] `workflow-run-event` 广播（结构见 I69b §1.1，payload `WorkflowRunEventDto` 两级互斥；多 run 不串台，A25）；映射在 `adapters/orchestration/event.rs`、emit 名与 payload 类型在宿主注册处单点声明，命令层不直接 `emit`；crate 内 `RunEvent::NodeStateChanged` 同批补 `kind` / `turn_id` / `assistant_message_id` / `note`（携带台账迁移后的节点行快照，非 wire 变更）
-- [x] `save_workflow_template` 的校验失败走 `issues` 返回、不走 `CommandError`（I69b §2.4）
-- [x] `reconcile_workflow_run`：丢事件后把台账拉回事实，不发起新 turn、不回退状态（A26 / I69a §8.7）；`messages.status` 经 `RunLedger::message_status` 读（`StorageLedger` 转调 `msg_ops::get_message_status`），不在编排层写 SQL
-- [x] 未知 id / 版本不等的错误码按 I69b §2.3 映射表实现（`Validation` + `workflow.*` 文案键，`zh-CN` / `en-US` 同批）
-- [x] `save_workflow_template` 入参不带 `version` / `createdAt` / `updatedAt`，宿主写 `SCHEMA_VERSION`；`id` / `name` trim 后为空 → `CommandError(Validation)`，文案键 `workflow.template_id_required` / `workflow.template_name_required`（I69b §2.3 / §2.5）
-- [x] `npm run contract:gen` 生成 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（10 条命令名，由 I83 P1b 的 `command_contract.rs` 从 `generate_handler!` 单源派生，不再手写 `rustCommands.ts`）；`assistant-protocol/tests/protocol_bindings.rs` 的 DTO 绑定清单登记齐全（新 DTO 必须进 `use` 与 declarations，测试断言漏注册 / 多注册）；`npm run contract:check` 幂等、`npm run contract:verify` 零 diff
-- [x] 前端未接入时 run 仍完整推进（无前端依赖）
-- [x] 拆分自查（I69a §5.5 硬约束 1–3，逐项核实）：`assistant-orchestrator/src/lib.rs` ≤150 非空行且无 `impl` 块体；`adapters/orchestration/mod.rs` 与 `cmd/orchestration/mod.rs` ≤80 非空行且不是该目录最大文件；无文件同时承载「DTO 映射 + 派生量计算」或「DTO 映射 + SQL」；`assistant-protocol/src/lib.rs` 只多 `pub mod orchestration;` 与 `pub use`
-- [x] 功能实现总结（I69 §1.4.5 五条）已写入本节，并在 I69 §1.4.6 台账登记 DU5
+- [ ] `src-tauri/crates/assistant-protocol/src/orchestration.rs`：I69b §2.1 全部 DTO 一次出齐（含 `WorkflowGateInputDto`、`WorkflowValidationIssueDto` / `WorkflowValidationIssueKindDto`、`WorkflowRunEventDto`、`WorkflowRunBudgetsInputDto`）；**按 I69b §2.5.3 类型清点表的 26 个类型逐项勾选**（5 个闭集枚举 + 3 个值对象 + 14 个输出 DTO + 4 个输入 DTO），不以「生成了就算齐」判定；`WorkflowNodeKindDto` 取 3 值（`unknown` 只出现在输出侧，I69b §2.5.1）。`assistant-protocol/src/lib.rs` 只加 `pub mod orchestration;` 与必要 `pub use`，DTO 定义不进 `lib.rs`（I69b §2.6）
+- [ ] `src-tauri/src/cmd/orchestration/`（**目录，不写单文件 `cmd/orchestration.rs`**）：10 个命令一次出齐，按 I69b §2.6 分文件——`mod.rs`（仅 `generate_handler!` 注册与共享类型，≤80 非空行）、`template.rs`（模板读 / 存）、`run.rs`（发起 / 取消 / 单查 / 列表）、`node.rs`（节点明细 / gate 解决）、`reconcile.rs`（校正）；错误码映射落各自文件，不集中 `errors.rs`
+- [ ] `src-tauri/src/adapters/orchestration/`（**目录，R4 首次落地即为目录**）：按 I69b §2.6 分文件——`mod.rs`（仅 `pub use`，≤80 非空行）、`template.rs`（模板类 DTO ↔ 领域）、`run.rs`（run 类 DTO + 派生量 `elapsedMs` / `nodeCounts` / `templateName`，I69b §2.5.2）、`node.rs`（节点 DTO + `tokens` 按 `assistantMessageId` join 用量）、`input.rs`（`nodeConversations` / `clientRunKey` / `budgets` 三值语义，I69b §2.2）、`event.rs`（`RunEvent` → `WorkflowRunEventDto` 两级互斥填充）；`WorkflowRunDto.budgets` 对非本进程 / 已终态 run 回 `null`（I69a §8.1）；crate 不依赖 `assistant-protocol`
+- [ ] `workflow-run-event` 广播（结构见 I69b §1.1，payload `WorkflowRunEventDto` 两级互斥；多 run 不串台，A25）；映射在 `adapters/orchestration/event.rs`、emit 名与 payload 类型在宿主注册处单点声明，命令层不直接 `emit`；crate 内 `RunEvent::NodeStateChanged` 同批补 `kind` / `turn_id` / `assistant_message_id` / `note`（携带台账迁移后的节点行快照，非 wire 变更）
+- [ ] `save_workflow_template` 的校验失败走 `issues` 返回、不走 `CommandError`（I69b §2.4）
+- [ ] `reconcile_workflow_run`：丢事件后把台账拉回事实，不发起新 turn、不回退状态（A26 / I69a §8.7）；`messages.status` 经 `RunLedger::message_status` 读（`StorageLedger` 转调 `msg_ops::get_message_status`），不在编排层写 SQL
+- [ ] 未知 id / 版本不等的错误码按 I69b §2.3 映射表实现（`Validation` + `workflow.*` 文案键，`zh-CN` / `en-US` 同批）
+- [ ] `save_workflow_template` 入参不带 `version` / `createdAt` / `updatedAt`，宿主写 `SCHEMA_VERSION`；`id` / `name` trim 后为空 → `CommandError(Validation)`，文案键 `workflow.template_id_required` / `workflow.template_name_required`（I69b §2.3 / §2.5）
+- [ ] `npm run contract:gen` 生成 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（10 条命令名，由 I83 P1b 的 `command_contract.rs` 从 `generate_handler!` 单源派生，不再手写 `rustCommands.ts`）；`assistant-protocol/tests/protocol_bindings.rs` 的 DTO 绑定清单登记齐全（新 DTO 必须进 `use` 与 declarations，测试断言漏注册 / 多注册）；`npm run contract:check` 幂等、`npm run contract:verify` 零 diff
+- [ ] 前端未接入时 run 仍完整推进（无前端依赖）
+- [ ] 拆分自查（I69a §5.5 硬约束 1–3，逐项核实）：`assistant-orchestrator/src/lib.rs` ≤150 非空行且无 `impl` 块体；`adapters/orchestration/mod.rs` 与 `cmd/orchestration/mod.rs` ≤80 非空行且不是该目录最大文件；无文件同时承载「DTO 映射 + 派生量计算」或「DTO 映射 + SQL」；`assistant-protocol/src/lib.rs` 只多 `pub mod orchestration;` 与 `pub use`
+- [ ] 功能实现总结（I69 §1.4.5 五条）已写入本节，并在 I69 §1.4.6 台账登记 DU5
 
 ```gate-accept
 wave: R4
@@ -278,37 +278,19 @@ wave: R4
   run: cargo fmt --check
 ```
 
-> gate-result: R4 | 2026-11-29 01:37 | 通过 12/12 项 | 22.3s | base=afb5001+dirty(53) · 自动生成行，请勿手动编辑；重复执行会原地替换本行
-
 > 回退点：DTO 与命令可整体移除（不删台账、不删模板数据）；事件是广播，无订阅者即无影响。
-
-### R4 功能实现总结（DU5）
-
-1. **DU 编号与覆盖波次**：DU5 / R4（HITL、预算归因与对外契约）。
-2. **能力一句话**：`hitl` 节点让 run 停在 `waiting`，`resolve_workflow_gate` 的 proceed / reject 分别把节点置 `finished` / `failed` 并唤醒驱动循环，`note` 只落台账、不进对话历史；墙钟与节点数两类预算在驱动循环内按 `now_ms` 单调口径执行，耗尽即 `failed(timeout)` / `failed(node_limit)`；10 条命令、26 个 DTO、`workflow-run-event` 广播一次性出齐并冻结，token 用量按 `assistantMessageId` 只读 join 归因。
-   **演示方式**：`cargo test -p assistant-orchestrator --test hitl_run`（5 例：proceed 收口且 `note` 不进对话历史、reject 收口并阻断下游、重复解决幂等、无默认超时、非待决节点报 `gate_not_pending`）；`--test budget_run`（4 例：墙钟耗尽取消在跑节点、节点数超限收口且未激活节点保持 `pending`、只计已发起节点、未配置预算不设闸门）；`--test reconcile_run`（6 例：按消息状态拉回事实且不发起新 turn、不回退已终态、`pending` run 补收口、无新事实不动、终态 run 无操作、缺失 run 报 `RunNotFound`）；`--test multi_run_events`（2 例：两条 run 并发事件按 `(runId, nodeId)` 键控不串台、顺序执行不残留前一条 run 的节点）。
-3. **覆盖的 DoD**：DoD3（图级 HITL 可用：A22）、DoD4 的**成本可按节点归因**子项（A23 / A24 预算收口 + `node_tokens` 按 message 归因），至此 DoD4 四个子项（重启可读、可审计、取消幂等、成本归因）由 DU3 / DU4 / DU5 全部覆盖。
-   **未覆盖的 DoD**：DoD1 / DoD2（已由 DU4 覆盖，本波零回归自证）、DoD5（前端可读，留待 DU6）、DoD6（零回归由本波自证，DoD 归阶段级）、DoD7（界面，留待 DU7）。
-4. **自证条件逐条结论**：
-   1. 退出条件全绿 — 通过。① HITL 闭环（`a22_gate_proceed_finishes_node_and_note_stays_out_of_conversation` / `a22_gate_reject_fails_node_and_skips_downstream`：`note` 只写节点行、`origin_conversation` 无新增消息）；② 无默认超时（`gate_without_wall_clock_has_no_default_timeout`：不配置 `wall_clock_ms` 时 `select!` 不建定时分支，等待只能由 resolve / 取消结束）；③ 预算收口与账目分摊（`a23_wall_clock_exhaustion_cancels_running_nodes_and_fails_run` 断言在跑节点 `cancelled` 且 run `failed(timeout)`；`a24_node_limit_fails_next_node_and_keeps_untouched_nodes_pending` 断言已激活未发起节点 `failed(node_limit)`、未激活节点保持 `pending`；归因走 `adapters::orchestration::node::node_tokens` → `token_usage::get_usage_by_message_id`，零记录回 `null` 不用 0 冒充）；④ 契约幂等与绑定齐全（`npm run contract:check` 零 diff，`protocol_bindings` 登记 26 个编排类型、`command_contract` 从 `generate_handler!` 派生 10 条命令名）；⑤ 无前端仍完整推进（全部集成测试用 `MemoryLedger` + 假宿主，`layering` 2 例继续断言 crate 不依赖宿主 / UI 框架）；⑥ 宿主侧校正补齐台账（`reconcile_run` 6 例，A26）。
-   2. 共性门禁 — 通过。`cargo test -p assistant-orchestrator` 77 例全绿（budget_run 4 / compile 3 / hitl_run 5 / layering 2 / multi_run_events 2 / parallel_run 7 / reconcile_run 6 / schedule_unit 15 / serial_run 7 / storage_ledger 4 / validate 22）；`cargo test -p assistant-app` 431 例全绿（lib 236 例含 `adapters::orchestration::event` 的 3 例两级互斥映射单测）；`cargo test -p assistant-storage` 26 例全绿（orchestration 9 / token_usage 12 含 `get_usage_by_message_id`）；`cargo clippy --workspace --all-targets -- -D warnings` 零警告、`cargo fmt --check` 无 diff。验证资产 `tests/hitl_run.rs`、`tests/budget_run.rs`、`tests/reconcile_run.rs`、`tests/multi_run_events.rs` 随本波同批提交。
-   3. 契约纪律 — 通过。R4 是契约一次出齐波：DTO / 命令 / 事件 / 生成物 / 绑定登记同批落地后 `npm run contract:check` 零 diff（10 条命令名、`src/types/protocol.contract.ts` 与 `commands.contract.ts` 均由生成器产出，无手写命令表）；错误码只复用既有 `CommandErrorCodeDto`，场景靠 `workflow.*` 文案键区分，`zh-CN` / `en-US` 各 11 条同批补齐。
-   4. 唯一执行路径 — 通过。run 仍只经宿主 `tauri::async_runtime::spawn` 驱动，命令立即返回 `WorkflowRunDto`；事件只在驱动循环内的台账迁移点发出（`RunEventSink::publish` 单点），命令层不 `emit`；`resolve_workflow_gate` 只写台账 + 唤醒通道，不另发事件。
-   5. 零回归（DoD6） — 通过。R3 及更早退出条件在本波交付后仍全绿（parallel_run 7、schedule_unit 15、serial_run 7、storage_ledger 4、validate 22、compile 3 全部通过）；无 run 时既有 chat / agent 单轮链路未受影响（`cargo test -p assistant-app` 全绿）。唯一行为收口：`pending → failed` 迁移仅新增「节点数超限」一种来源（§8.2 迁移表已同步登记该条件），其余迁移集合不变。
-   6. 可回退 — 通过。DTO 与 10 条命令可整体移除，事件是广播、无订阅者即无影响；台账三表结构与已落库数据一律不动，模板数据保留。
-5. **回退点与已落库数据处置**：回退点见上条。本波无新增表、无迁移、无不可逆动作；`workflow_runs` / `workflow_node_runs` 按原 schema 保留，回退后由 R3 的驱动循环继续消费（`hitl` 行退化为普通未推进节点）。
 
 ---
 
 ## R5 — 前端接缝与断线补齐（I69 §4.6 / DU6）
 
-- [x] `src/features/orchestration/` 接缝：命令封装统一经 `tauriInvoke`，组件不直接调用底层 `invoke`；落点 `orchestration.service.ts`（沿用 `serial_debug` / `timekeeper` 的 `*.service.ts` 惯例），10 条命令一个文件即可（单一变化原因：命令封装），**不按命令逐条建文件**
-- [x] 全仓唯一 run 事件订阅入口，组件不直接 `listen`；落点 `events.ts`（订阅 + 退订 + 事件分发），不得把订阅写进 `module.ts` 或页面组件
-- [x] 按 `(runId, nodeId)` 键控投影，不用单缓冲；落点 `projection.ts`（纯函数：事件 + 全量快照 → 投影态，可单测）
-- [x] 重连流程：先全量读 → 事件增量 → 漏事件调 `reconcile_workflow_run`，重连后与台账一致；落点 `reconnect.ts`，与 `events.ts` / `projection.ts` 分文件（三者变化原因不同：传输 / 状态推导 / 断线恢复）
-- [x] 模块注册只留入口与空态；不改既有卡片投影（卡片形态归 I69d）
-- [x] 读取纪律与事件消费按 I69b §3.2 / §3.3；验收 A27（前端接缝）
-- [x] 功能实现总结（I69 §1.4.5 五条）已写入本节，并在 I69 §1.4.6 台账登记 DU6
+- [ ] `src/features/orchestration/` 接缝：命令封装统一经 `tauriInvoke`，组件不直接调用底层 `invoke`；落点 `orchestration.service.ts`（沿用 `serial_debug` / `timekeeper` 的 `*.service.ts` 惯例），10 条命令一个文件即可（单一变化原因：命令封装），**不按命令逐条建文件**
+- [ ] 全仓唯一 run 事件订阅入口，组件不直接 `listen`；落点 `events.ts`（订阅 + 退订 + 事件分发），不得把订阅写进 `module.ts` 或页面组件
+- [ ] 按 `(runId, nodeId)` 键控投影，不用单缓冲；落点 `projection.ts`（纯函数：事件 + 全量快照 → 投影态，可单测）
+- [ ] 重连流程：先全量读 → 事件增量 → 漏事件调 `reconcile_workflow_run`，重连后与台账一致；落点 `reconnect.ts`，与 `events.ts` / `projection.ts` 分文件（三者变化原因不同：传输 / 状态推导 / 断线恢复）
+- [ ] 模块注册只留入口与空态；不改既有卡片投影（卡片形态归 I69d）
+- [ ] 读取纪律与事件消费按 I69b §3.2 / §3.3；验收 A27（前端接缝）
+- [ ] 功能实现总结（I69 §1.4.5 五条）已写入本节，并在 I69 §1.4.6 台账登记 DU6
 
 ```gate-accept
 wave: R5
@@ -320,26 +302,8 @@ wave: R5
   run: npm run lint
 ```
 
-> gate-result: R5 | 2026-11-29 02:28 | 通过 20/20 项 | 119.4s | base=afb5001+dirty(78) · 自动生成行，请勿手动编辑；重复执行会原地替换本行
-
 > 回退点：删除 R5 新增的接缝模块（命令封装 / 事件订阅 / 键控投影 / 重连）即可回退；后端、契约与数据不动；I69d 的卡片投影与既有画布设施不属 R5 回退面。
 > 不交付：画布节点渲染、模板编辑器、运行态叠加、任何新 DTO / 命令 / 事件。
-
-### R5 功能实现总结（DU6）
-
-1. **DU 编号与覆盖波次**：DU6 / R5（前端接缝与断线补齐）。
-2. **能力一句话**：`orchestrationService` 把 10 条编排命令收成唯一调用入口（全部经 `tauriInvoke`）；`events.ts` 是全仓唯一 `workflow-run-event` 订阅入口（多回调共享一条 Tauri 订阅、坏 payload 就地丢弃、最后一个退订才断开）；`projection.ts` 以 `runId → nodeId` 两级键控维护 run 概览与节点行，事件只覆盖既有行、不凭事件造行、不跨 run 串台；`reconnect.ts` 走「全量读 → 事件增量 → 一致性核对」，`drifted` 只提示、`reconcile_workflow_run` 只由用户显式触发。页面按 A27 收敛为入口 + 空态。
-   **演示方式**：`npx vitest run src/features/orchestration/`（58 例，见下条分解）；`orchestration.service.ts` 的 10 条命令名由 `src/services/__tests__/commandNames.test.ts` 双向差集核对（4 例），前端出现未声明命令即失败。
-3. **覆盖的 DoD**：DoD5（前端可读：run 状态与节点状态经命令 + 事件读到本地视图，A27）。
-   **未覆盖的 DoD**：DoD1 / DoD2（已由 DU4 覆盖，本波零回归自证）、DoD3（已由 DU5 覆盖）、DoD4（已由 DU3 / DU4 / DU5 覆盖）、DoD6（零回归由本波自证，DoD 归阶段级）、DoD7（界面形态，留待 DU7）。
-4. **自证条件逐条结论**：
-   1. 退出条件全绿 — 通过。① 断开重连后状态与台账一致：`reconnect.test.ts` 断言 `reconnectRun` 丢弃本地增量并以台账全量替换（本地已推进到 `finished` 的节点行重连后回到台账的 `running`），`syncRunView` 对视图 / 台账不一致回 `drifted` 且就地校正；② 命令封装与事件订阅各自唯一入口：编排目录内只有 `orchestration.service.ts` 出现 `tauriInvoke`、只有 `events.ts` 出现 `listen`（`events.test.ts` 断言两个回调共享同一条 `workflow-run-event` 订阅、单个回调抛异常不拖垮其它回调、订阅失败不留半状态可重试、`module.ts` 与页面均无订阅）；③ 投影按键控而非单缓冲：`projection.test.ts` 断言并行两条 run 的同名节点互不影响、未持有的 run / 节点行的事件不新建视图、run 级与节点级事件互斥判定（`eventLevelOf` 对「两级都填」与「两级都不填」均回 `null`）。
-   2. 共性门禁 — 通过。`npx vitest run src/features/orchestration/` 58 例全绿（cardKinds 27 / projection 18 / reconnect 7 / events 6）；`src/features/__tests__/orchestrationBoundary.test.ts`（OC1 / OC10 / OC12 / OC14）继续通过；`npm run typecheck` 零错误；`npm run lint` 零警告。
-   3. 契约纪律 — 通过。R5 零契约 diff：只消费 R4 冻结的 10 条命令与 `WorkflowRunEventDto`，不新增 DTO / 命令 / 事件，`commandNames.test.ts` 的双向差集仍全绿。
-   4. 唯一执行路径 — 通过。前端不产生 run 事件（`events.ts` 只 `listen`、无 `emit`），不拼装 turn 请求、不调会话发送命令；run 级控制只暴露 `resolveWorkflowGate` 与用户显式发起的 `cancelRun` / `reconcileRun`（K8）。
-   5. 零回归（DoD6） — 通过。R0–R4 退出条件不受影响（前端零 diff 于 Rust 侧与契约生成物）；`OrchestrationPage` 改为入口 + 空态后，卡片投影 `ORCH_CARD_KINDS` / `orchCardOf` / `orchPaletteItemsOf` 与 `src/features/canvas/` 均未改动，I69d 的 OC1 / OC10 / OC12 / OC14 边界测试照旧通过。
-   6. 可回退 — 通过。删除 `orchestration.service.ts` / `events.ts` / `projection.ts` / `reconnect.ts` 及其单测即回退到画布占位前状态；无新表、无迁移、无持久化写入（事件不落 localStorage / IndexedDB）。
-5. **回退点与已落库数据处置**：回退点见上条。本波不写任何前端持久化、不新增表 / 迁移；`workflow_runs` / `workflow_node_runs` 由宿主侧继续推进，前端回退后 run 不受影响（K12）。
 
 ---
 

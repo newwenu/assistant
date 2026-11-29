@@ -26,7 +26,7 @@ DOM 上的标识按**回答的问题**分三类，编码形态不同（C1–C3�
 |---|---|---|---|---|
 | 身份 | 「这是哪一个业务对象」 | `data-<域>-id="<业务 id>"`（非 id 的键用 `-key`） | `closest` / `querySelector` + `dataset`；`Map` / `Set` 键 | `data-card-id`、`data-edge-id`、`data-conv-id`、`data-message-id`、`data-section-id`、`data-row-key`、`data-setting-key` |
 | 标记 | 「这是哪一类元素」 | 裸属性 `data-<域>-<对象>`（值为空串） | 结构定位（`closest("[data-x]")`）与结构样式 | `data-canvas-card`、`data-edge-handle`、`data-tool-panel`、`data-tool-panel-anchor`、`data-orb-window`、`data-screenshot-overlay`、`data-tauri-drag-region` |
-| 状态 | 「当前处于什么状态」 | `data-<状态名>={布尔或封闭枚举值}` | CSS 状态样式；少量运行时读取 | `data-selected`、`data-tone`、`data-phase`、`data-state`、`data-kind`、`data-wide`、`data-empty`、`data-panning`、`data-modality`、`data-frame`、`data-streaming`、`data-role` |
+| 状态 | 「当前处于什么状态」 | `data-<状态名>={布尔或封闭枚举值}` | CSS 状态样式；少量运行时读取 | `data-selected`、`data-tone`、`data-phase`、`data-state`、`data-kind`、`data-run`、`data-wide`、`data-empty`、`data-panning`、`data-modality`、`data-frame`、`data-streaming`、`data-role` |
 
 ### 1.2 与其它载体的分工
 
@@ -73,7 +73,7 @@ DOM 上的标识按**回答的问题**分三类，编码形态不同（C1–C3�
 | N15 | 跨域同名不同值的状态属性：`data-tone` 在 canvas 取 `CardTone`（`default` / `active` / `success` / `warning` / `danger` / `muted`，`src/features/canvas/types.ts`），在 observation 取出口色调 `ExitTone`（`done` / `stopped` / `cancelled` / `failed`，`GraphCanvas.tsx`）；各自 CSS 独立消费，互不共享 |
 | N16 | 环境级属性 `data-theme` 由 `src/main.tsx` 在 `documentElement` 上命令式写入，供全局 CSS 与少量模块样式选择；与组件内 `data-*` 不同层 |
 | N17 | **生成型列表的逐项身份缺位**：聊天消息在主视图只有 `data-role`（`MessageBubble.tsx`，无 CSS 消费）与流式内容的 `data-streaming` 布尔标记，无 `data-message-id`，而同一对象在历史详情按行带 `data-message-id`（`HistoryBranchRow.tsx`）；观察实例列表只有 `data-selected`，无实例身份（`ObservationPage.tsx`）。两处的选择与滚动都走 React state / ref，目前无按标识寻址的调用点 |
-| N18 | **死标识 3 处**：`MessageBubble.tsx` 的 `data-role`、`HistoryBranchRow.tsx` 的 `data-message-id` 在全仓无任何消费者（无 CSS 选择器、无 `dataset` 读取、无测试正则）；`CanvasEdge.tsx` 的 `data-edge-id` 只被 `CanvasViewport.tsx` 的 `closest("[data-edge-id], [data-edge-handle]")` 作**存在性判断**命中，其值从未被读取——实际起标记作用而非身份作用。`CanvasCard.tsx` 的 `data-run` 已在 I69d W3「INC2 死标识清理」按 T6 移除（改为由 `status` 判据 + `data-tone` 承担） |
+| N18 | **死标识 4 处**：`CanvasCard.tsx` 的 `data-run`（`I69d §6 INC2` 引入，该卷已同步改为不新增）、`MessageBubble.tsx` 的 `data-role`、`HistoryBranchRow.tsx` 的 `data-message-id` 在全仓无任何消费者（无 CSS 选择器、无 `dataset` 读取、无测试正则）；`CanvasEdge.tsx` 的 `data-edge-id` 只被 `CanvasViewport.tsx` 的 `closest("[data-edge-id], [data-edge-handle]")` 作**存在性判断**命中，其值从未被读取——实际起标记作用而非身份作用 |
 | N19 | `data-orientation` 的唯一消费者是 `canvas.module.css` 的矩形段样式与两个方向 keyframes（虚线 `repeating-linear-gradient`、流动 `background-position`）；`CanvasEdge.tsx` 按段派生、`CanvasLegend.tsx` 的图例小样硬写 `"horizontal"` 复用同一组选择器。边渲染原语换成 SVG path 后（`I69c §2.1` M6：虚线改 `stroke-dasharray`、流动改 `stroke-dashoffset`），这些选择器整体删除，该属性在渲染处与消费处同时失去语义——**不是改口径保留，而是随 M6 同批删除**；图例小样须自带样式（独立 `stroke-dasharray` 或自绘 `<svg>`），不得再借画布侧选择器 |
 
 ---

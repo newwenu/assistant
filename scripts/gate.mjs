@@ -16,25 +16,18 @@ import {
   dedupe,
   estimateAll,
   extractFailures,
-  formatGateResult,
   gateItems,
   guardCommand,
   invalidation,
   learnTimings,
   loadTimings,
-  mergeCargoTestRuns,
-  mergeVitestUnits,
   ownerOf,
   packageDirs,
   plan,
-  replaceGateResult,
-  resultWave,
   reverseEdges,
   selectAcceptItems,
   selectionItems,
   shouldPersistTimings,
-  splitLanes,
-  splitMergedRun,
   summarize,
   summarizeOutput,
   testSelection,
@@ -142,9 +135,6 @@ function parseArgs(argv) {
     yes: false,
     tests: true,
     learn: true,
-    record: true,
-    merge: true,
-    parallel: true,
     cold: null,
     verbose: false,
     brief: false,
@@ -173,9 +163,6 @@ function parseArgs(argv) {
     else if (arg === "--yes") opts.yes = true;
     else if (arg === "--no-tests") opts.tests = false;
     else if (arg === "--no-learn") opts.learn = false;
-    else if (arg === "--no-record") opts.record = false;
-    else if (arg === "--no-merge") opts.merge = false;
-    else if (arg === "--no-parallel") opts.parallel = false;
     else if (arg === "--cold") opts.cold = true;
     else if (arg === "--warm") opts.cold = false;
     else if (arg === "--verbose") opts.verbose = true;
@@ -305,47 +292,6 @@ function readAcceptanceText(source) {
   if (!source) return "";
   if (source === "-") return fs.readFileSync(0, "utf8");
   return fs.readFileSync(path.resolve(ROOT, source), "utf8");
-}
-
-function stampNow() {
-  const now = new Date();
-  const pad = (value) => String(value).padStart(2, "0");
-  return (
-    `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ` +
-    `${pad(now.getHours())}:${pad(now.getMinutes())}`
-  );
-}
-
-// 通过后回写结果：只替换清单里预置的那一行 `> gate-result: <批次号> …`。
-// 没有该行就什么都不写（不插入、不追加），清单其余内容逐字节不变；
-// 重复执行也只留一行，历史版本由 git 记录。
-function recordGateResult({ opts, acceptance, results, changes }) {
-  if (!opts.record || opts.json || opts.dryRun) return;
-  if (!opts.wave || !opts.text || opts.text === "-") return;
-  const file = path.resolve(ROOT, opts.text);
-  if (!fs.existsSync(file)) return;
-  const wave = resultWave(acceptance.blocks?.[0], opts.wave);
-  const line = formatGateResult({
-    wave,
-    at: stampNow(),
-    ran: results.length,
-    total: results.length,
-    ms: results.reduce((sum, result) => sum + (result.ms ?? 0), 0),
-    base: (git(["rev-parse", "--short", "HEAD"]) ?? "unknown").trim(),
-    dirty: changes.length,
-  });
-  const before = fs.readFileSync(file, "utf8");
-  const next = replaceGateResult(before, { wave, line });
-  if (!next.replaced) {
-    console.log(
-      `[gate] 未回写结果：${opts.text} 里没有批次 ${wave} 的结果行；` +
-        "在门禁块之后加下面这一行（加一次即可），之后每次执行都会原地替换它：",
-    );
-    console.log(`    ${line}`);
-    return;
-  }
-  fs.writeFileSync(file, next.text, "utf8");
-  console.log(`[gate] 已替换结果行 ${opts.text}:${next.line}`);
 }
 
 // 执行时的短标题：外部命令的 label 一律是「外部命令」，只印 label
@@ -719,113 +665,29 @@ function runItem(item) {
   });
 }
 
-function npmScripts() {
-  try {
-    const raw = fs.readFileSync(path.join(ROOT, "package.json"), "utf8");
-    return JSON.parse(raw).scripts ?? {};
-  } catch {
-    return {};
-  }
-}
-
 async function runAll(items, options = {}) {
-  const {
-    verbose = false,
-    brief = false,
-    merge = true,
-    parallel = true,
-  } = options;
-  // 同包、同参数的定向 cargo 测试并成一条调用：省的是每次 cargo 启动的
-  // 固定开销（约 0.35s）；vitest 同理（每次约 0.3–1s 的 node/模块图开销）。
-  // 合并只减少启动次数，测试本体与通过判据完全不变。
-  const units = merge
-    ? mergeVitestUnits(mergeCargoTestRuns(items))
-    : items.map((item) => ({
-        cmd: item.cmd,
-        cwd: item.cwd,
-        kind: item.kind,
-        members: [item],
-        merged: false,
-      }));
-  const merged = units.filter((unit) => unit.merged);
-  if (!brief && merged.length > 0) {
-    const saved = merged.reduce(
-      (sum, unit) => sum + (unit.members.length - 1),
-      0,
-    );
-    const cargoGroups = merged.filter(
-      (unit) => unit.kind === "cargo-test",
-    ).length;
-    const vitestGroups = merged.filter((unit) => unit.kind === "vitest").length;
-    const groups = [
-      cargoGroups > 0 ? `cargo ${cargoGroups} 组` : "",
-      vitestGroups > 0 ? `vitest ${vitestGroups} 组` : "",
-    ]
-      .filter(Boolean)
-      .join(" / ");
-    console.log(
-      `[gate] 合并执行：${items.length} 项 → ${units.length} 次调用` +
-        `（${groups}，少 ${saved} 次启动）`,
-    );
-  }
-  const byItem = new Map();
-  const report = async (unit, tag = "") => {
-    const title = unit.merged
-      ? `${unit.members.length} 项${
-          unit.kind === "vitest" ? "前端用例" : " cargo 测试"
-        } · ${unit.cmd}`
-      : itemTitle(unit.members[0]);
+  const { verbose = false, brief = false } = options;
+  const results = [];
+  for (const item of items) {
+    const title = itemTitle(item);
     // 简洁模式不报进度：结果行自带标题与耗时，省掉一半行数
-    if (!brief) console.log(`[gate] 执行${tag} ${title} …`);
-    const run = await runItem(unit);
-    for (const result of splitMergedRun(unit, run)) {
-      byItem.set(result.item, result);
-      const summary = summarizeOutput(
-        result.out,
-        result.item.kind,
-        result.item.cmd,
-      );
-      console.log(
-        `[gate] ${result.ok ? "pass" : "fail"} ${itemTitle(result.item)} ` +
-          `${(result.ms / 1000).toFixed(1)}s · ${summary}`,
-      );
-      if (!result.ok) {
-        console.log(`\n----- ${itemTitle(result.item)} 关键输出 -----`);
-        console.log(
-          verbose
-            ? result.out.trim() || `(exit ${result.code})`
-            : extractFailures(result.out, result.item.kind),
-        );
-      }
-    }
-  };
-
-  // 两条车道：cargo 链必须独占（抢 target 目录锁），其余命令不碰 target，
-  // 与 cargo 链同时跑即可把短项藏进长项的墙钟里。链内仍是串行，
-  // 只是两条链之间并发，所以归因与耗时学习的形状不变。
-  const lanes = parallel ? splitLanes(units, npmScripts()) : null;
-  const concurrent = Boolean(
-    lanes && lanes.cargo.length > 0 && lanes.other.length > 0,
-  );
-  if (concurrent) {
-    if (!brief) {
-      console.log(
-        `[gate] 并行执行：cargo 车道 ${lanes.cargo.length} 次调用 ∥ ` +
-          `其它车道 ${lanes.other.length} 次调用`,
-      );
-    }
-    const tags = { cargo: "[cargo]", other: "[其它]" };
-    await Promise.all(
-      Object.entries(lanes).map(async ([lane, laneUnits]) => {
-        for (const unit of laneUnits) await report(unit, tags[lane]);
-      }),
+    if (!brief) console.log(`[gate] 执行 ${title} …`);
+    const result = await runItem(item);
+    results.push(result);
+    const summary = summarizeOutput(result.out, item.kind, item.cmd);
+    console.log(
+      `[gate] ${result.ok ? "pass" : "fail"} ${title} ${(result.ms / 1000).toFixed(1)}s · ${summary}`,
     );
-  } else {
-    for (const unit of units) await report(unit);
+    if (!result.ok) {
+      console.log(`\n----- ${title} 关键输出 -----`);
+      console.log(
+        verbose
+          ? result.out.trim() || `(exit ${result.code})`
+          : extractFailures(result.out, item.kind),
+      );
+    }
   }
-  // 合并组内的成员可能被别的项插开，返回时按原计划顺序重排，
-  // 让失败计数、错误落盘编号与计划清单一一对应
-  return items.map((item) => byItem.get(item)).filter(Boolean);
+  return results;
 }
 
 function invalidHint(inv, affected) {
@@ -1123,8 +985,6 @@ async function main() {
   const results = await runAll(safe, {
     verbose: opts.verbose,
     brief: opts.brief,
-    merge: opts.merge,
-    parallel: opts.parallel,
   });
   if (opts.learn) {
     const next = learnTimings(timings, results);
@@ -1157,7 +1017,6 @@ async function main() {
           ? `（${planResult.blocked.length} 项已被等价命令覆盖）`
           : ""),
     );
-    recordGateResult({ opts, acceptance, results, changes });
     return 0;
   }
   console.log(

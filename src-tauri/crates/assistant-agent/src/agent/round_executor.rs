@@ -209,8 +209,6 @@ pub struct ToolExecResult {
     pub is_error: bool,
     pub stage: ToolStage,
     pub error_kind: Option<ToolErrorClass>,
-    /// 用户主动拒绝审批（与策略拒绝区分）：失败分类据此给「换做法再试一次」的预算。
-    pub rejected_by_user: bool,
     pub confirmation_wait_ms: Option<u64>,
 }
 
