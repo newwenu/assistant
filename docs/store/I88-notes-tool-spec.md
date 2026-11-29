@@ -444,7 +444,7 @@ export default defineTool({
 | `note_count` | 列表计数（`{{count}}`） |
 | `edited_at` | 编辑器头「编辑于 {{time}}」 |
 
-中英两份同步；`check-i18n-parity` / `check-i18n-usage` / `check-i18n-structure` 覆盖。
+中英两份同步；`check-i18n`（`--only parity` / `usage` / `structure` 三项）覆盖。
 
 ### 8.2 DOM 标识
 

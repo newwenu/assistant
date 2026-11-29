@@ -134,9 +134,9 @@
 - [ ] P2-3 `src/settings/pages/storage/__tests__/lexicon.test.ts`：删除 `ENTRY_KEYS` 与对应用例（`M20`）
 - [ ] P2-4 `src/chat/core/toolConfig.ts`、`src/chat/tool/ToolConfigPanel.tsx`：四档选项收敛为一处闭集声明，渲染顺序由该声明派生（`M21`）
 - [ ] P2-5 `src/chat/tool/ApprovalCard.tsx`：`reasonText` 的 `default` 分支补穷尽检查（`M22`）
-- [ ] P2-6 `scripts/check-i18n-parity.mjs`：**零改动**——键集、占位符对称、空文案全部保留（`M19` 改判保留，`J12` / `J15`）
+- [ ] P2-6 `scripts/check-i18n.mjs` 的 `--only parity` 子项：**零改动**——键集、占位符对称、空文案全部保留（`M19` 改判保留，`J12` / `J15`）
 - [ ] P2-7 `src/chat/tool/__tests__/approvalRulesUi.test.ts`：删除四档键集用例与源码扫描用例，其余用例按 §5 保留（`M21` 残留、`M22`、§1.4）
-- [ ] P2-8 反向验证并回写：逐个闭集映射删掉一个键、`ApprovalCard.tsx` 删掉一个 `case`，`npm run typecheck` 均必须报错；`src/i18n/locales/en-US/` 删掉一个叶子键后 `check-i18n-parity.mjs` 必须失败并给出缺失路径、而 `npm run typecheck` 不报错；恢复后通过（`A2`、`A5`、`A12`）
+- [ ] P2-8 反向验证并回写：逐个闭集映射删掉一个键、`ApprovalCard.tsx` 删掉一个 `case`，`npm run typecheck` 均必须报错；`src/i18n/locales/en-US/` 删掉一个叶子键后 `node scripts/check-i18n.mjs --only parity` 必须失败并给出缺失路径、而 `npm run typecheck` 不报错；恢复后通过（`A2`、`A5`、`A12`）
 - [ ] P2-9 门禁：`npm run contract:gen` 后 `npm run contract:verify` 零 diff；`npm run typecheck` 全绿并回写耗时；`npm run i18n:index:check` 零 diff；`npm run test` 全绿（`A2`）
 
 > **2026-11-28 `P2-1` 试做后撤回，P2 暂停待裁决**：曾新增 `src-tauri/tests/storage_entry_bindings.rs`（由 `MANAGED_ROOTS` 的 `key` 派生 13 个 core 条目 key，`cargo test --test storage_entry_bindings` 1 passed）并生成 `src/types/storage.contract.ts`，同时凑满 5 处登记。经裁决**暂时撤回**：删除生成器与生成物，`package.json`（`contract:gen` / `contract:gen:storage` / `contract:verify`）、`scripts/contract-check.mjs` 的 `TARGETS`、`.prettierignore`、`eslint.config.ts` 四处登记一并回退；`P2-2`～`P2-9` 未开始，`M20` 门禁保持现状。

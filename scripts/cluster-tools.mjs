@@ -1,6 +1,10 @@
-// Tool similarity graph → TF-IDF weighted Jaccard → graphology Louvain → category assignment
-// Cluster TOOLS directly (not keywords) for clean category boundaries
-// Usage: node scripts/cluster-tools.mjs
+#!/usr/bin/env node
+// 一次性分析脚本：工具相似度图 → TF-IDF 加权 Jaccard → graphology Louvain → 分类归并。
+// 用法: node scripts/cluster-tools.mjs（打印聚类结果，供人工落进 categories.ts）
+//
+// 它不是门禁，不参与 `npm run check` 与 CI；下面的 TOOLS 是当次分析时的快照，
+// 不随 `src/tools/*/meta.ts` 演进。工具分类的运行时真源是
+// `src/tools/framework/categories.ts`，重跑本脚本只用于重新归并分类。
 
 import Graph from "graphology";
 import louvain from "graphology-communities-louvain";

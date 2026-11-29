@@ -1,11 +1,11 @@
 # Agent 可操控应用测试：内部支持能力合理性分析
 
-> 日期：2026-11-12｜2026-11-20（结论速览改命题核对、事实改时点快照、门禁改判据、形状与依赖改为核对口径）
+> 日期：2026-11-12｜2026-11-20（命题核对化、事实改时点快照、门禁改判据）｜**2026-11-29（按当前代码复核：事实重测、结论修订、承接关系标注）**；同日二轮补：装配失败语义分档（§2.1）、可判定性成本分级（§2.4）、像素回归边界切分（§6）
 > 性质：**预先分析**（只核对 agent 代劳能否成立、成立需要哪些内部支持、哪些部分注定不可自动化；**不含实施步骤、排期与取舍决议**）
 > 判据来源：`docs/principle/CODE-REVIEW-PRINCIPLE.md`、`docs/principle/CODE-SPLIT-PRINCIPLE.md`
-> 事实快照：截至 2026-11-20 的仓库代码（**时点记录**，不随代码演进追改，需要最新事实时以代码为准）；I35 截屏提问规格（已归档）、feature-mount-traversal-spec.md（已归档）
+> 事实快照：截至 2026-11-29 的仓库代码（**已复核**，取代 2026-11-20 的原始快照）。承接文档：I83-consistency-gate-elimination-design.md（命令单一来源，R2 已落地）、test-lifecycle-spec.md（§7 单一来源判据）、dom-identifier-spec.md（渲染面 `data-*` 标识约定）；I35 截屏提问规格（已归档，已实现）。
 > 范围界定：**本文的主体是「App 侧的可操控面」——可构造、可枚举、可注入、可判定、可观测、可取证、可隔离七项。** 消费者口径为 **agent 在开发期自测**（§1.5），不是「在 release 中向 agent 开放操控」。agent 侧工具能力、UI 观感、系统弹窗、真实网络属边界（§6）。
-> 时效与终止：本文是**一次性决策输入**。可操控面规格定案后整体归档冻结、不再修改；有效内容由规格承接，事实条目作为历史快照保留。
+> 时效与终止：本文是**一次性决策输入**，但 2026-11-29 复核后处于「部分承接、活跃引用」状态：**R2 已被 I83 落地**，§7 判据被 test-lifecycle-spec 承接；**R1 / R3 / R4 / R5 仍未承接**。剩余部分被规格承接后整体归档冻结；本次复核记录保留，作为 11-20 快照失效点的对照。
 > 引用已归档规格时只写「文档名 +（已归档）」，不给路径。
 
 ---
@@ -16,24 +16,24 @@
 |---|---|---|---|
 | 1 | 「agent 代劳手工验收」的瓶颈在 App 侧可操控性，不在 agent 智能 | **成立** | agent 现有工具全是文件系统工具，碰不到运行中的进程（§1.4） |
 | 2 | 「agent 可操控测试」是一件事 | **不成立** | 一个词装着四个面，成本与不可达边界各不相同（§1.1） |
-| 3 | 库层已具备注入缝 | **成立** | `AppDirs::with_bases`、`Clock` trait、`ApprovalPrompter` trait 三处缝均已存在（§2.3） |
-| 4 | 装配层可注入 | **不成立** | `AppDirs::resolve()` 生产调用点 **10 处**，`setup::init` 无参数化入口（§2.1） |
-| 5 | 可构造性的硬缺口是 `tauri` 未开 `test` feature | **成立且唯一** | workspace 依赖只开 3 个 feature，`mock_builder` 不可用（§2.1） |
-| 6 | 命令表在运行期可枚举 | **不成立** | `generate_handler!` 是宏展开，运行时不可列（§2.2） |
-| 7 | 命令枚举缺的是手段 | **不成立** | 已有 3 处独立的文本解析实现；缺的是**单一来源**（§2.2） |
-| 8 | 静默信号可零成本获得 | **成立** | `SessionStates` / `TurnTasks` 已能推导空闲，只缺投影（§2.4） |
-| 9 | `sleep` 可作为静默信号的替代 | **不成立** | 80+ 集成测试 target 的构建环境下必然 flaky（§5.2） |
-| 10 | 事件外流可零改动复用 | **不成立** | `emit_broadcast` 只到 webview，且载荷无序号（§2.5） |
+| 3 | 库层已具备注入缝 | **成立，且比原判更广** | `AppDirs::with_bases`、`Clock` trait、`ApprovalPrompter` trait 三处缝均在；2026-11-29 复核另有网络（`base_url` + `ScriptedAdapter`）、工具执行（`ToolExecutionPort`）、事件（`RecordingSink`）、存储（`InMemoryStore`）、截图（`CaptureBackend`）五类缝（§2.3） |
+| 4 | 装配层可注入 | **部分成立**（入口已参数化、能力槽已接线） | `run(clock, dirs)` 已参数化、`boot/Registry` 注入、启动路径 G3 单点 resolve；但 `cmd/` 层仍有 **11 处**生产 `AppDirs::resolve()`（§2.1） |
+| 5 | 可构造性的硬缺口是 `tauri` 未开 `test` feature | **成立**（缺口已收窄且已分档） | 仍未开 `test` feature、无 `mock_builder`；但入口参数化与表驱动装配已落地，缺口从「入口无参数」收窄为「缺 mock 驱动 + Fatal 5 项装配（其余 12 项按 severity 可降级，`tray` 因 `.unwrap()` 是唯一 panic 点）」（§2.1） |
+| 6 | 命令表在运行期可枚举 | **不成立**（但已有生成物） | `generate_handler!` 仍是宏展开，运行期不可列；编译期清单由 `command_source.rs` 派生为 `commands.contract.ts`（§2.2） |
+| 7 | 命令枚举缺的是手段 | **不成立**（单一来源已落地） | 原多套解析已收敛：`command_source.rs` 是枚举唯一实现，`rustCommands.ts` 已删、改生成物；`command_gate.rs` / `assembly_contract.rs` / `command_contract.rs` 按维度保留、读同一真源（§2.2） |
+| 8 | 静默信号可零成本获得 | **部分成立**（成本按三侧分级，不是零成本） | 审批侧 `len()` 已有、只缺投影；turn/会话侧容器无枚举接口，需先补 `len()` / 迭代；同步侧 `SyncEngine` 无 in-flight 字段，需新增状态位。问题侧 `list_pending_questions` 已投影（§2.4） |
+| 9 | `sleep` 可作为静默信号的替代 | **不成立** | 多集成测试 target 的构建负载下必然 flaky（§5.2） |
+| 10 | 事件外流可零改动复用 | **不成立**（但比原判更近） | `emit_broadcast` 只到 webview；载荷序号已部分具备（流片段带 `seq`，快照不带），缺外流与跨面 `correlationId`（§2.5） |
 | 11 | 「重置后无脏文件」可由文件系统断言覆盖 | **成立，但需残留清单投影** | 断言需要「本该消失却还在」的集合，纯文件遍历无法区分（§3） |
 | 12 | 种子 / 重置 / 快照命令可以进 release | **不成立** | 安全事件，不可谈判；vault 明文面使其后果放大（§5.3） |
 | 13 | 进程内 harness 与进程外 driver 是替代关系 | **不成立** | 两者是分层关系：语义面 vs 渲染面（§1.1、§6） |
-| 14 | UI 渲染面可自动化 | **成立**，但投入最大、收益最窄 | 需 selector 稳定性 + 图像对比基础设施（§3） |
+| 14 | UI 渲染面可自动化 | **成立**，但投入最大、收益最窄 | 需 selector 稳定性 + 图像对比基础设施；`dom-identifier-spec.md` 已定 `data-<域>-id` 约定，存量标识未收口（spec 自列 N1–N7 违规），`data-testid` 检索 0 处（§3、§5.1） |
 | 15 | 系统弹窗可自动化 | **不成立** | 生物识别 / 钥匙串授权 / UAC / OAuth 均在信任边界之外（§6） |
 | 16 | 「可代劳」等于「可替代人」 | **不成立** | 观感类验收仍属人工（§6） |
 | 17 | 七项支持中唯一的地基是「可构造」 | **成立** | 其余六项都以「能起一个 App」为前提（§4） |
 | 18 | 口径取「向 agent 开放操控」还是「agent 在开发期自测」 | **前者不成立**，本文主体取后者；后者不等于 `debug_assertions` | 前者是产品能力，与测试面方向相反（§1.5 三条方向性冲突）；后者由 `dev-hooks` feature 承载 |
 
-一句话：**「可代劳」的可达形态是「语义面机器判定 + 渲染面有限自动化 + 观感面人工」，不是「全流程无人」；当前唯一的硬缺口是可构造性，而它的根因与 M7.10 同型——路径所有权分散在 10 个调用点。**
+一句话：**「可代劳」的可达形态是「语义面机器判定 + 渲染面有限自动化 + 观感面人工」，不是「全流程无人」；当前硬缺口已从「装配层未参数化」收窄为「进程内 mock 驱动缺位（Fatal 5 项装配 + `tray` 的 panic 点 + 无按集合裁剪入口）+ 隔离单位未建立」，而路径所有权仍分散在 `cmd/` 层 11 个调用点。**
 
 ---
 
@@ -45,10 +45,10 @@
 
 | 面 | 覆盖什么 | 需要什么内部支持 | 当前是否成立 |
 |---|---|---|---|
-| **语义面** | 命令语义、状态机、事务、加解密、同步、错误映射 | 进程内可构造的 App + 可枚举的命令 + 可判定的静默信号 | **否**（无 `tauri` test feature） |
-| **装配面** | 插件挂载、feature 开关、ACL、产物隔离 | 可注入的依赖 + 产物探针 | **部分**（探针已有，注入无） |
-| **渲染面** | 布局、DPI、交互反馈、动画 | 进程外驱动 + selector 约定 + 截图对比 | **否**（无驱动、无截图） |
-| **观测面** | 判定「做对了没有」 | 事件外流 + 状态快照 + 日志 + 取证 | **部分**（日志有，外流无） |
+| **语义面** | 命令语义、状态机、事务、加解密、同步、错误映射 | 进程内可构造的 App + 可枚举的命令 + 可判定的静默信号 | **否**（无 `tauri` test feature；入口已参数化，缺 mock 驱动） |
+| **装配面** | 插件挂载、feature 开关、ACL、产物隔离 | 可注入的依赖 + 产物探针 | **部分**（探针 32 条已有、`boot::Registry` 注入已落地；`dev-hooks` 未建立） |
+| **渲染面** | 布局、DPI、交互反馈、动画 | 进程外驱动 + selector 约定 + 截图对比 | **否**（无进程外驱动；截图能力已有，selector 约定已立、存量未收口） |
+| **观测面** | 判定「做对了没有」 | 事件外流 + 状态快照 + 日志 + 取证 | **部分**（日志与截图已有，事件外流仍只到 webview） |
 
 关键核对：**语义面与渲染面不是同一套基础设施的两档强度，而是两套不同的驱动方式**。语义面要的是「App 作为对象」，渲染面要的是「App 作为像素」。把渲染面当作语义面用，会得到「点得动但断言不了」的测试；把语义面当作渲染面用，会得到「断言得准但看不见用户所见」的测试。
 
@@ -62,7 +62,7 @@
 | **M 装配成本** | 让测试面在运行期生效：依赖注入、命令注册、挂载 | **调用型部分可归零**：`feature_mounts.rs` 已证明「core 只遍历、不调名」可行 |
 | **B 本体成本** | harness 自身的代码：用例、夹具、断言、取证 | 不设上限，计入测试自身 |
 
-核对：**「给 agent 提供支持」不等于「在 core 里到处加 debug 分支」**。M 的调用型部分在本仓库已有现成范式可复用（`feature_mounts.rs` 的 `MOUNTS` 表 + `plugins.rs` / `lifecycle.rs` / `setup.rs` 三处遍历），因此这部分成本已被前序工作预支。
+核对：**「给 agent 提供支持」不等于「在 core 里到处加 debug 分支」**。M 的调用型部分在本仓库已有现成范式可复用（`feature_mounts.rs` 的 `mounts()` 表 + `plugins.rs` / `lifecycle.rs` / `boot/build/state.rs` 三处遍历），因此这部分成本已被前序工作预支。
 
 ### 1.3 七项支持的定义
 
@@ -106,67 +106,98 @@
 
 ---
 
-## 2 代码事实快照（2026-11-20）
+## 2 代码事实快照（2026-11-29 复核）
 
-> 本节记录 2026-11-20 时点的结构证据。**不跟踪修复进度**；代码演进后以当时代码为准。
+> 本节记录 2026-11-29 的复核结果，取代 2026-11-20 的原始快照。**不跟踪修复进度**；代码演进后以当时代码为准。11-20 的原始数值仅在与 11-29 形成对照时保留。
 
 ### 2.1 可构造性
 
 | 事实 | 证据 | 数值 |
 |---|---|---|
-| 构造入口唯一且无参数 | `src-tauri/src/lib.rs` 的 `run()` 固定链 `plugins::attach` → `.setup(setup::init)` → `.invoke_handler(ipc::handler())` → `build(generate_context!)` | **1 条** |
-| `setup::init` 签名 | `pub fn init(app: &mut App) -> Result<(), Box<dyn Error>>` | **无依赖参数** |
-| 路径解析点分散 | `AppDirs::resolve()` 生产调用点：`setup.rs` / `plugins.rs` / `main.rs` / `tool_setup.rs` / `cmd/vault/mod.rs` / `cmd/vault/recovery.rs` / `cmd/vault/lifecycle.rs` / `cmd/vault/entries.rs` / `cmd/mascot_asset.rs` / `cmd/attachment.rs` | **10 处** |
+| 构造入口已参数化 | `src-tauri/src/lib.rs` 的 `run(clock: boot::BootClock, dirs: app_dirs::AppDirs)` | **1 条 / 2 参数**（11-20 为无参 `run()`） |
+| 装配改为表驱动 | `src-tauri/src/boot/resources.rs` 的 `RESOURCES` 表 + `src-tauri/src/boot/runner.rs` 遍历装配 | **17 项** |
+| 能力注入走注册表 | `src-tauri/src/boot/registry.rs` 的 `Registry::inject`；读取侧 `src-tauri/src/boot/access.rs` 的类型化访问器 | 1 个注入点 / 1 组访问器 |
+| managed state 装配点已拆分 | `.manage()` 分布：`boot/build/state.rs` 6、`cmd/vault/mod.rs` 7、`lib.rs` 3、`plugins.rs` / `boot/build/attachments.rs` / `boot/build/storage.rs` / `feature_plugins/serial_debug_plugin.rs` / `feature_plugins/timekeeper_plugin.rs` 各 1 | **21 处 / 8 文件**（11-20 为 17 处 / 3 文件，原集中在 `setup.rs`） |
+| 路径解析仍有分散残留 | `cmd/` 层生产 `AppDirs::resolve()` | **11 处**（11-20 为 10 处） |
 | 库层注入缝已存在 | `AppDirs::with_bases(data, local)`，注释写明「测试注入」 | 1 处 |
-| `tauri` 未开 test feature | workspace 依赖 `features = ["tray-icon", "macos-private-api", "protocol-asset"]` | **0 处 test** |
-| dev-dependencies 无测试装配件 | 仅 `minidump`、`tempfile` | **2 项** |
-| managed state 数量 | `.manage()` 调用分布：`setup.rs` 5（`DbState` / `AttachmentStore` / `TurnTasks` / `SessionStates` / `ClockRuntime`）、`tool_setup.rs` 5（读回执 / 提问挂起 / 审批挂起 / 执行端口 / 工具注册表）、`cmd/vault/mod.rs` 7（`SecurityDbState` / `RevealGuard` / `ClipboardGuard` / `SshAgentState` / `VaultRepo` / `SyncEngine` / 屏幕锁监视） | **17 处 / 3 文件** |
+| `tauri` 未开 test feature | workspace 依赖 `features = ["tray-icon", "macos-private-api", "protocol-asset"]`，无 `test` | **0 处 test** |
+| dev-dependencies 无测试装配件 | 未见 `mock_builder` 等测试装配依赖 | 未新增 |
 
-核对：**可注入性在库层成立，在装配层不成立。**`with_bases` 是一条真实的缝，但生产路径上没有任何地方用它——10 个调用点全部走 `resolve()`。这与 M7.10 收口的「路径与仓库所有权分散」是同型缺陷：测试只是它的第一个受害者，真正的成本是任何一次目录语义变更都要改 10 处。
+核对：**可构造性从「入口无参数」收窄为「缺 mock 驱动 + `cmd/` 层残留 11 处 `resolve()` + 21 处 managed state 的构造副作用需降级」。**两处结构变化值得注意：其一，装配从 `setup.rs` 单文件拆到 `boot/build/*` 与各特性插件，于是「哪些 state 需要假实现」变成一张可读清单（`RESOURCES` 17 项），而不是靠翻 `setup.rs` 逐个找；其二，`Registry::inject` + `boot::access::*` 让「谁能取到什么能力」在类型层面显式，这同时是 `g5_command_layer_uses_accessors` 门禁的对象（§2.7）。
 
-补充事实：`plugins.rs` 的 `log_plugin()` 也在 Tauri 初始化之前调用 `resolve()`（注释明确「可在 Tauri 初始化之前调用」）。这意味着**日志落点与数据落点共享同一个分散解析**，harness 若只注入数据根而不注入 local 根，日志仍会写到真实用户目录。
+补充事实：11-20 记录的「`log_plugin()` 在 Tauri 初始化之前自行解析目录」已失效——`plugins::attach(builder, &dirs)` 把 `AppDirs` 传进 `log_plugin(dirs)`，日志落点与数据落点现在同源注入，因此 harness 注入数据根时不会再把日志写进真实用户目录。剩余的分散解析集中在 `cmd/` 层 11 处（`vault` 4、`storage` 5、`attachment` 1、`mascot_asset` 1），`main.rs` 的 1 处是唯一合法入口。
+
+**装配失败语义已分档（11-29 新增核对）**。`boot/resources.rs` 的 `severity()` 由集合成员派生，`boot/runner.rs` 按档分派，因此 17 项能力在 mock 环境下的阻力不是均匀的，可以逐项归类：
+
+| 档位 | 资源 id | 数量 | `runner.rs` 的行为 | mock 环境下的实际阻力 |
+|---|---|---|---|---|
+| **Fatal** | `dirs`、`i18n`、`storage`、`runtime_state`、`orb_shell` | 5 | `stage(...)?` 传播错误 → `run_boot` 中止 | `dirs` 注入 `AppDirs` 即可过；`storage`/`runtime_state` 需真实 DB 或内存实现；**`orb_shell` 走 `create_window` + `show_window`，是唯一必须真实建窗的 Fatal 项** |
+| **Degraded** | `boot_conf`、`feature_on_setup`、`attachment_store`、`orchestration_ledger`、`orchestration`、`tool_runtime`、`tray`、`window_main`、`storage_maintenance` | 9 | `stage_ignored` 吞错误，启动继续 | 多数返回 `Result`，失败可降级；**但 `tray` 例外，见下** |
+| **Ignore** | `screen_inspection`、`shortcuts`、`mcp_start` | 3 | `stage_best_effort` 只 warn | `register_global_shortcuts` 内部失败仅 `log::warn`；两项 `spawn` 线程不阻塞启动 |
+
+据此修正 §3 与 11-20 的一处粗判：**「托盘 / 快捷键 / 窗口 / 巡检 / 工具注册表需全部降级，否则一启动就 panic」并不准确。** 真实形态是三种，而非一种：
+
+1. **会 panic 的只有 `tray`。** `tray.rs` 的 `create_tray` 对每个 `MenuItem::with_id` 都用 `.expect(...)`，并在 `TrayIconBuilder` 上 `.icon(app.default_window_icon().unwrap().clone())`；该值取自构建配置的 `bundle.icon`，mock 上下文不提供图标时 `default_window_icon()` 返回 `None`，`unwrap()` 即 panic。这是**唯一**一处「`severity` 声明为 Degraded、实现却在降级前 panic」的不一致——降级语义在 mock 环境下被绕过，必须先把它改成 `Result` 或按 cfg 排除。
+2. **会优雅失败的是 `orb_shell`。** `create_window` / `show_window` 返回 `Result`，经 `CapErr::build` 归入 Fatal，`run_boot` 以 `?` 中止而非 panic——但它是启动唯一入口（`PRIMARY_ENTRY`），中止即等于「App 没起来」，所以它才是 R1 的硬骨头。
+3. **天然可降级的是其余 15 项**：`shortcuts` / `screen_inspection` / `mcp_start` 只 warn，其余 Degraded 项返回 `Result`。其中 `storage_maintenance` 虽可降级，却会 `std::thread::spawn` 真实巡检线程，若 `dirs` 未注入干净根，它会写进真实用户目录——这是「降级 ≠ 无副作用」的一例。
+
+由此 R1 的最小可行装配被收窄为一条可计算的清单：**Fatal 5 项必须成功（其中 4 项靠注入、1 项靠「不建真窗」），其余 12 项允许失败**。但 `run_boot` 目前无条件遍历全部 Boot 泳道项、没有「按集合裁剪」的入口，因此「允许失败」只能靠各项自身返回 `Err`，而不能靠 harness 跳过——这是 mock 驱动缺位的具体含义，比「17 项都要假实现」精确得多。
 
 ### 2.2 可枚举性
 
-| 事实 | 证据 | 数值 |
+| 事实 | 证据 | 数值 / 形态 |
 |---|---|---|
-| 宿主命令 | `src-tauri/src/ipc.rs` 的 `generate_handler![...]` | **85 条** |
-| vault 命令 | `src-tauri/src/vault_plugin.rs` 的 `generate_handler![...]`（不含 `vault_setup` / `vault_cleanup_on_exit` 两个生命周期钩子） | **72 条** |
-| 命令总数 | 上两者之和 | **157 条** |
-| 事件名常量 | `src-tauri/src/protocol/events.rs` 的 `event_name` 模块 | **20 个** |
-| 运行期可枚举 | `generate_handler!` 是宏展开，产物中无命令清单表 | **不可** |
-| 文本解析实现 | `src-tauri/crates/assistant-vault/tests/command_gate.rs`、`src-tauri/tests/assembly_contract.rs`、`src/test-utils/rustCommands.ts` | **3 处** |
+| 命令真源唯一实现 | `src-tauri/tests/support/command_source.rs`，注释写明「命令真源解析的唯一实现」，供 `command_contract.rs` 与 `assembly_contract.rs` 共用 | **1 处**（11-20 为 3 处独立解析） |
+| 命令清单生成物 | `src-tauri/tests/command_contract.rs` 的 `export_commands_contract` 派生 `src/types/commands.contract.ts` | 生成物，非手写 |
+| 前端旧解析已删 | `src/test-utils/rustCommands.ts` 已不存在，前端改读生成物 | **0 处**手写解析 |
+| 运行期可枚举 | `generate_handler!` 仍是宏展开，产物中无运行期命令清单表 | **仍不可** |
+| 分维度门禁保留 | `crates/assistant-vault/tests/command_gate.rs`（前置条件）、`tests/assembly_contract.rs`（注册分区 / ACL 对账）、`tests/command_contract.rs`（声明 ↔ 注册对账） | 3 组，均读同一真源 |
 
-核对：**枚举能力已经存在，但以「三份独立解析同一真源」的形式存在。**`command_gate.rs` 解析 `#[command]` 与函数体做前置条件门禁；`assembly_contract.rs` 解析 `generate_handler![` 块做注册分区与 ACL 对账；`rustCommands.ts` 在测试期解析同一批块，供前端 `commandNames.test.ts` 做 invoke 字面量对账。三者各自实现了一遍「剥注释 + 找块 + 切逗号」，任何一处的解析规则落后于源码形态，都会静默漏检。
+核对：**可枚举性的缺口已从「缺单一来源」转为「缺运行期可读表」。**11-20 判定的「三份独立解析同一真源」已收敛：`command_source.rs` 是唯一实现，`commands.contract.ts` 是唯一生成物，前端不再自己解析源码。三组门禁保留是合理的——它们守的是不同维度（前置条件 / 注册分区 / 声明对账），形态从「各自解析」变成「读同一份解析结果后断言」。
 
-这条核对的含义：**可枚举性的缺口不是手段，是单一来源。**新增一条命令时，agent 需要的是「一张能读到的表」，而不是第四份解析器。
+由此本文不再手数命令条数：**条数由 `commands.contract.ts` 生成物给出**（11-20 的 157 条仅供对照），避免快照数值随代码漂移而失效。剩余缺口是：`generate_handler!` 展开后运行期没有可遍历的命令表，agent 只能读生成物，不能在进程内枚举。
 
 ### 2.3 可注入性
 
 | 依赖 | 现状 | 形态 |
 |---|---|---|
-| 时间 | `src-tauri/src/adapters/system_clock.rs` 实现 `Clock` trait（`now` / `now_millis`）；`src-tauri/src/clock.rs` 的 `ClockRuntime` 方法签名一律接收 `now_ms: Millis` 参数 | **已有缝**（纯函数 + 时间参数化），仅边界处 `now_ms()` 读系统时间 |
-| 时间（测试替身） | `src-tauri/tests/approval_timing.rs` 用 `SlowApproval` 实现 `ApprovalPrompter` 做固定时长替身 | **已有先例**（trait 对象缝） |
-| 路径 | 库层 `with_bases` 有缝；装配层 10 处 `resolve()` 无 | **缝存在但未接线** |
+| 时间 | `Clock` trait；`ClockRuntime` 方法签名收 `now_ms` 参数；测试替身 `FixedClock` / `StepClock`（`crates/assistant-agent/src/kernel/ports/test_doubles.rs`） | **已有缝** |
+| 路径 | 库层 `AppDirs::with_bases` 有缝；装配入口 `run(clock, dirs)` 已传参；`cmd/` 层 11 处 `resolve()` 仍绕过 | **缝已接线到入口，未接线到命令层** |
+| 审批 | `ApprovalPrompter` trait；`DenyAllApprovalPrompter` 生产兜底；`SlowApproval` 测试替身（`tests/approval_timing.rs`） | **已有缝** |
+| 网络 | provider `base_url` 是配置字段（`ProviderKind::Custom { base_url }`、`client::url::resolve_api_base` 归一）；测试侧 `ScriptedAdapter` + `ScriptedResponse`（`base_url: "scripted://local"`） | **已有缝（配置级 + 替身级）** |
+| 工具执行 | `ToolExecutionPort` trait + `ScriptedToolExec` 替身 | **已有缝** |
+| 事件外流 | `RecordingSink` 替身（同一 `test_doubles.rs`） | **已有缝** |
+| 存储 | `InMemoryStore` 替身 | **已有缝** |
+| 截图 | `screenshot/capture` 的 `CaptureBackend` trait + `XcapBackend` 生产实现；`ScreenshotState::with_backend` 注入 | **新增缝** |
 | 随机 | 未见注入点；ID / 盐 / nonce 由各领域自行生成 | **无** |
-| 网络 | provider 基址写在配置与领域内；无 base-url 覆盖入口 | **无** |
-| 系统能力 | 生物识别走 `assistant_vault::biometric`（Windows 下 `warm_up_keyring_backend`）；全局快捷键、托盘在 `setup.rs` 直接注册 | **无 stub** |
+| 系统能力 | 生物识别 / 全局快捷键 / 托盘仍在装配期直接注册 | **无 stub** |
 
-核对：**「可注入」不是从零开始**。本仓库已经在两个领域证明了 trait 缝可行（`Clock`、`ApprovalPrompter`），因此剩下的不是「要不要引入依赖注入」的架构争论，而是「把已有缝接到装配层」的接线问题。差别在于：`Clock` 缝在**领域层**，装配层是否使用它取决于调用点；`AppDirs` 缝在**库层**，装配层 10 个调用点各自绕过它。
+核对：**可注入性在领域层已相当完整**——时间、路径（到入口）、审批、网络、工具执行、事件、存储、截图八类都有 trait 缝或替身。11-20 判为「网络无 base-url 覆盖入口」的结论已失效：`base_url` 既是配置字段，测试侧还有 `scripted://local` 假适配器。
+
+缺口集中在两处：(1) 路径缝已到入口但未到 `cmd/` 层（11 处）；(2) 系统能力（生物识别 / 快捷键 / 托盘）无 stub——后者正是 §6 的不可自动化边界项，不是遗漏。
 
 ### 2.4 可判定性
 
 | 事实 | 证据 | 含义 |
 |---|---|---|
-| 会话状态容器已存在 | `setup.rs` 中 `handle.manage(Arc::new(SessionStates::new()))` | 空闲与否可由它推导 |
-| 轮次任务容器已存在 | `setup.rs` 中 `handle.manage(Arc::new(TurnTasks::new()))` | 进行中的 turn 可数 |
-| 两者均无对外投影 | 无对应命令、无对应事件 | agent 拿不到 |
-| 同步在途无计数 | `SyncEngine` 无 in-flight 暴露 | 同步完成不可判定 |
-| 审批挂起可枚举 | `PendingApprovalRegistry` / `PendingQuestionRegistry`（`tool_setup.rs` 装配） | 挂起数可推导，但未投影 |
+| 会话状态容器已存在 | `SessionStates` 仍为 managed state（`.manage()` 21 处 / 8 文件，分布见 §2.1） | 空闲与否可由它推导 |
+| 轮次任务容器已存在 | `TurnTasks` 同上；`is_busy(conversation_id)` 已实现「存在当前代际且令牌未取消」的互斥判定 | 忙碌与否可按会话判定，但**无总数** |
+| 两者均无对外投影 | 无对应命令、无对应事件；且容器**无枚举接口**——`SessionStates` 仅 `get` / `can_start_new_turn`，`TurnTasks` 仅 `is_busy` / `current`，均按 `conversation_id` 单点查询 | agent 既拿不到、也无法列出「有哪些会话在跑」 |
+| 问题侧已投影 | `list_pending_questions` 命令 | 挂起提问可查（11-20 判「无投影」已失效） |
+| 审批侧未投影 | `PendingApprovalRegistry` 有 `len()`（`adapters/approval.rs`），但无命令 / 事件 | 挂起审批数不可查 |
+| 同步在途无计数 | `SyncEngine`（`assistant-vault/src/sync_engine/mod.rs`）字段只有 `git_sync` / `vault_file` / `config` / `pending_removals`，无任何 in-flight 标记 | 同步完成不可判定；**不是「读取已有字段」，而是要新增字段** |
 
-核对：**「静默」这一信号在仓库里已经是可计算的，只是没被投出去。**`SessionStates` + `TurnTasks` + `PendingApprovalRegistry` 三者相加足以定义「无进行中工作」。这意味着可判定性是七项中成本最低的一项——它不需要新机制，只需要一个聚合读入口。
+核对（11-29 修正）：11-20 把可判定性整体判为「成本最低、缺的只是一个聚合读入口」，这条需要按容器接口拆分，因为三侧的起点并不相同：
 
-反过来说：**在没有这个入口的情况下，agent 只能等。**而「等多久」在任何有构建负载的机器上都是不可判定的（§5.2）。
+| 侧 | 现状 | 缺什么 | 成本 |
+|---|---|---|---|
+| **审批** | `PendingApprovalRegistry::len()` 与 `ApprovalWaitRegistry::len()` 均已有（`adapters/approval.rs`） | 只差一个投影命令 / 事件 | **最低**——与 `list_pending_questions` 同型，纯投影 |
+| **turn / 会话** | `TurnTasks::is_busy(id)`、`SessionStates::can_start_new_turn(id)` 已可按会话判定 | 容器无 `len()` / 迭代接口，只能按 `conversation_id` 单点问 | **中**——需先给两个容器加枚举接口，再投影 |
+| **同步** | `SyncEngine` 无 in-flight 字段 | 需新增计数或状态位，并在 sync 入口置位 / 清零 | **最高**——不是读取，是新增状态机 |
+
+由此得到一条 11-20 没有的口径结论：**「无进行中工作」不必是全局聚合，按会话查询已经成立。**`TurnTasks::is_busy` 与 `SessionStates::can_start_new_turn` 都接受 `conversation_id`，而测试场景通常知道自己在操作哪个会话，因此最小形态是 `debug_wait_idle(conversation_id)` 而非全局 `app-idle`；全局聚合只在「测试不持有会话 id」时才需要，届时才要补容器枚举。
+
+反过来说：**在没有聚合入口的情况下，agent 只能等。**而「等多久」在任何有构建负载的机器上都是不可判定的（§5.2）。
 
 ### 2.5 可观测性
 
@@ -174,34 +205,42 @@
 |---|---|---|
 | 广播出口唯一 | `protocol/events.rs` 的 `emit_broadcast(app, event, payload)` | 单点，适合加旁路 |
 | 定向出口唯一 | 同文件的 `emit_orb_only` | 单点 |
-| 出口只到 webview | 两者都走 `app.emit` / `win.emit` | 进程外无消费者 |
-| 载荷无序号 | 无 `seq` / `correlation_id` 字段 | 无法断言顺序与因果 |
-| 事件常量 20 个 | `event_name` 模块 | 覆盖面已够，缺的是外流 |
+| 出口仍只到 webview | 两者都走 `app.emit` / `win.emit`，无进程外消费者 | 进程外无消费 |
+| 事件名常量 | `protocol/events.rs` **27 个** + 序列化调试 **2 个**（`serial_debug:rx` / `serial_debug:status`） | **29 个**（11-20 为 20） |
+| 载荷序号已部分具备 | 流片段带 `seq`：`ChatDeltaPayloadDto.seq`、`AgentNodeEventDto.seq`、`SerialRxBatchDto.seq`；状态快照显式不带（`SessionStateChangedPayloadDto` 注释「不带 `seq`，它不是流片段」） | **流片段有、快照无** |
+| 因果标识 | `attemptId` / `turnId` / `conversationId` 已在载荷中 | 可做粗粒度关联 |
 
-核对：**可观测性的缺口是一层抽象，不是二十处改动。**因为广播与定向各只有一个出口函数，加「旁路 sink」的改动面是 2 个函数，而不是 20 个调用点。这与 §2.2 的「三份解析」形成对照：**出口收敛的地方，改造便宜；解析分散的地方，改造昂贵。**
+核对：**可观测性的缺口仍是一层抽象（外流），但「载荷无序号」这条已部分失效。**11-20 判定「载荷无 `seq` / `correlation_id`」，现在流片段已经有序号，状态快照则明确不带。剩余缺口有两处：快照侧无序号；跨面缺少统一的 `correlationId`（`attemptId` 只覆盖 chat 链路，`turnId` 只覆盖 turn 链路）。
+
+出口仍是 2 个函数，因此旁路改造面仍是 2 处，成本未变——这与 §2.2 的「解析已收敛」同型：**出口收敛的地方，改造便宜。**
 
 ### 2.6 可取证性
 
 | 事实 | 证据 | 含义 |
 |---|---|---|
 | 文件日志已接 | `plugins.rs` 的 `log_plugin()`，落 `local` 根，按 `debug_assertions` 分档，`KeepSome(3)` + 10 MB 轮转 | 可读，但无「按 run 归档」 |
-| 崩溃转储已接 | `main.rs` 在启动前 `AppDirs::resolve()` 后装 `assistant-crash` | 有，但与测试失败无关 |
-| 截图能力 | I35 截屏提问规格（已归档，已实现）；`xcap` 不在依赖中 | **无** |
-| 图像处理依赖 | `image = { features = ["png","jpeg","bmp","tiff"] }` 已在 workspace 依赖 | 已有（供附件/图标用） |
+| 崩溃转储已接 | `main.rs` 启动前装 `assistant-crash` | 有，但与测试失败无关 |
+| 截图能力已实现 | `screenshot/capture` 的 `CaptureBackend` trait + `XcapBackend`；I35 截屏提问规格（已归档，已实现） | **有**（11-20 判「无」，已失效） |
+| 图像处理依赖 | workspace `image = { features = ["png","jpeg","bmp","tiff"] }` | 已有（供附件 / 图标 / 截图用） |
 
-核对：**取证链的三段里有两段已存在**（日志、崩溃转储），缺的是「按测试 run 归档 + 事件 trace + 状态快照」的组装。截图是独立一段，且它属于渲染面基础设施（§6），不与语义面取证捆绑。
+核对：**取证链的三段（日志、崩溃转储、截图）现已齐备**，缺的是「按测试 run 归档 + 事件 trace + 状态快照」的组装。11-20 把截图列为缺口，11-29 已不成立；但截图属于渲染面基础设施（§6），与语义面取证仍分开计——不能因为「有截图」就把渲染面记为可自动化。
 
 ### 2.7 可隔离性
 
 | 事实 | 证据 | 数值 |
 |---|---|---|
-| `debug_assertions` 使用点 | `main.rs`（`windows_subsystem`）、`plugins.rs`（日志档位）、`window.rs`（1 处 `#[cfg(not(debug_assertions))]`） | **3 处**，无一处是测试面 |
-| 现有 dev-only 命令 | 无 | **0 条** |
-| 装配契约探针 | `src-tauri/tests/assembly_contract.rs` 的 A1–A8 + B1–B9 | **17 条** |
-| 命令门禁 | `command_gate.rs` 的 `STATE_ACCESS` 4 项、`PRECONDITIONS` 3 项 | **2 组** |
+| `debug_assertions` 使用点 | `main.rs`（`windows_subsystem`）、`plugins.rs`（日志档位，2 处）、`window/create.rs`（1 处 `#[cfg(not(debug_assertions))]`） | **4 处 / 3 文件**，无一处是测试面（未新增） |
+| 现有 dev-only 命令 | 无 `debug_` 前缀命令 | **0 条** |
+| `dev-hooks` feature | workspace 与各 crate 的 `Cargo.toml` 均未见该 feature | **未建立** |
+| 装配契约探针 | `src-tauri/tests/assembly_contract.rs`（A1–A3、A5–A8、B1–B12、G5–G6） | **22 条**（11-20 为 17 条；A4 缺位，B2 两个用例） |
+| 启动路径门禁 | `src-tauri/tests/startup_contract.rs`（G1–G5，每项两用例） | **10 条**（11-20 未计） |
+| 命令门禁 | `assistant-vault/tests/command_gate.rs` 的 `STATE_ACCESS` 4 项、`PRECONDITIONS` 3 项 | **2 组** |
+| 访问器门禁 | `startup_contract.rs` 的 `g5_command_layer_uses_accessors`：`cmd/` 层出现 `Registry` 内部符号或直取已登记能力即失败 | **1 条** |
 | 产物探针模式 | A1（注册文件无 cfg）、A2（特性 cfg 只在边界文件）、B1（挂载表无 cfg） | 已有范式 |
 
-核对：**「测试面零残留」这条要求，本仓库已经有能力用机器证明，而不是靠承诺。**A2 的判据（特性 `cfg` 只允许出现在 `cmd/mod.rs` 与 `<name>_plugin.rs`）正好是新增 `dev-hooks` 时最需要的约束形态；B1（挂载表 0 处 cfg）正好约束新增的测试挂载表。
+核对：**隔离能力的证据比 11-20 更强**：宿主 `tests/` 侧探针从 17 条增至 **32 条**（`assembly_contract.rs` 22 + `startup_contract.rs` 10），并新增 G1–G5 启动门禁与 `cmd/` 层访问器门禁；另有 vault 侧 `command_gate.rs` 3 条与 `command_contract.rs` 4 条（生成与对账）。访问器门禁尤其重要——它把「命令层只能经 `crate::boot::*` 取能力」变成了机器判据，而这正是 harness 需要的前提（命令层不再各自解析路径 / 各自取 state）。
+
+缺口是 `dev-hooks` feature 尚未建立，因此「零残留」当前**无对象可断言**。A2（特性 `cfg` 只允许出现在 `cmd/mod.rs` 与 `<name>_plugin.rs`）与 B1（挂载表 0 处 cfg）仍是新增该 feature 时最直接的约束形态，不需要新判据。
 
 ---
 
@@ -209,15 +248,15 @@
 
 | 支持项 | 目标形态 | 可达性 | 代价与风险 |
 |---|---|---|---|
-| **可构造** | 进程内 harness：`tauri::test::mock_builder()` + 注入 deps 的 `init_with(deps)`，不依赖真实桌面会话与真实用户目录 | **可**，且是唯一地基 | 需改 `setup::init` 签名 1 处、收口 10 处 `resolve()`、开 `tauri` test feature 1 行；风险是 17 个 managed state 的构造副作用（托盘、全局快捷键、窗口、巡检线程、屏幕锁监视、工具注册表）在 mock 环境下需全部降级，否则 harness 一启动就 panic |
-| **可枚举** | 单一命令表（157 命令 + 20 事件），`generate_handler!` 与三处解析器都从它派生或与之对账 | **可**，但需先定真源位置 | 表若带 cfg 即违反 A2；三份现有解析器不能简单删除——它们守的是不同维度（前置条件 / 注册分区 / 前端对账），形态上是「读表断言」而非「各自解析源码」 |
-| **可注入** | 路径 / 时间 / 随机 / 网络 / 系统能力五类可替换 | **部分可** | 时间与审批已有 trait 缝，接线成本低；路径需先解决 10 处分散（§4 R1）；随机与网络无现成缝，需新增；生物识别 stub 是硬需求（§6） |
-| **可判定** | `debug_wait_idle` 或 `app-idle` 事件，口径为「无进行中 turn + 无挂起审批 + 无在途同步」 | **可**，成本最低 | 需新增 in-flight 计数（同步侧当前无暴露）；口径不显式时，「无事件 N 秒」会退化成 sleep |
-| **可观测** | `EventSink` 旁路 + 载荷加 `seq` / `correlation_id` | **可** | 出口只有 2 个函数，改动面小；风险是 `seq` 进入 wire 会改 DTO 契约，需明确「仅测试面可见」还是「正式契约」——前者要求 cfg 隔离，后者要求 `contract:gen` |
-| **可取证** | 失败时自动落 `local/logs/<run-id>/`：日志尾 + 事件 trace + 状态快照（+ 渲染面截图） | **可**，三段已有两段 | 快照受明文 egress 规则约束，不能含 vault 明文或密钥材料；截图依赖 §6 的渲染面基础设施，与语义面取证分开 |
-| **可隔离** | `dev-hooks` feature + 产物探针证明 release 零残留 | **可**，且是唯一可验证形态 | 判据来源 D11 / D14；复用 A2 / B1 范式；无「先上线再删」路径（§5.3） |
+| **可构造** | 进程内 harness：`tauri::test::mock_builder()` + 注入 deps 的构造入口，不依赖真实桌面会话与真实用户目录 | **可**，且是唯一地基；入口参数化已落地，剩余是 mock 驱动与 state 降级 | 需开 `tauri` test feature 1 行、收口 `cmd/` 层 11 处 `resolve()`；`RESOURCES` 17 项已按 severity 分档（§2.1），只需 Fatal 5 项成功、其余 12 项允许失败，但 `run_boot` 无「按集合裁剪」入口。真正会 panic 的只有 `tray`（`default_window_icon().unwrap()`），`orb_shell` 是优雅失败但属唯一入口（`PRIMARY_ENTRY`），因此它是 R1 的硬骨头而非 `tray` |
+| **可枚举** | 单一命令表 + 生成物，三组门禁读同一真源 | **已落地**（`command_source.rs` 唯一实现 + `commands.contract.ts` 生成物）；仍缺运行期可读表 | 剩余成本在「运行期枚举」：需把真源上提为产品侧常量表或加只读命令；现有真源位于 `tests/support`，属测试支撑资产，产品运行期不可见 |
+| **可注入** | 路径 / 时间 / 随机 / 网络 / 系统能力五类可替换 | **大部分可**（时间、路径（到入口）、审批、网络、工具、事件、存储、截图八类已有缝） | 路径需从入口接到 `cmd/` 层（11 处）；随机与系统能力无现成缝，需新增；生物识别 stub 是硬需求（§6） |
+| **可判定** | `debug_wait_idle(conversation_id)` 或 `app-idle` 事件，口径为「无进行中 turn + 无挂起审批 + 无在途同步」 | **可**，但成本三侧不同（§2.4）：审批最低（`len()` 已有）、turn/会话中等（容器需加枚举）、同步最高（需新增字段） | 口径按会话即可成立，不必先做全局聚合；口径不显式时，「无事件 N 秒」会退化成 sleep |
+| **可观测** | `EventSink` 旁路 + 快照侧 `seq` + 跨面 `correlationId` | **可**，且比 11-20 更近：流片段已有序号 | 出口只有 2 个函数，改动面小；风险是 `seq` 进入 wire 会改 DTO 契约，需明确「仅测试面可见」还是「正式契约」——前者要求 cfg 隔离，后者要求 `contract:gen` |
+| **可取证** | 失败时自动落 `local/logs/<run-id>/`：日志尾 + 事件 trace + 状态快照（+ 渲染面截图） | **可**，三段基础设施已齐备（日志、崩溃转储、截图） | 快照受明文 egress 规则约束，不能含 vault 明文或密钥材料；截图虽已有，仍属渲染面基础设施，与语义面取证分开组装 |
+| **可隔离** | `dev-hooks` feature + 产物探针证明 release 零残留 | **可**，且是唯一可验证形态 | 判据来源 D11 / D14；复用 A2 / B1 与 G1–G5 范式；无「先上线再删」路径（§5.3） |
 
-核对：**七项中 5 项可直接成立，2 项（可构造、可注入）受阻于同一个根因——装配层未参数化。**而这个根因与 M7.10 的「路径所有权分散」同型，处理它同时消解一个架构缺陷与一个测试缺口，属正收益。
+核对：**七项里 3 项已落地或大部分落地（可枚举、可注入、可取证），2 项「已有零件、只缺投影或组装」（可判定、可观测），真正的硬缺口只剩 2 项：可构造（`tauri` test feature + 11 处 `resolve()` + Fatal 5 项装配）与可隔离（`dev-hooks` 未建立）。**与 11-20 的「5 项可成立、2 项受阻于同一根因」相比，结论从「受阻于装配层未参数化」变为「受阻于 mock 驱动缺位 + 隔离单位未建立」——装配层参数化这一根因已经消解。可判定一项尤其需要更正：它不是「一个聚合读入口」那么轻，审批侧最轻（`len()` 已有）、turn/会话侧要补容器枚举、同步侧要新增状态字段（§2.4）。
 
 ---
 
@@ -228,10 +267,12 @@
 | 判据 | 含义 | 违反后果 |
 |---|---|---|
 | **R1 进程内可构造** | 能在无真实桌面会话、无真实用户目录的条件下起一个完整 App | 只能驱动真机：不能并行、不能隔离、CI 上无法运行 |
-| **R2 状态可枚举且单一来源** | 命令与事件的清单来自一张可读的表，而非多处源码解析 | 新增命令永远测不到；三份解析器漂移后静默漏检 |
+| **R2 状态可枚举且单一来源** | 命令与事件的清单来自一张可读的表，而非多处源码解析 | 新增命令永远测不到；解析规则漂移后静默漏检 |
 | **R3 存在可判定的静默信号** | 「无进行中工作」是一个可查询的状态，不是一段等待时间 | 等待退化为 `sleep`，失败率与用例时长正相关 |
 | **R4 失败可自证** | 失败时自动产出可读的现场，无需人工复现 | agent 无法自我修正，只能重试；重试放大 flaky |
 | **R5 隔离可验证** | release 产物零残留，且由探针证明而非承诺 | 安全事件；测试面即后门 |
+
+**2026-11-29 承接状态**：**R2 已落地**——`command_source.rs` 成为枚举的唯一实现，`commands.contract.ts` 成为唯一生成物，三组门禁读同一真源（I83-consistency-gate-elimination-design.md 为规格依据，test-lifecycle-spec.md §7 为判据承接）。**R1 / R3 / R4 / R5 仍未承接**；其中 R1 的剩余缺口已从「入口无参数」收窄为「`tauri` test feature + `cmd/` 层 11 处 `resolve()` + Fatal 5 项装配（其余 12 项按 severity 允许失败，§2.1）」，R3 已有一条投影先例（`list_pending_questions`）且成本按三侧分级（§2.4），R4 的三段基础设施已齐备、缺组装，R5 仍无 `dev-hooks` 这个可断言对象。
 
 **R1 是地基**：R2 到 R5 都以「能起一个 App」为前提。这也是 §0 命题 17 的依据。
 
@@ -247,17 +288,17 @@
 
 若跳过 R1 直接引入 `tauri-driver`（Windows 走 Edge WebDriver）：
 
-- 它需要真实桌面会话。CI 上的无头环境不可用，本地并行多个实例会争抢焦点与全局快捷键（`setup.rs` 的 `register_global_shortcuts`）；
+- 它需要真实桌面会话。CI 上的无头环境不可用，本地并行多个实例会争抢焦点与全局快捷键（装配期的 `register_global_shortcuts`）；
 - 它能验证「点了有反应」，但无法验证「数据库里没有脏文件」「vault 锁状态已重置」「anchor 已清空」——这些恰恰是 vault 手工验收的主体；
-- 它需要为每个控件建立稳定 selector，而本仓库当前**没有 `data-testid` 约定**，投入会先花在改组件上，而不是在测行为上。
+- 它需要为每个控件建立稳定 selector。`dom-identifier-spec.md` 已给出 `data-<域>-id`（身份）/ 裸属性（标记）/ `data-<状态名>`（状态）三类约定，但存量标识未收口（spec 自列 N1–N7 违规），且 `data-testid` 检索为 0 处，因此投入仍会先花在改组件上，而不是在测行为上。
 
-核对：**进程外 driver 是渲染面的正确工具，但它不覆盖语义面。**先做它，得到的是「能点但断言不了」的测试套件，覆盖率数字好看而缺陷捕获率低。
+核对：**进程外 driver 是渲染面的正确工具，但它不覆盖语义面。**先做它，得到的是「能点但断言不了」的测试套件，覆盖率数字好看而缺陷捕获率低。11-29 的复核把这条的措辞从「没有约定」修正为「约定已立、存量未收口」——约定存在降低了新增元素的成本，但不改变「先做 driver 仍不覆盖语义面」的结论。
 
 ### 5.2 用 `sleep` 代替静默信号
 
 若不做 R3，改为「动作后等 3 秒」：
 
-- 本 workspace 有 80+ 集成测试 target，每个静态链接整条依赖图（`Cargo.toml` 的 `[profile.dev]` 注释即为证），构建与 IO 负载波动大；
+- 本 workspace 的集成测试 target 数量多（`src-tauri/tests` 与各 crate 的 `tests/` 均为独立 target，`Cargo.toml` 的 `[profile.dev]` 注释即以「80+ 集成测试 target」为由降级调试信息），每个静态链接整条依赖图，构建与 IO 负载波动大；
 - `sleep` 过短在慢盘上失败，过长在本地浪费；两者的边界随机器漂移，因此失败会被误判为产品缺陷；
 - 一旦出现 flaky，团队的处理方式是「重跑」，这会掩盖真实缺陷——比没有测试更糟。
 
@@ -278,7 +319,7 @@
 若命令表按「开 / 关」两态各写一份：
 
 - 违反 A2：特性 `cfg` 出现在边界文件之外，装配契约直接失败；
-- 若为规避 A2 而把表放在 `<name>_plugin.rs` 内，则表与插件名绑定，宿主 85 条命令无处安放；
+- 若为规避 A2 而把表放在 `<name>_plugin.rs` 内，则表与插件名绑定，宿主命令（条数以 `commands.contract.ts` 生成物为准）无处安放；
 - 表的两种形态会让「表 ↔ `generate_handler!`」对账在两种构建下得出不同结论，判据失去意义。
 
 核对：**命令表只能是 cfg-free，与 `feature_mounts.rs` 的 `MOUNTS` 同构。**这正是 `FEATURE-ZERO-COST-MOUNT-ANALYSIS.md` §4.2 已给出的硬约束：表要 cfg-free，就与开关无关，关闭态的差异只能落在特性边界文件内部。
@@ -292,11 +333,20 @@
 | 类别 | 具体项 | 为什么不可自动化 | 处置 |
 |---|---|---|---|
 | **系统弹窗** | Windows Hello / 钥匙串授权 / UAC / 第三方 OAuth | 弹窗在应用信任边界之外，由操作系统或第三方渲染；自动化它等于绕过用户授权 | 以 stub 处理（`biometric` 注入假实现）；OAuth 用本地回调桩 |
-| **观感** | 布局、DPI 缩放、动画帧、字体渲染、主题 | 判定标准是「人看着对不对」，无形式化判据 | 人工验收；最多做像素回归防退化 |
+| **观感** | 布局、DPI 缩放、动画帧、字体渲染、主题 | 判定标准是「人看着对不对」，无形式化判据 | 人工验收；像素回归只覆盖「截图管线」不覆盖「UI 外观」，见下 |
 | **真实网络** | provider 流式响应、限流、断流、超时 | 结果不可重复，且涉及密钥与配额 | mock server 或录制回放；真实连通性另做冒烟 |
 | **真实时序与系统事件** | 多窗口焦点、全屏切换、DPI 变更、睡眠唤醒、屏幕锁定 | 依赖真实桌面会话状态机 | 手动验收；或将事件注入为可编程源 |
 
 核对：**「可代劳」的准确含义是「语义面与装配面可代劳」**，渲染面有限代劳（像素回归、selector 驱动），观感面与系统弹窗仍属人工。§0 命题 16 即此。
+
+**「像素回归」的边界（11-29 新增核对）**：截图能力落地后容易被顺手记成「渲染面可回归」，但代码把这条链切成两段，可自动化性截然不同：
+
+| 段落 | 入口 | 是否可像素回归 | 理由 |
+|---|---|---|---|
+| **截图管线**（抓帧 → 预览缩放 → JPEG 编码 → 裁剪） | `CaptureBackend` trait + `ScreenshotState::with_backend(Arc<dyn CaptureBackend>)` | **可** | 可注入合成帧，输入固定则输出字节固定，是确定性的纯函数级断言 |
+| **UI 外观**（WebView 渲染后的真实画面） | 真实桌面会话 + 真实 WebView | **不可** | mock runtime 不渲染 WebView；判定标准仍是「人看着对不对」 |
+
+补充事实：本仓库当前**没有图像 diff 工具**——`image` 依赖只带编解码与 `imageops`（缩放 / 裁剪），没有逐像素比较或感知哈希；因此即便做管线级回归，金标准的比较器也要自建，而不是复用现成能力。这条边界解释了为什么「有截图」不能直接换算成「渲染面可代劳」：**截图给的是取证能力（§2.6），不是判定能力。**
 
 ---
 
@@ -306,14 +356,14 @@
 
 | 判据 | 内容 | 复用点 |
 |---|---|---|
-| **产物零残留** | release 产物中不得出现 `debug_` 前缀命令名与 `dev-hooks` 挂载条目 | A1 / A2 / B1 的既有范式 |
-| **表 ↔ 注册对账** | 命令表条目与 `generate_handler!` 双向求差；表条目带前置条件声明 | `assembly_contract.rs` 的 A4 / A6 / A7 |
-| **前置条件覆盖** | 每条命令声明 `None` / `AnyState` / `Unlocked` 之一 | `command_gate.rs` 的 `PRECONDITIONS` |
+| **产物零残留** | release 产物中不得出现 `debug_` 前缀命令名与 `dev-hooks` 挂载条目 | A1 / A2 / B1 的既有范式（当前无对象可断言，`dev-hooks` 未建） |
+| **表 ↔ 注册对账** | 命令表条目与 `generate_handler!` 双向求差；表条目带前置条件声明 | `command_contract.rs` 的 `core_declared_commands_are_registered` / `plugin_declared_commands_are_registered`；`assembly_contract.rs` 的 A6 / A7 |
+| **前置条件覆盖** | 每条命令声明 `None` / `AnyState` / `Unlocked` 之一 | `assistant-vault/tests/command_gate.rs` 的 `PRECONDITIONS` + 3 条探针（当前仅覆盖 vault 命令，宿主侧无对应探针） |
 | **harness 覆盖** | 每条命令至少被一个 harness 用例引用；未覆盖的进显式豁免清单 | 新增（当前无此约束） |
-| **单一来源** | 三处文本解析不得各自维护规则；解析规则落后于源码形态时失败而非跳过 | `command_gate.rs` / `assembly_contract.rs` / `rustCommands.ts` |
-| **取证可用性** | 失败时产出 run 目录，且目录内含四类产物中的至少三类 | 新增 |
+| **单一来源** | 命令与事件的清单只能有一处解析实现；解析规则落后于源码形态时失败而非跳过 | **已落地**：`tests/support/command_source.rs` 唯一实现；判据由 test-lifecycle-spec.md 承接 |
+| **取证可用性** | 失败时产出 run 目录，且目录内含四类产物中的至少三类 | 新增（日志 / 崩溃转储 / 截图三段已存在，缺 run 归档与 trace 组装） |
 
-关键核对：**这些判据不需要新判据体系，只需要把既有 17 条探针的形态复制到新对象上。**本仓库的装配契约已经证明「结构约束可以被机器守住」——这是「agent 可代劳」在本项目能成立的前提之一：agent 的产出（新增命令、新增挂载）会被判据立刻检查，而不是靠人审。
+关键核对：**这些判据不需要新判据体系，只需要把既有探针的形态复制到新对象上。**11-29 的探针基数是宿主 `tests/` 32 条（`assembly_contract.rs` 22 + `startup_contract.rs` 10），另有 vault 侧 `command_gate.rs` 3 条与 `command_contract.rs` 4 条，比 11-20 记录的 17 条更厚；其中「单一来源」一行已从「新增判据」变为「已落地并有承接文档」，这是七项判据里唯一已经完成闭环的一条。本仓库的装配契约已经证明「结构约束可以被机器守住」——这是「agent 可代劳」在本项目能成立的前提之一：agent 的产出（新增命令、新增挂载）会被判据立刻检查，而不是靠人审。
 
 ---
 
@@ -321,16 +371,18 @@
 
 六项形状一旦写错，第二个消费者（可能是人，也可能是另一个 harness）必然要求重构。以下是形态核对，不含实施安排。
 
-| # | 形状 | 成立形态 | 理由 |
-|---|---|---|---|
-| 1 | 构造入口的参数化形态 | **deps 结构体**（`init_with(deps)`），而非环境变量 | 环境变量在 10 个 `resolve()` 调用点不可靠：任何一处未读环境变量就回到真实目录；结构体是编译期可见的单点 |
-| 2 | `AppDirs` 的持有形态 | **managed state** | 与 M7.10 的 `VaultRepo` 同型：唯一持有者 + 从 state 取用，消解 10 处分散解析 |
-| 3 | 命令表的真源位置 | **Rust 常量表**，前端与判据从它派生 | 代码生成在 N=1 时负收益（`FEATURE-OPTIONAL-BINARY-ANALYSIS.md` 已述）；常量表可被 `include!` 与文本解析同时消费 |
-| 4 | 静默信号的口径 | **状态推导**（turn + 审批 + 同步三计数），而非「无事件 N 秒」 | 后者在任何有负载的机器上不可判定，等价于 sleep（§5.2） |
-| 5 | 测试面的隔离单位 | **feature（`dev-hooks`）**，而非 `debug_assertions` | 需要在 release 构建上验证「零残留」，而 debug 构建本身也可能被分发；feature 让两种构建都可生成、都可断言 |
-| 6 | 取证产物落点 | **`local/logs/<run-id>/`** | 与既有日志、崩溃转储同根（`AppDirs::logs()`），不污染数据根，不进入漫游 |
+| # | 形状 | 成立形态 | 理由 | 11-29 状态 |
+|---|---|---|---|---|
+| 1 | 构造入口的参数化形态 | **deps 结构体**，而非环境变量 | 环境变量在 11 个 `resolve()` 调用点不可靠：任何一处未读环境变量就回到真实目录；结构体是编译期可见的单点 | **部分落地**：入口已改为 `run(clock, dirs)` 两参数，尚未收成单一 deps 结构体 |
+| 2 | `AppDirs` 的持有形态 | **managed state** | 与 M7.10 的 `VaultRepo` 同型：唯一持有者 + 从 state 取用，消解分散解析 | **未落地**：`cmd/` 层仍有 11 处 `resolve()`，说明未从 state 取用 |
+| 3 | 命令表的真源位置 | **Rust 常量表**，前端与判据从它派生 | 代码生成在 N=1 时负收益（`FEATURE-OPTIONAL-BINARY-ANALYSIS.md` 已述）；常量表可被 `include!` 与文本解析同时消费 | **部分落地**：真源已在 `tests/support/command_source.rs` 并派生 `commands.contract.ts`，但位置仍在测试支撑目录，运行期不可见 |
+| 4 | 静默信号的口径 | **状态推导**（turn + 审批 + 同步三计数），而非「无事件 N 秒」 | 后者在任何有负载的机器上不可判定，等价于 sleep（§5.2） | **未落地**：三计数齐备，缺聚合投影 |
+| 5 | 测试面的隔离单位 | **feature（`dev-hooks`）**，而非 `debug_assertions` | 需要在 release 构建上验证「零残留」，而 debug 构建本身也可能被分发；feature 让两种构建都可生成、都可断言 | **未落地**：feature 未建立 |
+| 6 | 取证产物落点 | **`local/logs/<run-id>/`** | 与既有日志、崩溃转储同根（`AppDirs::logs()`），不污染数据根，不进入漫游 | **未落地**：三段产物已有，run 归档未建 |
 
-相邻一项（非形状，属契约选择）：**`seq` / `correlation_id` 是否进入正式 wire 契约。**进入则需 `contract:gen` 与前端类型同步，且成为长期契约；不进入则只能在测试面可见，需要 cfg 隔离。两种形态的后果不同，取舍属规格职责。
+相邻一项（非形状，属契约选择）：**`seq` / `correlationId` 是否进入正式 wire 契约。**11-29 的事实是流片段已带 `seq`（`ChatDelta` / `AgentNodeEvent` / `SerialRxBatch`），因此这一取舍已经部分发生；剩下的是快照侧与跨面 `correlationId`。进入正式契约则需 `contract:gen` 与前端类型同步，且成为长期契约；仅测试面可见则需 cfg 隔离。取舍属规格职责，本文只标注「已发生一半」这一事实。
+
+核对：**六个形状中没有一个被推翻，四个尚未落地，两个部分落地。**形状 1、3 的部分落地说明方向被验证过（参数化入口与单一真源都真实可用），形状 2、4、5、6 的未落地说明剩余工作不是「重新选形态」，而是「把已选形态补齐」——这一点对判断「更新是否只是措辞变化」很关键：结论形态未变，证据强度变了。
 
 ---
 
@@ -338,11 +390,11 @@
 
 以下只记录**依赖关系**，不含排期：
 
-1. **R1（可构造）是其余各项的验证前提**：R2 / R3 / R4 的验证都发生在 harness 内部，没有 harness 就无从验证。
-2. **R2（可枚举）决定覆盖面的度量是否成立**：harness 的覆盖面由命令表决定；表不成立时，覆盖率这个数字本身不成立。
-3. **R3（静默信号）与 R2 之间无依赖**：两者互不引用，但用例一旦规模化，早期用例会把 `sleep` 习惯固化下来。
-4. **R4（取证）与用例规模相关**：flaky 从规模化开始出现；过早建设则产物格式未定型。
-5. **R5（隔离）是构造入口的属性**：feature 开关决定挂载表是否包含测试项，因此 R5 与 R1 共用同一个设计面，事后补会要求重构挂载表。
-6. **渲染面（进程外 driver + 截图）依赖 selector 约定**：selector 约定的成本主要落在组件改造上，与语义面无关，因此它与 R1–R5 不同源。
+1. **R1（可构造）是其余各项的验证前提**：R2 / R3 / R4 的验证都发生在 harness 内部，没有 harness 就无从验证。11-29 状态：仍未承接，但入口参数化与表驱动装配已就位，前置条件比 11-20 更成熟。
+2. **R2（可枚举）决定覆盖面的度量是否成立**：harness 的覆盖面由命令表决定；表不成立时，覆盖率这个数字本身不成立。11-29 状态：**已落地**，因此「覆盖率」这个度量从本轮起才真正成立。
+3. **R3（静默信号）与 R2 之间无依赖**：两者互不引用，但用例一旦规模化，早期用例会把 `sleep` 习惯固化下来。11-29 状态：R2 已落地而 R3 未落地，这个时间差正是最容易固化坏习惯的窗口。
+4. **R4（取证）与用例规模相关**：flaky 从规模化开始出现；过早建设则产物格式未定型。11-29 状态：基础设施三段已齐备，缺组装。
+5. **R5（隔离）是构造入口的属性**：feature 开关决定挂载表是否包含测试项，因此 R5 与 R1 共用同一个设计面，事后补会要求重构挂载表。11-29 状态：`dev-hooks` 未建，且挂载面已从一张表扩为两张（`feature_mounts.rs` 的 `mounts()` + `boot/resources.rs` 的 `RESOURCES`），前者有三处遍历点（`plugins.rs` / `lifecycle.rs` / `boot/build/state.rs`）——事后补的重构面比 11-20 更大。
+6. **渲染面（进程外 driver + 截图）依赖 selector 约定**：selector 约定的成本主要落在组件改造上，与语义面无关，因此它与 R1–R5 不同源。11-29 状态：`dom-identifier-spec.md` 已定三类标识约定、存量未收口；截图能力已实现。
 
-一句话：**R1 与 R5 同源（构造入口的形态）；R2 与 R3 共同构成「可判定」；R4 随用例规模而来；渲染面独立且收益最窄。**
+一句话：**R1 与 R5 同源（构造入口的形态）；R2 与 R3 共同构成「可判定」，但 R2 已落地而 R3 未落地，两者的时间差会放大 `sleep` 习惯；R4 随用例规模而来；渲染面独立且收益最窄。**

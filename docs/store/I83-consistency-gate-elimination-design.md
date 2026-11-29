@@ -186,7 +186,7 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 
 | 编号 | 一致性内容 | 门禁 | 载体 A | 载体 B | 形态 | 处置 | 方案 |
 |---|---|---|---|---|---|---|---|
-| M19 | 各 locale 键集完全对称 | `scripts/check-i18n-parity.mjs`（键集部分） | `src/i18n/locales/zh-CN/` 下 13 个域文件（实测 107,535 字符、约 2083 个叶子键） | `src/i18n/locales/en-US/` 同构域文件 | 对账 | **保留**（改判） | 不做（J12 / J15）：两份 locale 是「译文不同的两份必需载体」，无法合并成一份，只剩编译期化一条通道；而 `SameShape<typeof zhCN>` 在 2083 键规模上虽能实例化（深度 2–3 层，不会「实例化过深」），失配时 `tsc` 会把整份对象类型打印出来，几千行噪声里找不到缺的那一个键，脚本却直接给出 `missing key: <path>`。编译期化的报错可读性随闭集规模递减，越过阈值后脚本是该事实的唯一可用判据 |
+| M19 | 各 locale 键集完全对称 | `scripts/check-i18n.mjs --only parity`（键集部分） | `src/i18n/locales/zh-CN/` 下 13 个域文件（实测 107,535 字符、约 2083 个叶子键） | `src/i18n/locales/en-US/` 同构域文件 | 对账 | **保留**（改判） | 不做（J12 / J15）：两份 locale 是「译文不同的两份必需载体」，无法合并成一份，只剩编译期化一条通道；而 `SameShape<typeof zhCN>` 在 2083 键规模上虽能实例化（深度 2–3 层，不会「实例化过深」），失配时 `tsc` 会把整份对象类型打印出来，几千行噪声里找不到缺的那一个键，脚本却直接给出 `missing key: <path>`。编译期化的报错可读性随闭集规模递减，越过阈值后脚本是该事实的唯一可用判据 |
 | M20 | 存储条目 key ↔ `entries.names.*` 文案路径（两语言都存在） | `src/settings/pages/storage/__tests__/lexicon.test.ts` | 测试内手写 `ENTRY_KEYS`（13 项，与 `MANAGED_ROOTS` 的 `key` 逐字重复） | `lexicon.ts` 的 `ENTRY_NAME_KEYS`（17 项，`Readonly<Record<string, I18nPath>>`）+ 特性运行时登记的 `FEATURE_ENTRY_NAME_KEYS` | 对账（**缺 key ↔ path 一一对应**：三处可各自漂移而不报错，且用例只断言「文案 ≠ key」，不查第二语言） | 消除 | S1 + S2；**前置**：先建 `Record<StorageEntryId, I18nPath>` 并补 key ↔ path 一一对应与双语存在性，再删 `ENTRY_KEYS` 与用例（顺序颠倒会留下「key 与 path 各自漂移」的真实漏洞；特性动态条目须由登记函数校验而非闭集强约束） |
 | M21 | 审批四档 `LEVELS` ↔ locale 选项键集（三处选项对象） | `src/chat/tool/__tests__/approvalRulesUi.test.ts` | 手写 `LEVELS` 数组 | locale 选项对象 | 对账 | 消除（键集部分） | S1 |
 | M22 | `reasonText` 覆盖六种原因且无 `default` 兜底 | `approvalRulesUi.test.ts` | 手写原因清单 | 源码 `case` 分支 | 结构 | 消除 | S1 |
@@ -244,11 +244,11 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 | 审批四档 | `src/chat/core/toolConfig.ts` 的 `APPROVAL_LEVELS: ApprovalLevelDto[]` + `ToolConfigPanel.tsx` 的 `APPROVAL_LEVELS.map(...)`，两侧手写 | 声明 `const APPROVAL_OPTIONS: Record<ApprovalLevelDto, { label: I18nPath; desc: I18nPath }>`，UI 顺序由 `Object.entries` 派生 | M21 |
 | 审批原因 | `ApprovalCard.tsx` 的 `reasonText` 是 `switch` + 六分支，测试扫源码 `case` | `default` 分支写 `const _exhaustive: never = reason;`，漏分支即编译失败 | M22 |
 | 存储条目名 | `lexicon.ts` 的 `ENTRY_NAME_KEYS: Readonly<Record<string, I18nPath>>`（17 项，键类型 `string`）+ 特性运行时登记的 `FEATURE_ENTRY_NAME_KEYS` | 静态条目改 `Record<StorageEntryId, I18nPath>`（`StorageEntryId` 由契约生成，S2）；动态条目保持登记函数，但登记时校验键非空且不与静态表冲突 | M20（**前置**：先建映射并补 key ↔ path 一一对应与双语存在性，再删测试里的 `ENTRY_KEYS` 与用例） |
-| locale 键集 | `check-i18n-parity.mjs` 比对 `zh-CN/` 与 `en-US/` 的 13 个域文件（实测 107,535 字符、约 2083 个叶子键） | **不做**（J12 / J15）：技术上可写成 `SameShape<typeof zhCN>`（深度 2–3 层，能实例化），但失配时 `tsc` 会打印整份对象类型，几千行噪声里找不到缺的那一个键；脚本给的是 `missing key: <path>`。编译期化的收益就是报错可读，规模越过阈值后反而更差 | 不删（M19 改判**保留**） |
+| locale 键集 | `check-i18n.mjs --only parity` 比对 `zh-CN/` 与 `en-US/` 的 13 个域文件（实测 107,535 字符、约 2083 个叶子键） | **不做**（J12 / J15）：技术上可写成 `SameShape<typeof zhCN>`（深度 2–3 层，能实例化），但失配时 `tsc` 会打印整份对象类型，几千行噪声里找不到缺的那一个键；脚本给的是 `missing key: <path>`。编译期化的收益就是报错可读，规模越过阈值后反而更差 | 不删（M19 改判**保留**） |
 
 **前置**：`ApprovalLevelDto` / `StorageEntryId` 已是生成类型（前者已生成；后者需 S2 新增生成目标）。
 
-**残留**：`check-i18n-parity.mjs` 整条保留（键集、占位符对称、空文案）；M19 改判保留（J15）。审批文案的**值**（`dangerous_only` 叫「谨慎 / Cautious」、不得出现「默认」、`workspace_write` 说明含 `.env`）与 `user_rule` 路径独立性属于规格事实，不在消除范围（§5）。
+**残留**：`check-i18n.mjs --only parity` 整条保留（键集、占位符对称、空文案）；M19 改判保留（J15）。审批文案的**值**（`dangerous_only` 叫「谨慎 / Cautious」、不得出现「默认」、`workspace_write` 说明含 `.env`）与 `user_rule` 路径独立性属于规格事实，不在消除范围（§5）。
 
 **成本**：低。**风险**：`Record<Union, …>` 若写成 `Record<string, unknown>` 会退化掉键检查，必须保持键为生成联合类型（项目规则禁止 `Record<string, unknown>` 中转）。
 
@@ -414,7 +414,7 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 | P0 | `build.rs` 职责内精简（§1.2）：删除与读取面不匹配的 `rerun-if-changed=src`、删除循环内重复的逐文件声明、合并 `Box::leak`；不改 ACL 产物、不新增解析面或断言 | 无（删的是冗余声明与转换层，不是门禁） | 无（`cargo:rerun-if-changed` 行为由构建产物时间戳反向验证） | A1、A5 |
 | P1 | 删除恒真冗余：前端 `protocolContract.test.ts`、`assistant-vault/tests/conf_keys.rs` | M27、M16 | 无（编译期已覆盖）；`protocol_contract.rs` / `protocol_dto_roundtrip.rs` 保持不动 | A1、A5 |
 | P1b | 命令真源单源化（J13 / §2.5）：新增测试侧生成目标 `src-tauri/tests/command_contract.rs`（`cargo test -p assistant-app --test command_contract`）——插件组读 `acl-manifests.json`（零解析），core 组解析 `ipc.rs`（全仓唯一 1 条，与 `assembly_contract.rs` 共用 `tests/support/command_source.rs` 的深度配对规则），落 `src/types/commands.contract.ts`（含分组导出）；删 `assembly_contract.rs` 的插件侧解析（a4 整条删除并移出跨特性重名、a5 改为「ACL 产物非空」、a7 收缩为命名往返 + 派生标记、a6 保留）、删 `src/test-utils/rustCommands.ts`、`command_registry.rs` 的 `#[command]` 扫描并入共享实现并扩到 core + 每个插件组；跨特性重名在 `command_contract.rs`、命名往返在 `a7` 各留 1 条；新鲜度登记 5 处。**`build.rs` 零改动**（§1.2） | M1 的解析器重复部分、M31、M3、a5 | ACL 产物非空、`contract:verify` 新鲜度、2 条派生规则向量（`generate_handler!` 解析、`#[command]` 声明）、跨特性重名 | A1、A8、A11 |
-| P2 | 闭集类型化：审批四档 / 原因、存储条目名 | M20、M21、M22 | `tsc` 键检查 + `never` 兜底；`check-i18n-parity.mjs` 整条保留（M19 改判保留，J15）；M20 的 key ↔ path 一一对应与双语存在性先行落地 | A2、A5 |
+| P2 | 闭集类型化：审批四档 / 原因、存储条目名 | M20、M21、M22 | `tsc` 键检查 + `never` 兜底；`check-i18n.mjs --only parity` 整条保留（M19 改判保留，J15）；M20 的 key ↔ path 一一对应与双语存在性先行落地 | A2、A5 |
 | P3 | 构造期与编译期前移（**无宏、无新增依赖**）：`defineFeatureModule()`、conf applier 泛型化、`Owner` 枚举、关闭态同签名交编译期 | M2 的恒真部分（S6）、M8、M11、M15、M30 | builder 单测（3 条）、泛型化后「漏注册」对账、关闭态编译 lane 全绿；命名往返 / 跨特性重名已在 P1b 保留，不重复建门禁 | A3、A5、A9 |
 | P4 | 装配面单源生成 + 命令 / 特性 / 条目 / 工具 id 类型化（M33 走 `ToolId` 枚举 + `ts-rs` 导出，不为工具 id 造第 4 套解析器，R12） | M1、M3、M4、M5、M6、M7 大部分、M26 的 b1、M32、M33、M35、M36 | 生成器非空断言、`contract:verify`、命令名抽样向量 | A4、A5、A6 |
 | P5 | 结构型门禁换 AST 工具与逻辑下沉（S7 / S8；新增 lint 依赖，非 build-dependency） | M17、M18、M23、M24、M25 的大部分 | ESLint / `stylelint` / `cargo-deny` 规则；组合层唯一接线与语义判断各留 1 条测试 | A5、A6 |
@@ -458,5 +458,5 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 | A9 | P3 删除 M30（b5）前，把关闭态某 hook 的参数或返回类型改错，`cargo check --no-default-features` 必须变红；恢复后全 lane 绿（J4 反向验证） |
 | A10 | 本文 §1.4 的三条裁决已同步到下游清单：test-suite-remediation-tasklist 的 M27 合并等待期与 M21「保留」口径改为按本文 P1 / P2 处置；下游清单不再出现与本文相反的处置 |
 | A11 | P1b 的生成物新鲜度可被捕获：手工删掉 `src/types/commands.contract.ts` 中的一条命令后，`npm run contract:check` 必须失败（证明 `contract:gen` 的新目标确实执行了生成，而非只构建别的 crate，R11）；恢复后通过 |
-| A12 | M19 保留的反向判据：`en-US` 删掉一个叶子键后，`check-i18n-parity.mjs` 必须失败并给出缺失键路径；`npm run typecheck` 不因此报错（证明脚本是该事实的唯一可用判据，J15） |
+| A12 | M19 保留的反向判据：`en-US` 删掉一个叶子键后，`check-i18n.mjs --only parity` 必须失败并给出缺失键路径；`npm run typecheck` 不因此报错（证明脚本是该事实的唯一可用判据，J15） |
 | A13 | S5 的 Cargo 断言口径：`build.rs` 内只读 `CARGO_FEATURE_*`、不解析 TOML；在 `Cargo.toml [features]` 删掉一个 id 后，测试侧 b2 的 `cargo_feature_ids()` 必须变红（声明集由测试侧守，两者不可互换） |

@@ -18,7 +18,7 @@
 ## 1 验收命令
 
 ```powershell
-node scripts/check-i18n-parity.mjs
+node scripts/check-i18n.mjs
 npx vitest run src/tools/serial_debug src/services/__tests__/commandNames.test.ts src/chat/message/__tests__/nodeLayoutGates.test.ts src/features/__tests__/orchestrationBoundary.test.ts src/chat/tool/__tests__/approvalRulesUi.test.ts src/settings/pages/storage
 npx tsc -p tsconfig.json --noEmit
 npx eslint src/tools/serial_debug src/services/__tests__/commandNames.test.ts src/chat/message/__tests__/nodeLayoutGates.test.ts src/features/__tests__/orchestrationBoundary.test.ts src/chat/tool/__tests__/approvalRulesUi.test.ts --max-warnings 0
@@ -87,10 +87,10 @@ Rust 侧本批次不改，不跑 `cargo test`。
 
 - [x] `src/settings/pages/storage/__tests__/localeParity.test.ts`：`placeholders()` 正则与脚本对齐（已在 R1 同批完成）
 - [x] `src/chat/tool/__tests__/approvalRulesUi.test.ts`：同上
-- [x] `scripts/check-i18n-parity.mjs`：补「空文案」检查（`emptyKeys()`，基准语言与其他语言都查），使 locale 事实校验收敛到这一个来源
+- [x] `scripts/check-i18n.mjs --only parity`：补「空文案」检查（`emptyKeys()`，基准语言与其他语言都查），使 locale 事实校验收敛到这一个来源
 - [x] `src/settings/pages/storage/__tests__/localeParity.test.ts`：已删除（三条断言两条是脚本子集，第三条并入脚本后无剩余内容）
 - [x] `src/chat/tool/__tests__/approvalRulesUi.test.ts`：删除跨语言占位符相等与键集相等断言（连同 `stringLeaves` / `GROUPS` / `DIRECT_KEYS`）；保留正向事实断言（`user_rule` 恰好含 `action`+`resource`、`always_confirm` 恰好含 `intents`）
-- [x] 引用同步：`I78-serial-debug-tasklist.md`（2 处）、`I76-process-resource-monitor-tasklist.md`（1 处）、`I79-storage-entry-stats-mode-spec.md`（1 处）、`I81-storage-entry-open-dir-spec.md`（3 处）里指向 `localeParity.test.ts` 的验收改为 `check-i18n-parity`；`docs/archived/**` 冻结，不改
+- [x] 引用同步：`I78-serial-debug-tasklist.md`（2 处）、`I76-process-resource-monitor-tasklist.md`（1 处）、`I79-storage-entry-stats-mode-spec.md`（1 处）、`I81-storage-entry-open-dir-spec.md`（3 处）里指向 `localeParity.test.ts` 的验收改为 `check-i18n.mjs --only parity`；`docs/archived/**` 冻结，不改
 
 ---
 
