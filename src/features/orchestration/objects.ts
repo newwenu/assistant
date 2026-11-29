@@ -1,5 +1,6 @@
 import type { I18nPath } from "@/i18n";
-import { routeOf } from "../canvas/geometry";
+import { outerTrackAxisOf, routeOf } from "../canvas/geometry";
+import { CANVAS_METRICS } from "../canvas/layout";
 import type {
   CanvasBox,
   CanvasEdgeView,
@@ -13,6 +14,7 @@ import type { OrchCardContext, WorkflowEdge, WorkflowGroup } from "./types";
  */
 
 const CONDITION_LABEL_SIZE = { w: 44, h: 18 };
+const LABEL_GAP = 4;
 const GROUP_LABEL_PADDING = 8;
 
 const CONDITION_KEYS: Record<WorkflowEdge["condition"], I18nPath | null> = {
@@ -45,8 +47,37 @@ export function orchEdgeOf(
 }
 
 /**
- * 条件标签（I69d §5.2）：`always` 不生成；其余在两端盒子中心连线的中点放一个只读标签。
- * 标签不参与几何预算，绝对定位覆盖在连线之上。
+ * 条件标签定位（D9）：与 `edgeGeometryOf` 用同一个 `routeOf` 派生，按路由形态把
+ * 44×18 的标签贴到线段外侧并留 4px 空隙——水平单段贴上方、竖直单段贴右侧、
+ * 中缝折线贴缝外侧、外轨贴上轨上方 / 左轨左侧，避免连线穿过文字。
+ */
+function conditionLabelBoxOf(from: CanvasBox, to: CanvasBox): CanvasBox {
+  const a = centerOf(from);
+  const b = centerOf(to);
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const { w, h } = CONDITION_LABEL_SIZE;
+  switch (routeOf(from, to)) {
+    case "horizontal":
+      if (a.y === b.y)
+        return { x: mid.x - w / 2, y: mid.y - h - LABEL_GAP, w, h };
+      return { x: mid.x - w / 2, y: Math.min(a.y, b.y) - h - LABEL_GAP, w, h };
+    case "vertical":
+      if (a.x === b.x) return { x: mid.x + LABEL_GAP, y: mid.y - h / 2, w, h };
+      return { x: mid.x - w / 2, y: mid.y - h - 2, w, h };
+    case "outer-track": {
+      if (outerTrackAxisOf(from, to) === "top") {
+        const trackY = Math.min(from.y, to.y) - CANVAS_METRICS.loopGutter;
+        return { x: mid.x - w / 2, y: trackY - h - LABEL_GAP, w, h };
+      }
+      const trackX = Math.min(from.x, to.x) - CANVAS_METRICS.loopGutter;
+      return { x: trackX - w - LABEL_GAP, y: mid.y - h / 2, w, h };
+    }
+  }
+}
+
+/**
+ * 条件标签（I69d §5.2）：`always` 不生成；其余在两端盒子中心连线附近放一个只读标签。
+ * 标签不参与几何预算，绝对定位覆盖在连线之外。
  */
 export function orchEdgeLabelOf(
   edge: WorkflowEdge,
@@ -56,16 +87,9 @@ export function orchEdgeLabelOf(
 ): CanvasLabelView | null {
   const key = CONDITION_KEYS[edge.condition];
   if (key === null) return null;
-  const a = centerOf(from);
-  const b = centerOf(to);
   return {
     id: `cond-${edge.id}`,
-    box: {
-      x: (a.x + b.x) / 2 - CONDITION_LABEL_SIZE.w / 2,
-      y: (a.y + b.y) / 2 - CONDITION_LABEL_SIZE.h / 2,
-      w: CONDITION_LABEL_SIZE.w,
-      h: CONDITION_LABEL_SIZE.h,
-    },
+    box: conditionLabelBoxOf(from, to),
     text: t(key),
     tone: "muted",
   };

@@ -1,5 +1,7 @@
 import type { I18nPath } from "@/i18n";
 import type {
+  WorkflowNodeDto,
+  WorkflowSpecDto,
   WorkflowValidationIssueDto,
   WorkflowValidationIssueKindDto,
 } from "@/types/protocol.contract";
@@ -25,6 +27,24 @@ export const ISSUE_KIND_KEYS: Record<WorkflowValidationIssueKindDto, I18nPath> =
     emptyGroup: "orch.issue.kind.emptyGroup",
     duplicateGroup: "orch.issue.kind.duplicateGroup",
     nodeInMultipleGroups: "orch.issue.kind.nodeInMultipleGroups",
+  };
+
+/**
+ * `kind` 闭集 → 可执行提示键：只解释「该去改什么」，不解析后端 `message`
+ * （`message` 是英文技术串，仅作详情原文，不承担判据）。
+ */
+export const ISSUE_HINT_KEYS: Record<WorkflowValidationIssueKindDto, I18nPath> =
+  {
+    duplicateId: "orch.issue.hint.duplicateId",
+    danglingEdge: "orch.issue.hint.danglingEdge",
+    cycle: "orch.issue.hint.cycle",
+    missingRequiredParams: "orch.issue.hint.missingRequiredParams",
+    unknownNodeKind: "orch.issue.hint.unknownNodeKind",
+    conditionKindMismatch: "orch.issue.hint.conditionKindMismatch",
+    groupReferencesUnknownNode: "orch.issue.hint.groupReferencesUnknownNode",
+    emptyGroup: "orch.issue.hint.emptyGroup",
+    duplicateGroup: "orch.issue.hint.duplicateGroup",
+    nodeInMultipleGroups: "orch.issue.hint.nodeInMultipleGroups",
   };
 
 /**
@@ -123,4 +143,63 @@ export function issueMarksOf(
   });
 
   return { nodes, edges, groups, entries, count: issues.length };
+}
+
+/**
+ * 列表行：`entry` + 定位目标的展示名。展示名与画布卡片同源（标题为空时用类别默认名），
+ * 让「缺必填参数」这类判据能落到具体卡片上；目标在模板里不存在时退回原始 id。
+ */
+export interface IssueRow {
+  entry: IssueEntry;
+  targetLabel: string | null;
+}
+
+function nodeLabelOf(
+  node: WorkflowNodeDto | undefined,
+  fallbackId: string,
+  t: (key: I18nPath) => string,
+): string {
+  if (node === undefined) return fallbackId;
+  if (node.title.trim() !== "") return node.title;
+  if (node.kind === "turn") return t("orch.card.name.turn");
+  if (node.kind === "hitl") return t("orch.card.name.hitl");
+  return node.id;
+}
+
+/** 单条定位目标的展示名：节点取标题、边取两端、分组取标题；`none` 或无模板时为 `null`。 */
+export function issueTargetLabelOf(
+  entry: IssueEntry,
+  spec: WorkflowSpecDto | null,
+  t: (key: I18nPath) => string,
+): string | null {
+  if (spec === null || entry.targetId === null) return null;
+  if (entry.target === "node") {
+    const node = spec.nodes.find((item) => item.id === entry.targetId);
+    return nodeLabelOf(node, entry.targetId, t);
+  }
+  if (entry.target === "edge") {
+    const edge = spec.edges.find((item) => item.id === entry.targetId);
+    if (edge === undefined) return entry.targetId;
+    const from = spec.nodes.find((item) => item.id === edge.from);
+    const to = spec.nodes.find((item) => item.id === edge.to);
+    return `${nodeLabelOf(from, edge.from, t)} → ${nodeLabelOf(to, edge.to, t)}`;
+  }
+  if (entry.target === "group") {
+    const group = spec.groups.find((item) => item.id === entry.targetId);
+    if (group === undefined) return entry.targetId;
+    return group.title.trim() !== "" ? group.title : group.id;
+  }
+  return null;
+}
+
+/** 汇总列表的一次性投影：`entries` 逐条带上展示名，组件不再回查模板。 */
+export function issueRowsOf(
+  entries: readonly IssueEntry[],
+  spec: WorkflowSpecDto | null,
+  t: (key: I18nPath) => string,
+): IssueRow[] {
+  return entries.map((entry) => ({
+    entry,
+    targetLabel: issueTargetLabelOf(entry, spec, t),
+  }));
 }

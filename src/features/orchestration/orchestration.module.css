@@ -34,9 +34,11 @@
   max-width: 220px;
 }
 
+/* 名称是当前模板的标题，窄窗口下先收缩，不把工具栏单行挤爆（`.toolbar` 不换行）。 */
 .templateName {
-  width: 200px;
-  flex: none;
+  flex: 0 1 200px;
+  min-width: 120px;
+  max-width: 240px;
 }
 
 .status {
@@ -70,16 +72,19 @@
   white-space: nowrap;
 }
 
-/* 汇总列表浮在画布左下角，不挤压画布与右侧面板。 */
+/*
+ * 汇总列表浮在画布右上角（分区表：左下留给图例、右上缩放条之下给列表），
+ * 不挤压画布与右侧面板；窄窗口下宽度随画布收缩。
+ */
 .issuePanel {
   position: absolute;
-  bottom: 12px;
-  left: 12px;
+  top: 56px;
+  right: 12px;
   z-index: 2;
   display: flex;
   flex-direction: column;
-  width: 280px;
-  max-height: 45%;
+  width: min(280px, calc(100% - 24px));
+  max-height: calc(100% - 80px);
   box-sizing: border-box;
   border: 1px solid var(--ant-color-border);
   border-radius: var(--radius-lg);
@@ -111,7 +116,7 @@
 .issueItem {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   width: 100%;
   box-sizing: border-box;
   padding: 5px 6px;
@@ -119,30 +124,89 @@
   border-radius: var(--radius);
   background: transparent;
   color: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 
-.issueItem:hover {
+.issueItem[data-active="true"] {
   border-color: var(--ant-color-error-border);
   background: var(--ant-color-error-bg);
 }
 
-.issueItem:focus-visible {
+.issueLocate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.issueLocate:focus-visible {
+  border-radius: var(--radius);
   outline: 2px dashed var(--ant-color-error);
-  outline-offset: 1px;
+  outline-offset: 2px;
+}
+
+.issueLocate:hover .issueKind {
+  text-decoration: underline;
 }
 
 .issueKind {
+  flex: none;
   color: var(--ant-color-error);
   font-size: 12px;
   font-weight: 500;
 }
 
-.issueMessage {
+.issueTarget {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ant-color-text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issueIcon {
+  flex: none;
+  color: var(--ant-color-text-quaternary);
+  font-size: 12px;
+}
+
+.issueBody {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.issueHint {
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--ant-color-text-secondary);
   font-size: 12px;
-  word-break: break-all;
+  line-height: 1.5;
+}
+
+.issueCopy {
+  flex: none;
+  height: 18px;
+  padding: 0 4px;
+  color: var(--ant-color-text-tertiary);
+}
+
+.issueMessage {
+  color: var(--ant-color-text-quaternary);
+  font-size: 11px;
+  line-height: 1.5;
+  word-break: break-word;
+  white-space: pre-wrap;
+  user-select: text;
+  cursor: text;
 }
 
 .body {
@@ -193,28 +257,6 @@
   border-bottom: 1px solid var(--ant-color-border);
 }
 
-/* 来源会话下拉：标题 + 短 id 副行，同名会话可区分；行高与 listItemHeight 对齐。 */
-.originOption {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.originOptionTitle {
-  overflow: hidden;
-  flex: 0 1 auto;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.originOptionMeta {
-  flex: none;
-  color: var(--ant-color-text-tertiary);
-  font-size: 11px;
-}
-
 /* antd Select 默认随内容伸缩，会在侧栏里溢出被裁；统一撑满栏宽。 */
 .panel :global(.ant-select),
 .runPanel :global(.ant-select) {
@@ -239,9 +281,11 @@
   font-size: 12px;
 }
 
+/* 说明文字压到三级色 + 更小字号，与上面的标签 / 取值拉开主次（标签 12px 二级色）。 */
 .runHint {
-  color: var(--ant-color-text-secondary);
-  font-size: 12px;
+  color: var(--ant-color-text-tertiary);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .panelLabel {

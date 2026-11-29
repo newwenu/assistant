@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   WorkflowRunDto,
-  WorkflowRunStartInputDto,
   WorkflowTemplateSummaryDto,
 } from "@/types/protocol.contract";
 import {
@@ -17,6 +16,7 @@ import {
   withRunFormFields,
   type BudgetField,
   type RunFormState,
+  type RunStartDraft,
 } from "./runForm";
 import styles from "./orchestration.module.css";
 
@@ -26,37 +26,10 @@ export interface GateTarget {
   readonly note: string | null;
 }
 
-/**
- * 来源会话下拉项：`label` 是标题（空标题退回 id），`meta` 是短 id 副行，
- * 用来区分大量同名会话。下拉候选由页面注入，面板仍不接触 chat 侧。
- */
-export type OriginOption = {
-  readonly value: string;
-  readonly label: string;
-  readonly meta: string;
-};
-
-/** 前端搜索：标题与短 id 都参与匹配，大小写不敏感；全量候选交给虚拟层渲染。 */
-function originFilterOf(input: string, option?: OriginOption): boolean {
-  if (option === undefined) return false;
-  const query = input.trim().toLowerCase();
-  if (query === "") return true;
-  return (
-    option.label.toLowerCase().includes(query) ||
-    option.value.toLowerCase().includes(query)
-  );
-}
-
 export interface RunPanelProps {
   /** 当前打开的模板：发起表单默认用它，可改选（§4.5）。 */
   templateId: string;
   templates: readonly WorkflowTemplateSummaryDto[];
-  /** 来源会话候选由页面注入，面板不接触 chat 侧（§4.5 必填选择）。 */
-  conversationOptions: readonly OriginOption[];
-  /** 候选按需加载：首次展开下拉才拉取，不在页面挂载时全量拉。 */
-  originLoading: boolean;
-  originError: boolean;
-  onOriginOpen: () => void;
   /** 当前选中 run 的台账行；`null` 即未选中，概览与操作区不出现。 */
   run: WorkflowRunDto | null;
   /** 视图与台账不一致：校正入口只在这个状态下出现（K8）。 */
@@ -64,8 +37,8 @@ export interface RunPanelProps {
   /** 命令在途：按钮统一置忙，不并发发两条 run 命令。 */
   busy: boolean;
   gate: GateTarget | null;
-  /** 返回 `true` 表示已受理；面板据此换新 `clientRunKey`，失败保留原键可重试。 */
-  onStart: (input: WorkflowRunStartInputDto) => Promise<boolean>;
+  /** 页面负责新建来源会话并派发命令；返回 `true` 表示已受理，失败保留原键可重试。 */
+  onStart: (draft: RunStartDraft) => Promise<boolean>;
   onCancel: () => void;
   onReconcile: () => void;
   onResolveGate: (nodeId: string, proceed: boolean) => void;
@@ -83,10 +56,6 @@ function newRunKey(): string {
 export function RunPanel({
   templateId,
   templates,
-  conversationOptions,
-  originLoading,
-  originError,
-  onOriginOpen,
   run,
   drifted,
   busy,
@@ -172,48 +141,6 @@ export function RunPanel({
         }
       />
       <span className={styles.panelLabel}>{t("orch.runPanel.origin")}</span>
-      <Select
-        size="small"
-        value={form.originConversationId ?? undefined}
-        aria-label={t("orch.runPanel.origin")}
-        placeholder={t("orch.runPanel.originPlaceholder")}
-        loading={originLoading}
-        virtual
-        listHeight={240}
-        listItemHeight={28}
-        showSearch={{ filterOption: originFilterOf }}
-        onOpenChange={(open) => {
-          if (open) onOriginOpen();
-        }}
-        notFoundContent={
-          originError
-            ? t("orch.runPanel.originLoadFailed")
-            : t("orch.runPanel.originEmpty")
-        }
-        options={conversationOptions.map((option) => ({
-          value: option.value,
-          label: option.label,
-          meta: option.meta,
-        }))}
-        optionRender={(option) => (
-          <div className={styles.originOption}>
-            <span className={styles.originOptionTitle}>
-              {option.data.label}
-            </span>
-            <span className={styles.originOptionMeta}>{option.data.meta}</span>
-          </div>
-        )}
-        onChange={(value: string | undefined) =>
-          setForm((prev) =>
-            withRunFormFields(prev, { originConversationId: value ?? null }),
-          )
-        }
-      />
-      {!attempt.ok && attempt.reason === "originRequired" ? (
-        <span className={styles.runHint}>
-          {t("orch.runPanel.originRequired")}
-        </span>
-      ) : null}
       <span className={styles.runHint}>{t("orch.runPanel.originHint")}</span>
       <span className={styles.panelLabel}>{t("orch.runPanel.wallClock")}</span>
       <Input
@@ -229,6 +156,7 @@ export function RunPanel({
         }
       />
       {budgetErrorOf("wallClockMinutes")}
+      <span className={styles.runHint}>{t("orch.runPanel.wallClockHint")}</span>
       <span className={styles.panelLabel}>{t("orch.runPanel.maxNodes")}</span>
       <Input
         size="small"
@@ -243,6 +171,7 @@ export function RunPanel({
         }
       />
       {budgetErrorOf("maxNodes")}
+      <span className={styles.runHint}>{t("orch.runPanel.maxNodesHint")}</span>
       <span className={styles.panelLabel}>
         {t("orch.runPanel.maxParallel")}
       </span>
@@ -259,6 +188,9 @@ export function RunPanel({
         }
       />
       {budgetErrorOf("maxParallel")}
+      <span className={styles.runHint}>
+        {t("orch.runPanel.maxParallelHint")}
+      </span>
       <Button
         size="small"
         type="primary"

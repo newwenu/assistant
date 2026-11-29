@@ -26,7 +26,7 @@ const MINUTE_MS = 60_000;
 
 function formOf(patch: Partial<RunFormState> = {}): RunFormState {
   return {
-    ...createRunForm("tpl-1", "key-1", "conv-1"),
+    ...createRunForm("tpl-1", "key-1"),
     ...patch,
   };
 }
@@ -49,14 +49,38 @@ describe("parseBudgetField — 留空 = 未配置，0 是非法输入", () => {
   });
 });
 
+describe("createRunForm — 三项预算预填可见默认值，清空即未配置", () => {
+  it("prefills run time, node count and concurrency", () => {
+    const form = createRunForm("tpl-1", "key-1");
+    expect(form.wallClockMinutes).toBe("60");
+    expect(form.maxNodes).toBe("100");
+    expect(form.maxParallel).toBe("4");
+  });
+
+  it("treats a cleared field as not configured again", () => {
+    expect(budgetInputOf(formOf({ maxNodes: "" }))).toEqual({
+      ok: true,
+      budgets: {
+        wallClockMs: 60 * MINUTE_MS,
+        maxNodes: null,
+        maxParallel: 4,
+      },
+    });
+  });
+});
+
 describe("budgetInputOf — 分钟 → wallClockMs 只在派发点换算一次", () => {
   it("returns null for the whole group when every field is blank", () => {
-    const check = budgetInputOf(formOf());
+    const check = budgetInputOf(
+      formOf({ wallClockMinutes: "", maxNodes: "", maxParallel: "" }),
+    );
     expect(check).toEqual({ ok: true, budgets: null });
   });
 
   it("converts minutes once and keeps unset siblings null", () => {
-    const check = budgetInputOf(formOf({ wallClockMinutes: "3" }));
+    const check = budgetInputOf(
+      formOf({ wallClockMinutes: "3", maxNodes: "", maxParallel: "" }),
+    );
     expect(check).toEqual({
       ok: true,
       budgets: {
@@ -73,21 +97,20 @@ describe("budgetInputOf — 分钟 → wallClockMs 只在派发点换算一次",
   });
 });
 
-describe("startInputOf — 表单 → start_workflow_run 入参", () => {
-  it("requires an origin conversation", () => {
-    const attempt = startInputOf(formOf({ originConversationId: null }));
-    expect(attempt).toEqual({ ok: false, reason: "originRequired" });
+describe("startInputOf — 表单 → 发起意图（来源会话由页面补上）", () => {
+  it("leaves the origin conversation to the page", () => {
+    const attempt = startInputOf(formOf());
+    expect(attempt.ok && "originConversationId" in attempt.input).toBe(false);
   });
 
   it("passes the current clientRunKey and the converted budgets", () => {
     const attempt = startInputOf(
-      formOf({ wallClockMinutes: "2", maxParallel: "4" }),
+      formOf({ wallClockMinutes: "2", maxNodes: "", maxParallel: "4" }),
     );
     expect(attempt).toEqual({
       ok: true,
       input: {
         templateId: "tpl-1",
-        originConversationId: "conv-1",
         clientRunKey: "key-1",
         budgets: {
           wallClockMs: 2 * MINUTE_MS,
@@ -193,9 +216,21 @@ describe("run 控制只走 orchestrationService", () => {
     });
   });
 
-  it("reads origin conversation candidates through the existing chat command", async () => {
-    await orchestrationService.listConversations();
-    expect(calls.map((call) => call.command)).toEqual(["list_conversations"]);
-    expect(calls[0].args).toEqual({ providerId: null });
+  it("creates an origin conversation through the orchestration command", async () => {
+    await orchestrationService.createOriginConversation(
+      "tpl-1",
+      "p1",
+      "m1",
+      "builtin-default",
+    );
+    expect(calls.map((call) => call.command)).toEqual([
+      "create_workflow_origin_conversation",
+    ]);
+    expect(calls[0].args).toEqual({
+      templateId: "tpl-1",
+      providerId: "p1",
+      modelId: "m1",
+      modeId: "builtin-default",
+    });
   });
 });

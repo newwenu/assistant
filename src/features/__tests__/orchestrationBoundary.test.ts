@@ -111,9 +111,17 @@ describe("OC12 — 三处增量默认关闭，观测侧零回归", () => {
 
   it("renders the run band only behind the status guard", () => {
     expect(CANVAS_CARD).toMatch(
-      /card\.status !== undefined && \(\s*<span\s+className={styles\.cardRunBand}/,
+      /card\.status !== undefined && \(\s*<>\s*<span\s+className={styles\.cardRunBand}/,
     );
     expect(CANVAS_CARD).toMatch(/data-tone={card\.tone \?\? "default"}/);
+    expect(CANVAS_CARD).toMatch(/data-segment="top"/);
+    expect(CANVAS_CARD).toMatch(/data-segment="bottom"/);
+  });
+
+  it("keeps the run band inside the body band, clear of header and footer", () => {
+    expect(CANVAS_CSS).toMatch(
+      /\.cardRunBand\s*\{[^}]*top:\s*38px;[^}]*bottom:\s*26px;/,
+    );
   });
 
   it("renders the dashed frame only when the field is true", () => {

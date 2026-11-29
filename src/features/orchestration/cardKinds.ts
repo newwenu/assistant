@@ -1,5 +1,5 @@
 import type { I18nPath } from "@/i18n";
-import type { CanvasPaletteItem } from "../canvas/CanvasPalette";
+import type { CanvasPaletteItem } from "../canvas/CanvasPaletteList";
 import type {
   CanvasCardBodyView,
   CanvasCardParamView,

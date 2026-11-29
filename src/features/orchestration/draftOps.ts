@@ -69,6 +69,12 @@ export interface PlaceNodeInput {
 const PLACE_STEP_X = CARD_METRICS.cellW + CARD_METRICS.gap;
 const PLACE_STEP_Y = CARD_METRICS.cellH + CARD_METRICS.gap;
 
+/**
+ * 放置避让的环形半径上限：最远候选离落点 3 个网格步，仍在常见视口内。
+ * 不读视口、不读 DOM——换算「落点 → 视口」属视口数学，不在本函数职责内。
+ */
+const MAX_PLACE_RADIUS = 3;
+
 interface CardRect {
   readonly x: number;
   readonly y: number;
@@ -114,14 +120,15 @@ function ringOffsets(radius: number): ReadonlyArray<readonly [number, number]> {
 /**
  * 落点避让（§3.5 放置）：落点空着就用落点；被占则从落点所在网格按环形
  * 由近到远找第一个不与任何已放置卡片重叠的网格位。纯函数、确定序、无随机。
+ * 半径上限 `MAX_PLACE_RADIUS`：穷尽后停在落点，允许与已占卡片重叠——
+ * 不把卡片推到世界坐标深处（画布不自动滚动，用户没有回看入口）。
  */
 export function freePositionOf(
   desired: WorkflowPositionDto,
   taken: readonly CardRect[],
 ): WorkflowPositionDto {
   if (freeOf(desired, taken)) return desired;
-  const limit = taken.length + 1;
-  for (let radius = 1; radius <= limit; radius += 1) {
+  for (let radius = 1; radius <= MAX_PLACE_RADIUS; radius += 1) {
     for (const [dx, dy] of ringOffsets(radius)) {
       const candidate: WorkflowPositionDto = {
         x: desired.x + dx * PLACE_STEP_X,
@@ -130,12 +137,7 @@ export function freePositionOf(
       if (freeOf(candidate, taken)) return candidate;
     }
   }
-  // 环形穷尽后的确定序兜底：整体放到已占卡片的最低边之下。
-  const bottom = taken.reduce(
-    (max, rect) => Math.max(max, rect.y + rect.h),
-    desired.y,
-  );
-  return { x: desired.x, y: bottom + CARD_METRICS.gap };
+  return desired;
 }
 
 /** 已落位卡片盒：只用于放置避让，不进任何视图或模板字段。 */

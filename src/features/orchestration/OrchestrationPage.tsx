@@ -33,7 +33,6 @@ import type {
   WorkflowPositionDto,
   WorkflowRunDto,
   WorkflowRunEventDto,
-  WorkflowRunStartInputDto,
   WorkflowSpecDto,
   WorkflowTemplateSummaryDto,
 } from "@/types/protocol.contract";
@@ -55,12 +54,17 @@ import {
 import { orchPaletteItemsOf } from "./cardKinds";
 import { ParamPanel, type ParamOption } from "./ParamPanel";
 import { IssueList } from "./IssueList";
-import { emptyIssueMarks, issueMarksOf, type IssueEntry } from "./issues";
+import {
+  emptyIssueMarks,
+  issueMarksOf,
+  issueRowsOf,
+  type IssueEntry,
+} from "./issues";
 import { eventLevelOf } from "./projection";
 import { reconcileRun, reconnectRun, syncRunView } from "./reconnect";
 import { subscribeWorkflowRunEvents } from "./events";
-import { RUN_STATE_KEYS } from "./runForm";
-import { RunPanel, type GateTarget, type OriginOption } from "./RunPanel";
+import { RUN_STATE_KEYS, type RunStartDraft } from "./runForm";
+import { RunPanel, type GateTarget } from "./RunPanel";
 import {
   EMPTY_OVERLAY_STATE,
   applyRunEvent,
@@ -80,6 +84,9 @@ const STATUS_KEYS: Record<DraftStatus, I18nPath> = {
 };
 
 const EMPTY_PHASES: ReadonlyMap<string, EdgePhase> = new Map();
+
+/** chat 侧新建会话的缺省模式 id：与 `chatConversationSlice` 同值，这里只读复用。 */
+const NEW_CHAT_MODE_ID = "builtin-default";
 
 const log = createLogger("orchestrationPage");
 
@@ -162,15 +169,14 @@ export function OrchestrationPage() {
   const [runs, setRuns] = useState<WorkflowRunDto[] | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [overlayState, setOverlayState] = useState(EMPTY_OVERLAY_STATE);
-  const [conversations, setConversations] = useState<readonly OriginOption[]>(
-    [],
-  );
-  const [originLoading, setOriginLoading] = useState(false);
-  const [originError, setOriginError] = useState(false);
   const [drifted, setDrifted] = useState(false);
   const [runBusy, setRunBusy] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** 已定位的校验项：再点同一项即取消选中，避免「选了没法退」。 */
+  const [activeIssueKeyState, setActiveIssueKey] = useState<string | null>(
+    null,
+  );
   const [canvasKey, setCanvasKey] = useState(0);
   const [placeRequest, setPlaceRequest] = useState<CanvasPlaceRequest | null>(
     null,
@@ -180,7 +186,6 @@ export function OrchestrationPage() {
   );
   const placeTokenRef = useRef(0);
   const focusTokenRef = useRef(0);
-  const conversationsRef = useRef<readonly OriginOption[] | null>(null);
   const aliveRef = useRef(true);
 
   const providers = useProviderStore((store) => store.providers);
@@ -285,30 +290,45 @@ export function OrchestrationPage() {
   }, [refreshRuns]);
 
   /**
-   * 来源会话候选（§4.5 必填选择）：首次展开下拉才拉取，全量候选交给 antd
-   * 虚拟滚动承载；失败只留日志并允许再次展开重试，不挡发起表单。
+   * 来源会话（§4.5）：每次发起都新建一个空会话作为来源容器，用户不再选择。
+   * 走编排域自己的 `create_workflow_origin_conversation`：标题在创建时就按
+   * 「模板名 · 发起时刻」定好，不留 chat 的占位标题（编排节点不经 sendMessage，K9）。
+   * provider / model 取第一个配了默认模型的提供商，mode 用 chat 侧同一缺省值。
    */
-  const loadConversations = useCallback(async () => {
-    if (conversationsRef.current !== null) return;
-    setOriginLoading(true);
-    setOriginError(false);
-    try {
-      const list = await orchestrationService.listConversations();
-      if (!aliveRef.current) return;
-      const options: readonly OriginOption[] = list.map((item) => ({
-        value: item.id,
-        label: item.title.trim() === "" ? item.id : item.title,
-        meta: item.id.slice(0, 8),
-      }));
-      conversationsRef.current = options;
-      setConversations(options);
-    } catch (error: unknown) {
-      log.warn("来源会话候选加载失败", error);
-      if (aliveRef.current) setOriginError(true);
-    } finally {
-      if (aliveRef.current) setOriginLoading(false);
-    }
-  }, []);
+  const createOriginConversation = useCallback(
+    async (templateId: string): Promise<string | null> => {
+      const provider =
+        providers.find((item) => item.defaultModel.trim() !== "") ??
+        providers[0];
+      const modelId =
+        provider === undefined
+          ? ""
+          : provider.defaultModel.trim() !== ""
+            ? provider.defaultModel.trim()
+            : (provider.models[0]?.id ?? "");
+      if (provider === undefined || modelId === "") {
+        message.error(t("orch.runPanel.originNewNoProvider"));
+        return null;
+      }
+      try {
+        return await orchestrationService.createOriginConversation(
+          templateId,
+          provider.id,
+          modelId,
+          NEW_CHAT_MODE_ID,
+        );
+      } catch (error: unknown) {
+        log.warn("新建来源会话失败", error);
+        if (aliveRef.current) {
+          message.error(
+            `${t("orch.runPanel.originNewFailed")}: ${errorMessageOf(error)}`,
+          );
+        }
+        return null;
+      }
+    },
+    [message, providers, t],
+  );
 
   /** 换模板即退出叠加：run 属于上一张模板，不跨模板保留。 */
   useEffect(() => {
@@ -444,10 +464,17 @@ export function OrchestrationPage() {
   }, []);
 
   const startRun = useCallback(
-    async (input: WorkflowRunStartInputDto): Promise<boolean> => {
+    async (draft: RunStartDraft): Promise<boolean> => {
       setRunBusy(true);
       try {
-        const run = await orchestrationService.startRun(input);
+        const originConversationId = await createOriginConversation(
+          draft.templateId,
+        );
+        if (originConversationId === null || !aliveRef.current) return false;
+        const run = await orchestrationService.startRun({
+          ...draft,
+          originConversationId,
+        });
         if (!aliveRef.current) return false;
         await refreshRuns();
         // 只有发起在当前模板上才切换叠加对象；跨模板 run 不进当前候选表。
@@ -466,7 +493,7 @@ export function OrchestrationPage() {
         if (aliveRef.current) setRunBusy(false);
       }
     },
-    [draftId, message, refreshRuns, t],
+    [createOriginConversation, draftId, message, refreshRuns, t],
   );
 
   /** 取消（§4.5）：二次确认在面板，这里只管命令 + 整表重拉；重复取消是幂等空操作。 */
@@ -545,6 +572,20 @@ export function OrchestrationPage() {
     [state.issues],
   );
 
+  /** 列表行带上目标展示名：把「缺必填参数」落到具体卡片，不再是孤立的技术串。 */
+  const issueRows = useMemo(
+    () => issueRowsOf(marks.entries, draft?.spec ?? null, t),
+    [draft, marks.entries, t],
+  );
+
+  /** 已定位项失效（重新保存后 `issues` 换了一批）即自动收起高亮。 */
+  const activeIssueKey = useMemo(
+    () =>
+      issueRows.find((row) => row.entry.key === activeIssueKeyState)?.entry
+        .key ?? null,
+    [activeIssueKeyState, issueRows],
+  );
+
   const view = useMemo(
     () =>
       draft === null
@@ -592,7 +633,10 @@ export function OrchestrationPage() {
         patch: { spec: next.spec, layout: next.layout },
       });
       const last = next.spec.nodes[next.spec.nodes.length - 1];
-      if (last !== undefined) setSelectedId(last.id);
+      if (last !== undefined) {
+        setSelectedId(last.id);
+        setActiveIssueKey(null);
+      }
     },
     [draft],
   );
@@ -732,6 +776,13 @@ export function OrchestrationPage() {
   const locateIssue = useCallback(
     (entry: IssueEntry) => {
       if (draft === null || view === null) return;
+      // 同一项再点一次＝取消：清选中与高亮，画布回到未选态。
+      if (entry.key === activeIssueKeyState) {
+        setActiveIssueKey(null);
+        setSelectedId(null);
+        return;
+      }
+      setActiveIssueKey(entry.key);
       setSelectedId(
         entry.target === "node" || entry.target === "edge"
           ? entry.targetId
@@ -747,8 +798,14 @@ export function OrchestrationPage() {
       focusTokenRef.current += 1;
       setFocusRequest({ box, token: focusTokenRef.current });
     },
-    [draft, view],
+    [activeIssueKeyState, draft, view],
   );
+
+  /** 画布上的选中变化（点卡片 / 点空白 / Esc）一并撤销列表高亮，两处选中不打架。 */
+  const selectOnCanvas = useCallback((id: string | null) => {
+    setSelectedId(id);
+    setActiveIssueKey(null);
+  }, []);
 
   const discardChanges = useCallback(() => {
     if (draft === null) return;
@@ -815,6 +872,18 @@ export function OrchestrationPage() {
   return (
     <div className={styles.page}>
       <div className={styles.toolbar}>
+        <Input
+          size="small"
+          className={styles.templateName}
+          value={draft.name}
+          disabled={locked}
+          aria-label={t("orch.toolbar.name")}
+          placeholder={t("orch.toolbar.namePlaceholder")}
+          onChange={(event) =>
+            dispatch({ type: "edit", patch: { name: event.target.value } })
+          }
+          onPressEnter={(event) => event.currentTarget.blur()}
+        />
         <span className={styles.toolbarLabel}>
           {t("orch.toolbar.templates")}
         </span>
@@ -849,17 +918,6 @@ export function OrchestrationPage() {
           }))}
           onChange={(value: string | undefined) =>
             setSelectedRunId(value ?? null)
-          }
-        />
-        <Input
-          size="small"
-          className={styles.templateName}
-          value={draft.name}
-          disabled={locked}
-          aria-label={t("orch.toolbar.name")}
-          placeholder={t("orch.toolbar.namePlaceholder")}
-          onChange={(event) =>
-            dispatch({ type: "edit", patch: { name: event.target.value } })
           }
         />
         <span className={styles.status} data-status={state.status}>
@@ -912,7 +970,7 @@ export function OrchestrationPage() {
             edges={view.edges}
             labels={view.labels}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={selectOnCanvas}
             gutter={CANVAS_METRICS.loopGutter}
             dropPreviewSize={{ w: CARD_METRICS.cellW, h: CARD_METRICS.cellH }}
             placeRequest={placeRequest}
@@ -920,17 +978,17 @@ export function OrchestrationPage() {
             onDropCard={handleDropCard}
             onEditResult={handleEditResult}
           />
-          <IssueList entries={marks.entries} onLocate={locateIssue} />
+          <IssueList
+            rows={issueRows}
+            activeKey={activeIssueKey}
+            onLocate={locateIssue}
+          />
         </div>
 
         <div className={styles.side}>
           <RunPanel
             templateId={draft.id}
             templates={templates ?? []}
-            conversationOptions={conversations}
-            originLoading={originLoading}
-            originError={originError}
-            onOriginOpen={() => void loadConversations()}
             run={selectedRun}
             drifted={drifted}
             busy={runBusy}

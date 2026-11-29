@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { zhCN } from "@/i18n/locales/index.generated";
 import type { I18nPath } from "@/i18n";
 import type { CanvasBox } from "@/features/canvas/types";
+import { CANVAS_METRICS } from "@/features/canvas/layout";
 import {
   ORCH_CARD_KINDS,
   orchCardOf,
@@ -386,6 +387,54 @@ describe("non-card objects (OC13)", () => {
       expect(label?.text).toBeTruthy();
       expect(label?.box.x).toBeGreaterThan(0);
     }
+  });
+
+  it("places the condition label outside the routed segment (D9)", () => {
+    const labelOf = (to: CanvasBox) =>
+      orchEdgeLabelOf(edgeOf("onSuccess"), from, to, t)?.box;
+
+    // 水平单段、两端中心同高：贴线上方 4px。
+    expect(labelOf(to)).toEqual({ x: 350 - 22, y: 180 - 18 - 4, w: 44, h: 18 });
+
+    // 水平中缝、两端中心不同高：贴中缝上端之上。
+    expect(labelOf({ x: 400, y: 200, w: 300, h: 360 })).toEqual({
+      x: 350 - 22,
+      y: 180 - 18 - 4,
+      w: 44,
+      h: 18,
+    });
+
+    // 竖直单段、两端中心同列：贴线右侧 4px。
+    expect(labelOf({ x: 0, y: 500, w: 300, h: 360 })).toEqual({
+      x: 150 + 4,
+      y: 430 - 9,
+      w: 44,
+      h: 18,
+    });
+
+    // 竖直中缝、两端中心不同列：贴中缝上方。
+    expect(labelOf({ x: 100, y: 500, w: 300, h: 360 })).toEqual({
+      x: 200 - 22,
+      y: 430 - 18 - 2,
+      w: 44,
+      h: 18,
+    });
+
+    // 外轨上轨（目标在左）：贴上轨上方 4px。
+    expect(labelOf({ x: -400, y: 0, w: 300, h: 360 })).toEqual({
+      x: -50 - 22,
+      y: 0 - CANVAS_METRICS.loopGutter - 18 - 4,
+      w: 44,
+      h: 18,
+    });
+
+    // 外轨左轨（目标在上）：贴左轨左侧 4px。
+    expect(labelOf({ x: 0, y: -500, w: 300, h: 360 })).toEqual({
+      x: 0 - CANVAS_METRICS.loopGutter - 44 - 4,
+      y: -70 - 9,
+      w: 44,
+      h: 18,
+    });
   });
 
   it("emits a single muted label for a group, boxed 8px around members", () => {

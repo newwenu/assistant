@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { zhCN } from "@/i18n/locales/index.generated";
 import type {
+  WorkflowSpecDto,
   WorkflowValidationIssueDto,
   WorkflowValidationIssueKindDto,
 } from "@/types/protocol.contract";
-import { ISSUE_KIND_KEYS, emptyIssueMarks, issueMarksOf } from "../issues";
+import {
+  ISSUE_HINT_KEYS,
+  ISSUE_KIND_KEYS,
+  emptyIssueMarks,
+  issueMarksOf,
+  issueRowsOf,
+  issueTargetLabelOf,
+} from "../issues";
 
 function textAtPath(locale: object, path: string): string | undefined {
   let cursor: unknown = locale;
@@ -117,5 +125,78 @@ describe("issueMarksOf", () => {
       ISSUE_KIND_KEYS.conditionKindMismatch,
       ISSUE_KIND_KEYS.duplicateId,
     ]);
+  });
+});
+
+describe("ISSUE_HINT_KEYS", () => {
+  it("covers the whole closed set with resolvable zh-CN keys", () => {
+    expect(Object.keys(ISSUE_HINT_KEYS)).toHaveLength(10);
+    for (const key of Object.values(ISSUE_HINT_KEYS)) {
+      expect(textAtPath(zhCN, key)).toBeTypeOf("string");
+    }
+  });
+});
+
+/** 目标名与画布卡片同源：标题优先，空标题退类别默认名，缺失节点退原始 id。 */
+describe("issueTargetLabelOf", () => {
+  const spec: WorkflowSpecDto = {
+    nodes: [
+      { id: "n1", kind: "turn", title: "写作", params: null, groupId: null },
+      { id: "n2", kind: "hitl", title: "", params: null, groupId: null },
+    ],
+    edges: [{ id: "e1", from: "n1", to: "n2", condition: "always" }],
+    groups: [{ id: "g1", title: "第一章", nodeIds: ["n1"] }],
+  };
+  const t = (key: string) => textAtPath(zhCN, key) ?? key;
+
+  it("names a node by its title", () => {
+    const entry = issueMarksOf([
+      issueOf("missingRequiredParams", { nodeId: "n1" }),
+    ]).entries[0];
+    expect(issueTargetLabelOf(entry, spec, t)).toBe("写作");
+  });
+
+  it("falls back to the kind default name for an untitled node", () => {
+    const entry = issueMarksOf([issueOf("unknownNodeKind", { nodeId: "n2" })])
+      .entries[0];
+    expect(issueTargetLabelOf(entry, spec, t)).toBe("人工介入");
+  });
+
+  it("falls back to the raw id when the node is absent", () => {
+    const entry = issueMarksOf([issueOf("duplicateId", { nodeId: "ghost" })])
+      .entries[0];
+    expect(issueTargetLabelOf(entry, spec, t)).toBe("ghost");
+  });
+
+  it("names an edge by both endpoints", () => {
+    const entry = issueMarksOf([
+      issueOf("conditionKindMismatch", { edgeId: "e1" }),
+    ]).entries[0];
+    expect(issueTargetLabelOf(entry, spec, t)).toBe("写作 → 人工介入");
+  });
+
+  it("names a group by its title", () => {
+    const entry = issueMarksOf([issueOf("emptyGroup", { groupId: "g1" })])
+      .entries[0];
+    expect(issueTargetLabelOf(entry, spec, t)).toBe("第一章");
+  });
+
+  it("returns null without a template or without a target", () => {
+    const entry = issueMarksOf([issueOf("cycle", {})]).entries[0];
+    expect(issueTargetLabelOf(entry, null, t)).toBeNull();
+    expect(issueTargetLabelOf(entry, spec, t)).toBeNull();
+  });
+
+  it("pairs every row with its entry in order", () => {
+    const marks = issueMarksOf([
+      issueOf("missingRequiredParams", { nodeId: "n1" }),
+      issueOf("emptyGroup", { groupId: "g1" }),
+    ]);
+    const rows = issueRowsOf(marks.entries, spec, t);
+    expect(rows.map((row) => row.entry.key)).toEqual([
+      "missingRequiredParams:0",
+      "emptyGroup:1",
+    ]);
+    expect(rows.map((row) => row.targetLabel)).toEqual(["写作", "第一章"]);
   });
 });

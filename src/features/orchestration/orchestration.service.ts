@@ -1,6 +1,5 @@
 import { tauriInvoke } from "@/services/system/tauriInvoke";
 import type {
-  ConversationDto,
   WorkflowGateInputDto,
   WorkflowNodeRunDto,
   WorkflowRunDto,
@@ -34,8 +33,10 @@ function listRunArgs(filter: WorkflowRunListFilter): Record<string, unknown> {
  * 组件只经本对象读写台账，不直接 `invoke`（R5 退出条件②）；命令名写错由
  * `commands.contract.ts` 的单测拦下。一个文件即可：变化原因只有「命令面变更」。
  *
- * `listConversations` 是发起表单的来源会话候选（§4.5 必填选择）：复用的是 chat 域
- * 既有只读命令，不新增命令、不改 DTO，也不把 chat 侧的发送 / 取消路径引进来（K1）。
+ * `createOriginConversation` 给发起表单造来源会话（§4.5）：这是编排域自己的创建入口，
+ * 标题（模板名 · 发起时刻）与命名来源都由编排语义决定，不复用 chat 的
+ * `create_conversation`——后者的占位标题要等首条用户消息才改写，而编排节点不经过
+ * `sendMessage`（K9），占位会永久留在历史里。
  */
 export const orchestrationService = {
   listTemplates: (): Promise<WorkflowTemplateSummaryDto[]> =>
@@ -72,7 +73,20 @@ export const orchestrationService = {
   resolveGate: (input: WorkflowGateInputDto): Promise<WorkflowNodeRunDto> =>
     tauriInvoke<WorkflowNodeRunDto>("resolve_workflow_gate", { input }),
 
-  /** 来源会话候选：只读查询，参数与 chat 侧同形（`providerId: null` = 全部）。 */
-  listConversations: (): Promise<ConversationDto[]> =>
-    tauriInvoke<ConversationDto[]>("list_conversations", { providerId: null }),
+  /**
+   * 建来源会话（发起表单的「新建会话」）：编排域自己的创建入口，
+   * 只负责建一个空会话作为 run 的来源容器，不发送任何消息。
+   */
+  createOriginConversation: (
+    templateId: string,
+    providerId: string,
+    modelId: string,
+    modeId: string | null,
+  ): Promise<string> =>
+    tauriInvoke<string>("create_workflow_origin_conversation", {
+      templateId,
+      providerId,
+      modelId,
+      modeId,
+    }),
 };

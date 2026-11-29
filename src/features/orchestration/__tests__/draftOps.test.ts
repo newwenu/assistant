@@ -12,6 +12,7 @@ import {
   allowedConditionsOf,
   applyEditResult,
   defaultConditionOf,
+  freePositionOf,
   placeNode,
   setCondition,
   setGroup,
@@ -167,6 +168,56 @@ describe("placeNode", () => {
         expect(apart, `cards ${i} and ${j} overlap`).toBe(true);
       }
     }
+  });
+});
+
+describe("freePositionOf", () => {
+  const stepX = CARD_METRICS.cellW + CARD_METRICS.gap;
+  const stepY = CARD_METRICS.cellH + CARD_METRICS.gap;
+
+  function rectAt(x: number, y: number) {
+    return { x, y, w: CARD_METRICS.cellW, h: CARD_METRICS.cellH };
+  }
+
+  /** 以落点为原点铺满半径 `radius` 内的全部网格位。 */
+  function filledRing(radius: number) {
+    const rects = [];
+    for (let dx = -radius; dx <= radius; dx += 1) {
+      for (let dy = -radius; dy <= radius; dy += 1) {
+        rects.push(rectAt(dx * stepX, dy * stepY));
+      }
+    }
+    return rects;
+  }
+
+  it("keeps the drop point when it is free", () => {
+    expect(freePositionOf({ x: 10, y: 20 }, [])).toEqual({ x: 10, y: 20 });
+  });
+
+  it("grows to the right before the next ring", () => {
+    expect(freePositionOf({ x: 0, y: 0 }, [rectAt(0, 0)])).toEqual({
+      x: stepX,
+      y: 0,
+    });
+  });
+
+  it("stays within three grid steps of the drop point", () => {
+    const taken = filledRing(2);
+    expect(freePositionOf({ x: 0, y: 0 }, taken)).toEqual({
+      x: 3 * stepX,
+      y: 0,
+    });
+  });
+
+  it("stops at the drop point once the 7×7 ring is exhausted", () => {
+    const taken = filledRing(3);
+    expect(freePositionOf({ x: 0, y: 0 }, taken)).toEqual({ x: 0, y: 0 });
+  });
+
+  it("is deterministic for the same input", () => {
+    const taken = [rectAt(0, 0), rectAt(stepX, 0)];
+    const first = freePositionOf({ x: 0, y: 0 }, taken);
+    expect(freePositionOf({ x: 0, y: 0 }, taken)).toEqual(first);
   });
 });
 

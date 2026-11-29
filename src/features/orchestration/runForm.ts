@@ -28,26 +28,36 @@ export interface RunBudgetFields {
 
 export type BudgetField = keyof RunBudgetFields;
 
+/**
+ * 三项预算的表单预填值：打开表单即带可见、可改、可清空的默认值，
+ * 清空仍是「未配置」（INV11），不是后端隐式默认（I69a §9.6）。
+ * 并行取后端缺省 4；节点取 100（高于 WQ1 的 60 节点基准，留余量）；
+ * 运行时长取 60 分钟作安全闸。
+ */
+export const DEFAULT_BUDGET_FIELDS: RunBudgetFields = {
+  wallClockMinutes: "60",
+  maxNodes: "100",
+  maxParallel: "4",
+};
+
 export interface RunFormState extends RunBudgetFields {
   templateId: string;
-  /** 来源会话必填（§4.5）：没有来源就没有 run 归属的对话上下文。 */
-  originConversationId: string | null;
   /** 前端生成，同一表单重复提交复用同一键（§4.5）；成功后换新键。 */
   clientRunKey: string;
 }
 
+/**
+ * 表单不再持有来源会话 id：发起时由页面统一新建一个空会话作为来源容器，
+ * 用户无需选择，也就没有「未选来源」这种半成品状态。
+ */
 export function createRunForm(
   templateId: string,
   clientRunKey: string,
-  originConversationId: string | null = null,
 ): RunFormState {
   return {
     templateId,
-    originConversationId,
     clientRunKey,
-    wallClockMinutes: "",
-    maxNodes: "",
-    maxParallel: "",
+    ...DEFAULT_BUDGET_FIELDS,
   };
 }
 
@@ -61,8 +71,7 @@ export function renewRunFormKey(
 
 export function withRunFormFields(
   form: RunFormState,
-  patch: Partial<RunBudgetFields> &
-    Partial<Pick<RunFormState, "templateId" | "originConversationId">>,
+  patch: Partial<RunBudgetFields> & Partial<Pick<RunFormState, "templateId">>,
 ): RunFormState {
   return { ...form, ...patch };
 }
@@ -126,25 +135,29 @@ export function budgetInputOf(form: RunFormState): BudgetCheck {
   };
 }
 
+/**
+ * 表单 → 发起意图：来源会话不在表单里，`originConversationId` 由页面在提交时
+ * 新建会话后补上，这里只负责把模板、幂等键与预算收拢成可派发的形状。
+ */
+export type RunStartDraft = Omit<
+  WorkflowRunStartInputDto,
+  "originConversationId"
+>;
+
 export type StartAttempt =
-  | { ok: true; input: WorkflowRunStartInputDto }
-  | { ok: false; reason: "originRequired" }
+  | { ok: true; input: RunStartDraft }
   | { ok: false; reason: "budgetInvalid"; field: BudgetField };
 
-/** 表单 → `start_workflow_run` 入参；不合法时给出可定位的原因，不发命令。 */
+/** 表单 → 发起意图；不合法时给出可定位的原因，不发命令。 */
 export function startInputOf(form: RunFormState): StartAttempt {
   const budget = budgetInputOf(form);
   if (!budget.ok) {
     return { ok: false, reason: "budgetInvalid", field: budget.field };
   }
-  const origin = form.originConversationId;
-  if (origin === null || origin === "")
-    return { ok: false, reason: "originRequired" };
   return {
     ok: true,
     input: {
       templateId: form.templateId,
-      originConversationId: origin,
       clientRunKey: form.clientRunKey,
       budgets: budget.budgets,
     },
