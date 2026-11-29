@@ -4,8 +4,10 @@
   "zoom_out": "缩小",
   "zoom_reset": "复位视图",
   "zoom_level": "缩放",
+  "palette_menu": "放置栏菜单",
+  "palette_docked": "停靠左侧",
+  "palette_floating": "悬浮",
   "palette_collapse": "收起放置栏",
-  "palette_expand": "展开放置栏",
   "phase": {
     "settle": "准入与快照",
     "decide": "上下文与模型",

@@ -4,8 +4,10 @@
   "zoom_out": "Zoom out",
   "zoom_reset": "Reset view",
   "zoom_level": "Zoom",
+  "palette_menu": "Palette menu",
+  "palette_docked": "Dock to left",
+  "palette_floating": "Float",
   "palette_collapse": "Collapse palette",
-  "palette_expand": "Expand palette",
   "phase": {
     "settle": "Admit & snapshot",
     "decide": "Context & model",

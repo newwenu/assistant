@@ -1,6 +1,7 @@
-import { DownOutlined, UpOutlined } from "@ant-design/icons";
-import { Button } from "antd";
-import { memo, useCallback, useRef, useState } from "react";
+import { MenuOutlined } from "@ant-design/icons";
+import { Button, Dropdown } from "antd";
+import type { MenuProps } from "antd";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import type {
   PointerEvent as ReactPointerEvent,
   ReactNode,
@@ -9,6 +10,8 @@ import type {
 
 /** 停靠形态：`collapsed` 是停靠态下的收合，不是第三种定位（I89 S1）。 */
 export type DockMode = "docked" | "floating" | "collapsed";
+
+const DOCK_MODES: readonly DockMode[] = ["docked", "floating", "collapsed"];
 
 /** 停靠槽位：停靠时由页面栅格列决定，悬浮时只用于初始位与语义标记（I89 S2）。 */
 export type DockSlot = "left" | "right";
@@ -19,9 +22,12 @@ export interface DockOffset {
   y: number;
 }
 
+/** 顶部菜单的三项即三种形态，文案由消费方翻译后传入（I89 C6）。 */
 export interface DockPanelLabels {
-  collapse: string;
-  expand: string;
+  menu: string;
+  docked: string;
+  floating: string;
+  collapsed: string;
 }
 
 /** 外观全部由消费方的 CSS 模块提供：壳不认识画布或编排语义（I89 C2）。 */
@@ -30,7 +36,7 @@ export interface DockPanelClassNames {
   head: string;
   grip: string;
   title: string;
-  toggle: string;
+  menu: string;
 }
 
 /** 悬浮面板与漫游容器边缘的最小间距（I89 L5）。 */
@@ -82,9 +88,22 @@ function DockPanelImpl({
   const dragRef = useRef<DragState | null>(null);
   const [dragging, setDragging] = useState(false);
   const floating = mode === "floating";
-  const collapsed = mode === "collapsed";
   /** 停靠态由栅格列排版，位移不参与；悬浮与收合仍沿用上次的位移。 */
   const positioned = mode !== "docked";
+
+  /** 三项菜单与 `DOCK_MODES` 同序；键即形态，选中项由 antd 打勾。 */
+  const menuProps = useMemo<MenuProps>(
+    () => ({
+      items: DOCK_MODES.map((value) => ({ key: value, label: labels[value] })),
+      selectable: true,
+      selectedKeys: [mode],
+      onClick: ({ key }) => {
+        const next = DOCK_MODES.find((value) => value === key);
+        if (next !== undefined) onMode(next);
+      },
+    }),
+    [labels, mode, onMode],
+  );
 
   const handleHeadDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -167,16 +186,17 @@ function DockPanelImpl({
           <i />
         </span>
         <span className={classNames.title}>{title}</span>
-        <Button
-          type="text"
-          size="small"
-          className={classNames.toggle}
-          icon={collapsed ? <DownOutlined /> : <UpOutlined />}
-          aria-label={collapsed ? labels.expand : labels.collapse}
-          aria-expanded={!collapsed}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={() => onMode(collapsed ? "floating" : "collapsed")}
-        />
+        <Dropdown menu={menuProps} trigger={["click"]} placement="bottomRight">
+          <Button
+            type="text"
+            size="small"
+            className={classNames.menu}
+            icon={<MenuOutlined />}
+            aria-label={labels.menu}
+            aria-haspopup="menu"
+            onPointerDown={(event) => event.stopPropagation()}
+          />
+        </Dropdown>
       </div>
       {children}
     </aside>

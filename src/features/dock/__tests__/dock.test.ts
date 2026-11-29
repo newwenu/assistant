@@ -27,8 +27,8 @@ describe("停靠坞外壳", () => {
 
   it("壳不认识内容与文案：不自带 i18n、不读业务状态", () => {
     expect(DOCK).not.toContain("useTranslation");
-    expect(DOCK).toContain("labels.collapse");
-    expect(DOCK).toContain("labels.expand");
+    expect(DOCK).toContain("labels[value]");
+    expect(DOCK).toContain("labels.menu");
   });
 
   it("非模态：不用 dialog 角色抢焦点", () => {

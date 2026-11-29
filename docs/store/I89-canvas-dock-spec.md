@@ -71,7 +71,7 @@
 | N13 | 汇总列表贴右上（`top: 56px` / `right: 12px` / `z-index: 2`），注释写明分区表「左下留给图例、右上缩放条之下给列表」 | `src/features/orchestration/orchestration.module.css` `.issuePanel` |
 | N14 | 放置栏测试五条断言全为**源码正则 / 文案键存在性**，无 DOM 渲染断言 | `src/features/canvas/__tests__/palette.test.ts` |
 | N15 | 边界门禁扫描源码，禁止硬编码颜色、禁止依赖观测侧 | `src/features/__tests__/orchestrationBoundary.test.ts` |
-| N16 | 放置栏文案键在 `canvas` 命名空间（`palette_collapse` / `palette_expand`），标题由编排页传入 `orch.palette.title` | `src/i18n/locales/*/canvas.json`、`orch.json` |
+| N16 | 放置栏文案键在 `canvas` 命名空间（`palette_menu` / `palette_docked` / `palette_floating` / `palette_collapse`），标题由编排页传入 `orch.palette.title` | `src/i18n/locales/*/canvas.json`、`orch.json` |
 
 ---
 
@@ -139,12 +139,12 @@
 
 | 编号 | 契约 |
 |---|---|
-| C1 | `DockPanel` props：`mode`、`slot`、`offset`、`title`、`labels`（`collapse` / `expand` 两枚文案；P2 追加形态切换文案）、`classNames`（消费方给的外观类名表）、`boundsRef`（漫游容器）、`onMode`、`onOffset`、`children`；**不接收**任何业务回调 |
-| C2 | `DockPanel` 负责：标题行、拖动柄、三态开关、夹取、层级抬升（拖动中）；**不负责**内容渲染、不读写 store |
-| C3 | 三态开关放在标题行右端（现 `.paletteToggle` 的位置）；P1 只有收起 / 展开，用 `aria-expanded` 表达，P2 引入停靠 / 悬浮切换时改为三态并补 `aria-pressed`；开关 `pointerdown` 必须 `stopPropagation`，避免触发拖动柄 |
+| C1 | `DockPanel` props：`mode`、`slot`、`offset`、`title`、`labels`（顶部菜单名 + 三种形态各一枚文案）、`classNames`（消费方给的外观类名表）、`boundsRef`（漫游容器）、`onMode`、`onOffset`、`children`；**不接收**任何业务回调 |
+| C2 | `DockPanel` 负责：标题行、拖动柄、顶部形态菜单、夹取、层级抬升（拖动中）；**不负责**内容渲染、不读写 store |
+| C3 | 标题行右端放**顶部小菜单**（`MenuOutlined` + antd `Dropdown`），菜单三项即三种形态，`selectedKeys` 标当前形态；菜单按钮 `pointerdown` 必须 `stopPropagation`，避免触发拖动柄；按钮用 `aria-haspopup="menu"` + `aria-label`，不再用 `aria-expanded` |
 | C4 | `CanvasPaletteList` 承接现放置栏的条目列表与拖出逻辑，导出 `CARD_KIND_MIME`；`CanvasViewport` 的导入路径随之改，行为不变 |
 | C5 | `DockPanel` 的 DOM 标识按 dom-identifier-spec：根节点 `data-dock-panel`、形态 `data-dock-mode`、槽位 `data-dock-slot`、拖动中 `data-dock-dragging` |
-| C6 | 壳内不自带 i18n：`labels` 由消费方传入已翻译文案；P1 复用现成的 `canvas.palette_collapse` / `canvas.palette_expand`（行为零变化），P2 新增形态切换文案时放 `orch.dock.*`，`DockPanel` 自己不引 `useTranslation` |
+| C6 | 壳内不自带 i18n：`labels` 由消费方传入已翻译文案；放置栏当前用 `canvas.palette_menu` / `palette_docked` / `palette_floating` / `palette_collapse`，参数面板落坞时新增自己的 `orch.*` 文案，`DockPanel` 自己不引 `useTranslation` |
 
 `DockPanel` 自带 `memo` 与 `useCallback`，拖动过程只改 `offset`，不重渲染内容子树（内容组件独立 memo，与现 `CanvasPalette` 同款）。
 
@@ -252,7 +252,7 @@
 
 | 阶段 | 范围 | 依赖 | 出口 |
 |---|---|---|---|
-| P1 | 抽 `DockPanel` 壳；`CanvasPalette` 拆为壳 + `CanvasPaletteList`；行为零变化 | 无 | G1 / G2（`palette.test.ts` 重写 + `dock.test.ts` 新增）；界面上看不到变化 |
+| P1 | 抽 `DockPanel` 壳；`CanvasPalette` 拆为壳 + `CanvasPaletteList`；标题行右端改为顶部小菜单（停靠 / 悬浮 / 收起）；仍浮在画布左上角，布局与画布行为零变化 | 无 | G1 / G2（`palette.test.ts` 重写 + `dock.test.ts` 新增）；界面上只多出形态菜单 |
 | P2 | `.body` 三列；放置栏进左槽；停靠 / 悬浮 / 收起三态可用 | P1 | A1 / A2 / A6 |
 | P3 | `ParamPanel` 套壳进右槽 + 悬浮态；层级刻度与互斥落地 | P2 | A3 / A4 / A5 / A8 |
 | P4 | 汇总列表归坞（左槽底部或右槽），退役 `.issuePanel` 的绝对定位 | P3 | N13 分区表由「浮层分区」升级为「槽位分区」 |

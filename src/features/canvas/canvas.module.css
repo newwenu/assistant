@@ -1147,8 +1147,8 @@
   text-overflow: ellipsis;
 }
 
-/* 收起开关贴在标题行右端：不吃标题的省略空间，按下不触发标题行拖动。 */
-.paletteToggle {
+/* 顶部菜单贴在标题行右端：不吃标题的省略空间，按下不触发标题行拖动。 */
+.paletteMenu {
   flex: none;
   margin-left: auto;
   color: var(--ant-color-text-secondary);

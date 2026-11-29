@@ -22,7 +22,7 @@ const CLASS_NAMES = {
   head: styles.paletteHead,
   grip: styles.paletteHeadGrip,
   title: styles.paletteTitle,
-  toggle: styles.paletteToggle,
+  menu: styles.paletteMenu,
 };
 
 /**
@@ -42,8 +42,10 @@ function CanvasPaletteImpl({
   const handleOffset = useCallback((next: DockOffset) => setOffset(next), []);
   const labels = useMemo(
     () => ({
-      collapse: t("canvas.palette_collapse"),
-      expand: t("canvas.palette_expand"),
+      menu: t("canvas.palette_menu"),
+      docked: t("canvas.palette_docked"),
+      floating: t("canvas.palette_floating"),
+      collapsed: t("canvas.palette_collapse"),
     }),
     [t],
   );
