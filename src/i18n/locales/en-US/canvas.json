@@ -4,6 +4,8 @@
   "zoom_out": "Zoom out",
   "zoom_reset": "Reset view",
   "zoom_level": "Zoom",
+  "palette_collapse": "Collapse palette",
+  "palette_expand": "Expand palette",
   "phase": {
     "settle": "Admit & snapshot",
     "decide": "Context & model",

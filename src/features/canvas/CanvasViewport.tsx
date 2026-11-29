@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { CANVAS_METRICS } from "./layout";
-import { anchorOf, routeOf } from "./geometry";
+import { anchorOf, anchorsOf, connectPreviewPathOf, routeOf } from "./geometry";
 import {
   anchorWithinViewport,
   gestureCenter,
@@ -54,6 +54,8 @@ const CLICK_SUPPRESS_MS = 400;
  * 会凭空长出一圈焦点框，故只认 `Tab`（含 Shift+Tab）。
  */
 const KEYBOARD_NAV_KEYS: ReadonlySet<string> = new Set(["Tab"]);
+/** 端点手柄半径（I68 §6.3）：画在卡片之上的独立手柄层，选中边时两个端点各一个。 */
+const EDGE_HANDLE_RADIUS = 6;
 
 interface CanvasPointer {
   x: number;
@@ -249,6 +251,7 @@ export function CanvasViewport({
   const [addedEdges, setAddedEdges] = useState<readonly CanvasEdgeView[]>([]);
   const [connectPreview, setConnectPreview] = useState<{
     start: Point;
+    side: CanvasPortSide;
     point: Point;
   } | null>(null);
   /** 放置栏拖入中的落点预览（世界坐标左上角；松手即清空）。 */
@@ -257,6 +260,14 @@ export function CanvasViewport({
   const cardDragRef = useRef<CardDragState | null>(null);
   const reconnectRef = useRef<ReconnectState | null>(null);
   const connectRef = useRef<ConnectState | null>(null);
+  /** 边命中区上的「轻点」候选：指针被视口捕获后合成 click 落不到 path 上，
+      选中改由 pointerup 落定（与卡片同一口径）。 */
+  const edgeTapRef = useRef<{
+    pointerId: number;
+    id: string;
+    x: number;
+    y: number;
+  } | null>(null);
   const suppressClickUntilRef = useRef(0);
   const cardsRef = useRef(cards);
   const boxesRef = useRef<Map<string, CanvasBox>>(new Map());
@@ -512,6 +523,9 @@ export function CanvasViewport({
       const element = target instanceof Element ? target : null;
       const cardElement = element?.closest("[data-canvas-card]") ?? null;
       const onCard = cardElement !== null;
+      const edgeId =
+        element?.closest("[data-edge-id]")?.getAttribute("data-edge-id") ??
+        null;
       pointersRef.current.set(event.pointerId, {
         x: event.clientX,
         y: event.clientY,
@@ -545,6 +559,14 @@ export function CanvasViewport({
 
       // 连线命中区 / 端点手柄是编辑对象，不参与视口平移。
       if (element?.closest("[data-edge-id], [data-edge-handle]") != null) {
+        if (edgeId !== null) {
+          edgeTapRef.current = {
+            pointerId: event.pointerId,
+            id: edgeId,
+            x: event.clientX,
+            y: event.clientY,
+          };
+        }
         return;
       }
 
@@ -563,7 +585,11 @@ export function CanvasViewport({
       ) {
         const point = worldPointOf(event.clientX, event.clientY);
         if (point !== null) {
-          setConnectPreview({ start: connectRef.current.start, point });
+          setConnectPreview({
+            start: connectRef.current.start,
+            side: connectRef.current.side,
+            point,
+          });
         }
         if (pointer !== undefined) {
           pointer.x = event.clientX;
@@ -575,6 +601,16 @@ export function CanvasViewport({
       if (pointer === undefined) return;
       pointer.x = event.clientX;
       pointer.y = event.clientY;
+
+      const edgeTap = edgeTapRef.current;
+      if (
+        edgeTap !== null &&
+        edgeTap.pointerId === event.pointerId &&
+        Math.hypot(event.clientX - edgeTap.x, event.clientY - edgeTap.y) >
+          DRAG_THRESHOLD
+      ) {
+        edgeTapRef.current = null;
+      }
 
       if (pinchRef.current !== null) {
         scheduleGesture();
@@ -772,6 +808,12 @@ export function CanvasViewport({
         }
       }
 
+      const edgeTap = edgeTapRef.current;
+      if (edgeTap !== null && edgeTap.pointerId === event.pointerId) {
+        edgeTapRef.current = null;
+        select(edgeTap.id);
+      }
+
       pointersRef.current.delete(event.pointerId);
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId);
@@ -801,6 +843,7 @@ export function CanvasViewport({
       finishConnect,
       finishReconnect,
       flushGesture,
+      select,
       selectCard,
     ],
   );
@@ -824,7 +867,7 @@ export function CanvasViewport({
         side,
         start,
       };
-      setConnectPreview({ start, point: start });
+      setConnectPreview({ start, side, point: start });
       event.currentTarget.setPointerCapture(event.pointerId);
     },
     [readRect],
@@ -960,11 +1003,20 @@ export function CanvasViewport({
       maxY = Math.max(maxY, box.y + box.h);
     }
     const pad = gutter + 16;
-    return {
+    const frame = {
       x: minX - pad,
       y: minY - pad,
       w: maxX - minX + pad * 2,
       h: maxY - minY + pad * 2,
+    };
+    return {
+      viewBox: `${frame.x} ${frame.y} ${frame.w} ${frame.h}`,
+      style: {
+        left: frame.x,
+        top: frame.y,
+        width: frame.w,
+        height: frame.h,
+      },
     };
   }, [boxes, gutter]);
 
@@ -983,11 +1035,10 @@ export function CanvasViewport({
             gutter={gutter}
             selected={edge.id === selected}
             onSelect={select}
-            onHandleDown={handleEdgeHandleDown}
           />
         );
       }),
-    [boxes, gutter, handleEdgeHandleDown, select, selected, visibleEdges],
+    [boxes, gutter, select, selected, visibleEdges],
   );
 
   const cardNodes = useMemo(
@@ -1009,24 +1060,56 @@ export function CanvasViewport({
     [labels],
   );
 
-  const previewNode = useMemo(() => {
-    if (connectPreview === null) return null;
-    const dx = connectPreview.point.x - connectPreview.start.x;
-    const dy = connectPreview.point.y - connectPreview.start.y;
-    const length = Math.hypot(dx, dy);
-    const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-    return (
-      <div
-        className={styles.connectPreview}
-        style={{
-          left: connectPreview.start.x,
-          top: connectPreview.start.y - 1,
-          width: length,
-          transform: `rotate(${angle}deg)`,
-        }}
+  /** 端点手柄层：必须画在卡片之上——卡片侧边同时是运行态色带，压在手柄下层会把
+      半个圆（连同可点区域）吃掉。锚点与边线同源（M3），只换层不换位置。 */
+  const handleNodes = useMemo(() => {
+    const edge = visibleEdges.find((candidate) => candidate.id === selected);
+    if (edge === undefined) return null;
+    const from = boxes.get(edge.from);
+    const to = boxes.get(edge.to);
+    if (from === undefined || to === undefined) return null;
+    const sides = anchorsOf(from, to);
+    const label = `${t("canvas.edge.label")} ${edge.from} → ${edge.to}`;
+    const handles: { side: EdgeEndpointSide; point: Point }[] = [
+      { side: "source", point: anchorOf(from, sides.source) },
+      { side: "target", point: anchorOf(to, sides.target) },
+    ];
+    return handles.map((handle) => (
+      <circle
+        key={`${edge.id}-handle-${handle.side}`}
+        className={styles.edgeHandle}
+        data-edge-handle={handle.side}
+        aria-label={`${label} ${handle.side}`}
+        r={EDGE_HANDLE_RADIUS}
+        cx={handle.point.x}
+        cy={handle.point.y}
+        onPointerDown={(event) =>
+          handleEdgeHandleDown(edge.id, handle.side, event)
+        }
       />
+    ));
+  }, [boxes, handleEdgeHandleDown, selected, t, visibleEdges]);
+
+  const previewNode = useMemo(() => {
+    if (connectPreview === null || edgeLayerFrame === null) return null;
+    return (
+      <svg
+        className={styles.edgeLayer}
+        viewBox={edgeLayerFrame.viewBox}
+        style={edgeLayerFrame.style}
+        aria-hidden="true"
+      >
+        <path
+          className={styles.connectPreview}
+          d={connectPreviewPathOf(
+            connectPreview.start,
+            connectPreview.side,
+            connectPreview.point,
+          )}
+        />
+      </svg>
     );
-  }, [connectPreview]);
+  }, [connectPreview, edgeLayerFrame]);
 
   const dropNode = useMemo(() => {
     if (dropPoint === null) return null;
@@ -1159,13 +1242,8 @@ export function CanvasViewport({
           {edgeLayerFrame === null ? null : (
             <svg
               className={styles.edgeLayer}
-              viewBox={`${edgeLayerFrame.x} ${edgeLayerFrame.y} ${edgeLayerFrame.w} ${edgeLayerFrame.h}`}
-              style={{
-                left: edgeLayerFrame.x,
-                top: edgeLayerFrame.y,
-                width: edgeLayerFrame.w,
-                height: edgeLayerFrame.h,
-              }}
+              viewBox={edgeLayerFrame.viewBox}
+              style={edgeLayerFrame.style}
             >
               {edgeNodes}
             </svg>
@@ -1175,6 +1253,15 @@ export function CanvasViewport({
             {labelNodes}
             {previewNode}
             {dropNode}
+            {handleNodes === null || edgeLayerFrame === null ? null : (
+              <svg
+                className={styles.edgeLayer}
+                viewBox={edgeLayerFrame.viewBox}
+                style={edgeLayerFrame.style}
+              >
+                {handleNodes}
+              </svg>
+            )}
           </div>
         </div>
       </div>

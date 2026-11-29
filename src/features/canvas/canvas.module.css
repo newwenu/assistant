@@ -200,14 +200,17 @@
 }
 
 /* 运行态左缘色带（INC2）：只在有 `status` 时渲染，颜色只取 tone 对应的 CSS 变量。
-   `default` / `muted` 不画——待发起、调度阻断、已取消共用中性形态，由药丸文案区分。 */
+   `default` / `muted` 不画——待发起、调度阻断、已取消共用中性形态，由药丸文案区分。
+   左缘同时是连线区：色带在边框中点的锚点段断开（上 / 下两截），
+   让圆点与端点手柄落在干净的卡片背景上，不被状态色吃掉。
+   纵向只占主体区（38px 头部下缘 → 26px 脚部上缘）：标题行只留头部的类别竖条，
+   脚部（药丸 / 引用 / 时长）也不被状态色压住，两处文字各自落在自己的底色上。 */
 .cardRunBand {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: 38px;
+  bottom: 26px;
   left: 0;
   width: 3px;
-  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
   pointer-events: none;
 }
 
@@ -841,7 +844,7 @@
 }
 
 .edge {
-  color: var(--ant-color-border);
+  color: var(--ant-color-text-quaternary);
   pointer-events: none;
 }
 
@@ -855,7 +858,7 @@
 .edgeLine {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1;
+  stroke-width: 1.5;
 }
 
 /* 校验命中的边（I69c §3.6）：错误色 + 加粗；不改路由、不改命中带。 */
@@ -871,9 +874,9 @@
   stroke-dasharray: 3 3;
 }
 
-/* `idle`：实线 1px、弱色、无箭头（与默认样式同相，显式写出以便图例与画布共用同一选择器）。 */
+/* `idle`：实线 1.5px、中灰、带箭头（编辑态也要看得出走向；与图例共用同一选择器）。 */
 .edgeLine[data-phase="idle"] {
-  stroke-width: 1;
+  stroke-width: 1.5;
 }
 
 .edgeLine[data-phase="passed"],
@@ -989,7 +992,7 @@
   width: 24px;
   height: 8px;
   flex: none;
-  color: var(--ant-color-border);
+  color: var(--ant-color-text-quaternary);
 }
 
 /* 图例小样自带描边样式（M6）：不依赖画布侧的 `.edge` / `.edgeLine` 选择器。 */
@@ -1003,7 +1006,7 @@
 .edgeSwatchLine {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1;
+  stroke-width: 1.5;
 }
 
 .edgeSwatchLine[data-phase="untaken"] {
@@ -1061,12 +1064,12 @@
   cursor: grabbing;
 }
 
-/* 端口拖出的临时连线：世界层之上的一根直线，不参与几何。 */
+/* 连线拖拽预览：与最终连线同构的正交折线（虚线示意「尚未落下」），不是斜直线。 */
 .connectPreview {
-  position: absolute;
-  height: 2px;
-  background: var(--ant-color-primary);
-  transform-origin: 0 50%;
+  fill: none;
+  stroke: var(--ant-color-primary);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
   pointer-events: none;
 }
 
@@ -1142,6 +1145,23 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 收起开关贴在标题行右端：不吃标题的省略空间，按下不触发标题行拖动。 */
+.paletteToggle {
+  flex: none;
+  margin-left: auto;
+  color: var(--ant-color-text-secondary);
+}
+
+/* 收起后只剩标题行：宽度收到内容宽，标题行不再与列表以分隔线分开。 */
+.palette[data-collapsed="true"] {
+  width: auto;
+  max-width: 200px;
+}
+
+.palette[data-collapsed="true"] .paletteHead {
+  border-bottom: none;
 }
 
 /* 条目区是唯一滚动容器；面板外壳不滚，头部随之固定。 */

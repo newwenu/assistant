@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   anchorOf,
   anchorsOf,
+  connectPreviewPathOf,
   edgeGeometryOf,
+  outerTrackAxisOf,
   routeOf,
 } from "@/features/canvas/geometry";
 import type { CanvasBox } from "@/features/canvas/types";
@@ -42,9 +44,24 @@ describe("routeOf", () => {
     expect(routeOf(a, tall)).toBe("vertical");
   });
 
-  it("falls back to the centre displacement when boxes overlap", () => {
+  it("routes overlapping boxes around the outer track instead of a backwards dogleg", () => {
     const overlap: CanvasBox = { x: 60, y: 60, w: 132, h: 78 };
-    expect(routeOf(a, overlap)).toBe("horizontal");
+    expect(routeOf(a, overlap)).toBe("outer-track");
+    expect(outerTrackAxisOf(a, overlap)).toBe("left");
+    expect(anchorsOf(a, overlap)).toEqual({ source: "left", target: "left" });
+    const geometry = edgeGeometryOf(a, overlap, "outer-track", gutter);
+    expect(geometry.d.startsWith("M 0 63")).toBe(true);
+    expect(geometry.d.endsWith("L 60 99")).toBe(true);
+    expect(geometry.arrow).toEqual({ x: 60, y: 99, angle: 0 });
+  });
+});
+
+describe("outerTrackAxisOf", () => {
+  it("takes the top track for a target on the left and the left track for one above", () => {
+    const left: CanvasBox = { x: -300, y: 40, w: 132, h: 78 };
+    const above: CanvasBox = { x: 0, y: -100, w: 132, h: 78 };
+    expect(outerTrackAxisOf(a, left)).toBe("top");
+    expect(outerTrackAxisOf(a, above)).toBe("left");
   });
 });
 
@@ -142,5 +159,42 @@ describe("edgeGeometryOf", () => {
 
     expect(geometry.d.startsWith(`M ${a.x + a.w} `)).toBe(true);
     expect(geometry.d.endsWith(`L ${b.x} ${b.y + b.h / 2}`)).toBe(true);
+  });
+
+  it("puts the dogleg seam in the gap between anchors, not inside the wider box", () => {
+    const wide: CanvasBox = { x: 200, y: 140, w: 300, h: 78 };
+    expect(routeOf(a, wide)).toBe("horizontal");
+    const geometry = edgeGeometryOf(a, wide, "horizontal", gutter);
+
+    expect(geometry.d.startsWith("M 132 63")).toBe(true);
+    expect(geometry.d).toContain("Q 166 63");
+    expect(geometry.d).toContain("Q 166 179");
+    expect(geometry.d.endsWith("L 200 179")).toBe(true);
+  });
+});
+
+describe("connectPreviewPathOf", () => {
+  it("draws a straight preview for a horizontal port when the cursor stays level", () => {
+    expect(
+      connectPreviewPathOf({ x: 132, y: 63 }, "right", { x: 400, y: 63 }),
+    ).toBe("M 132 63 L 400 63");
+  });
+
+  it("draws the same orthogonal dogleg the dropped edge will use", () => {
+    const d = connectPreviewPathOf({ x: 132, y: 63 }, "right", {
+      x: 400,
+      y: 200,
+    });
+
+    expect(d.startsWith("M 132 63")).toBe(true);
+    expect(d).toContain("Q 266 63");
+    expect(d).toContain("Q 266 200");
+    expect(d.endsWith("L 400 200")).toBe(true);
+  });
+
+  it("turns vertically for a bottom port", () => {
+    expect(
+      connectPreviewPathOf({ x: 66, y: 102 }, "bottom", { x: 66, y: 300 }),
+    ).toBe("M 66 102 L 66 300");
   });
 });

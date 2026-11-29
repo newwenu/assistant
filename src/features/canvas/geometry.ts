@@ -39,12 +39,21 @@ export function anchorOf(box: CanvasBox, side: AnchorSide): Point {
   }
 }
 
+/** 两盒相交（严格重叠，边贴边不算）：此时正向锚点会反向，必须绕行。 */
+function intersects(a: CanvasBox, b: CanvasBox): boolean {
+  return (
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  );
+}
+
 /**
  * 路由派生（M1）：先判方向——目标在源左侧 / 上方取 `outer-track`（否则段长为负画不出线）；
- * 目标在右下方按两端盒子缝隙大小取主轴；盒子重叠时退回中心位移主轴。
+ * 两盒相交时同样取 `outer-track`——正向锚点会落在对方盒子内部，折线要往回折、箭头指反；
+ * 目标在右下方按两端盒子缝隙大小取主轴。
  */
 export function routeOf(from: CanvasBox, to: CanvasBox): EdgeRoute {
   if (to.x + to.w <= from.x || to.y + to.h <= from.y) return "outer-track";
+  if (intersects(from, to)) return "outer-track";
   const toRight = to.x >= from.x + from.w;
   const toBelow = to.y >= from.y + from.h;
   if (toRight && toBelow) {
@@ -60,10 +69,28 @@ export function routeOf(from: CanvasBox, to: CanvasBox): EdgeRoute {
 }
 
 /**
+ * 外轨方向（M2）：目标整体在左走「上沿轨道」，整体在上走「左侧轨道」；
+ * 两盒相交时按重叠较小的那条轴选轨道——近似并排走上方、近似上下叠放走左侧，
+ * 绕行段因此总贴着更近的那条缝，不会横跨整张卡片。
+ */
+export function outerTrackAxisOf(
+  from: CanvasBox,
+  to: CanvasBox,
+): "top" | "left" {
+  if (to.x + to.w <= from.x) return "top";
+  if (to.y + to.h <= from.y) return "left";
+  const overlapX =
+    Math.min(from.x + from.w, to.x + to.w) - Math.max(from.x, to.x);
+  const overlapY =
+    Math.min(from.y + from.h, to.y + to.h) - Math.max(from.y, to.y);
+  return overlapY <= overlapX ? "left" : "top";
+}
+
+/**
  * 锚点推导（M3）：按两端盒子相对位置取边，不看 route 常量表。
  * 反向 / 上行取「靠近对方的那条边」，端点手柄与箭头因此落在同一锚点。
- * 外轨两种情况各取一组同侧锚点：目标在左走「上沿轨道」（上 / 上），
- * 目标在上走「左侧轨道」（左 / 左）——这样绕行不会穿过任何一端盒子。
+ * 外轨两种情况各取一组同侧锚点：走上方轨道取（上 / 上），走左侧轨道取（左 / 左）
+ * ——这样绕行不会穿过任何一端盒子。
  */
 export function anchorsOf(from: CanvasBox, to: CanvasBox): EdgeAnchors {
   switch (routeOf(from, to)) {
@@ -71,10 +98,10 @@ export function anchorsOf(from: CanvasBox, to: CanvasBox): EdgeAnchors {
       return { source: "bottom", target: "top" };
     case "horizontal":
       return { source: "right", target: "left" };
-    case "outer-track": {
-      if (to.x + to.w <= from.x) return { source: "top", target: "top" };
-      return { source: "left", target: "left" };
-    }
+    case "outer-track":
+      return outerTrackAxisOf(from, to) === "top"
+        ? { source: "top", target: "top" }
+        : { source: "left", target: "left" };
   }
 }
 
@@ -126,8 +153,8 @@ function arrowOf(points: readonly Point[]): EdgeArrow {
 
 /**
  * 边几何（M2）：源锚点起、目标锚点止的 SVG path；同行 / 同列退化为单段直线，
- * 斜置补三段（中缝取两端盒子中心的中点）；外轨按「目标在左 / 在上」分两种朝向，
- * 参考系取两端盒子包围盒的上沿 / 左沿（而非世界原点），随盒子移动。
+ * 斜置补三段（中缝取两端锚点的中点，即两盒之间那段空隙的中点）；外轨按「目标在左 / 在上」
+ * 分两种朝向，参考系取两端盒子包围盒的上沿 / 左沿（而非世界原点），随盒子移动。
  */
 export function edgeGeometryOf(
   from: CanvasBox,
@@ -148,7 +175,9 @@ export function edgeGeometryOf(
         points = [source, target];
         break;
       }
-      const midX = (a.x + b.x) / 2;
+      /** 中缝取两端锚点的中点，即两盒之间那段空隙的中点（取两端盒子中心平均时，
+          盒子不等宽会把缝落进宽盒内部，折线先往回折再出去）。 */
+      const midX = (source.x + target.x) / 2;
       points = [
         source,
         { x: midX, y: source.y },
@@ -162,7 +191,7 @@ export function edgeGeometryOf(
         points = [source, target];
         break;
       }
-      const midY = (a.y + b.y) / 2;
+      const midY = (source.y + target.y) / 2;
       points = [
         source,
         { x: source.x, y: midY },
@@ -194,4 +223,33 @@ export function edgeGeometryOf(
   }
 
   return { d: roundedPathOf(points), arrow: arrowOf(points) };
+}
+
+/**
+ * 连线拖拽预览：与最终连线同构的正交折线（从端口沿出口方向出去、在光标处拐弯），
+ * 不用斜直线——斜线既看不出最终走向，也和落下后的正交形态对不上。
+ */
+export function connectPreviewPathOf(
+  start: Point,
+  side: AnchorSide,
+  point: Point,
+): string {
+  if (side === "left" || side === "right") {
+    if (start.y === point.y) return roundedPathOf([start, point]);
+    const midX = (start.x + point.x) / 2;
+    return roundedPathOf([
+      start,
+      { x: midX, y: start.y },
+      { x: midX, y: point.y },
+      point,
+    ]);
+  }
+  if (start.x === point.x) return roundedPathOf([start, point]);
+  const midY = (start.y + point.y) / 2;
+  return roundedPathOf([
+    start,
+    { x: start.x, y: midY },
+    { x: point.x, y: midY },
+    point,
+  ]);
 }

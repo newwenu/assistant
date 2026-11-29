@@ -1,7 +1,13 @@
 import { memo } from "react";
 import type { CanvasCardView, CanvasPortSide } from "./types";
-import { portSpreadOffset } from "./presets/metrics";
+import { PORT_METRICS, portSpreadOffset } from "./presets/metrics";
 import styles from "./canvas.module.css";
+
+/**
+ * 运行态色带在左侧连线锚点处让位的高度（像素）：卡片左缘同时是入边落点，
+ * 色带不得盖住边框中点那一小段（圆点 + 端点手柄的直径余量）。
+ */
+const RUN_BAND_SOCKET = PORT_METRICS.dotSize * 3;
 
 export interface CanvasCardProps {
   card: CanvasCardView;
@@ -30,6 +36,14 @@ function CanvasCardImpl({
   const ports = card.ports ?? [];
   const params = card.params ?? [];
   const portGroups = groupPorts(ports);
+  /** 左缘色带让位高度：按左端口展开量取，多个入端口也不压在色带上；无左端口则整条连续。 */
+  const leftPortCount = ports.filter((port) => port.side === "left").length;
+  const runBandSocket =
+    leftPortCount === 0
+      ? 0
+      : (leftPortCount - 1) * PORT_METRICS.spreadStep +
+        PORT_METRICS.dotSize / 2 +
+        RUN_BAND_SOCKET;
 
   const ariaLabel = [
     card.kindBadge,
@@ -63,11 +77,22 @@ function CanvasCardImpl({
       onClick={() => onSelect(card.id)}
     >
       {card.status !== undefined && (
-        <span
-          className={styles.cardRunBand}
-          data-tone={card.tone ?? "default"}
-          aria-hidden="true"
-        />
+        <>
+          <span
+            className={styles.cardRunBand}
+            data-tone={card.tone ?? "default"}
+            data-segment="top"
+            aria-hidden="true"
+            style={{ bottom: `calc(50% + ${runBandSocket / 2}px)` }}
+          />
+          <span
+            className={styles.cardRunBand}
+            data-tone={card.tone ?? "default"}
+            data-segment="bottom"
+            aria-hidden="true"
+            style={{ top: `calc(50% + ${runBandSocket / 2}px)` }}
+          />
+        </>
       )}
       <span className={styles.cardGrip} aria-hidden="true" />
 
