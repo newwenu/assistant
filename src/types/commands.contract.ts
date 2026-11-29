@@ -18,6 +18,7 @@ export const commandGroups = {
     "create_branch",
     "create_conversation",
     "create_mcp_server",
+    "create_workflow_origin_conversation",
     "crop_screenshot",
     "delete_agent_mode",
     "delete_attachments",

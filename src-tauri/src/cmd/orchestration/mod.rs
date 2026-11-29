@@ -4,11 +4,13 @@
 // 逐个点名会漏掉它们，`generate_handler!` 便解析不到 `cmd::__cmd__*`。
 
 mod node;
+mod origin;
 mod reconcile;
 mod run;
 mod template;
 
 pub use node::*;
+pub use origin::*;
 pub use reconcile::*;
 pub use run::*;
 pub use template::*;

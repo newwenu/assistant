@@ -9,9 +9,19 @@ use assistant_agent::kernel::{EventSink, TurnEvent, TurnStatus};
 use assistant_orchestrator::{
     LaunchError, LaunchTurnSpec, RunHost, StartedTurn, TurnStatusTap, TurnTap,
 };
+use assistant_providers::types::ContentBlock;
 use tauri::{AppHandle, Manager};
 
 use crate::protocol::{CommandErrorCodeDto, CommandErrorDto, SendChatMessageArgsDto};
+
+/// 编排节点的 `content` 是纯文本常量（I69b §2.1），而 `start_turn` 的入参是
+/// ContentBlock JSON 数组；包装只在宿主适配层做一次，编排层仍只见纯文本。
+fn text_content_json(text: &str) -> Result<String, LaunchError> {
+    serde_json::to_string(&[ContentBlock::Text {
+        text: text.to_string(),
+    }])
+    .map_err(|_| LaunchError::InvalidInput)
+}
 
 /// 事件旁路：先把事件原样转发给内核既有 sink，再通知 tap。
 ///
@@ -132,7 +142,7 @@ impl RunHost for TauriRunHost {
             .ok_or(LaunchError::InvalidInput)?;
 
         let args = SendChatMessageArgsDto {
-            content: spec.content,
+            content: text_content_json(&spec.content)?,
             mode_id: spec.mode_id.clone().or(row.mode_id.clone()),
             branch_point_message_id: None,
             provider_id,
@@ -183,5 +193,32 @@ impl RunHost for TauriRunHost {
         let state = self.app.state::<crate::db_state::DbState>();
         let conn = state.0.lock().ok()?;
         crate::tool_setup::resolve_workspace(&conn, conversation_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wraps_plain_text_into_a_text_content_block() {
+        let json = text_content_json("你好 workflow").expect("可序列化");
+        let blocks = assistant_providers::types::parse_content(&json).expect("可解析为块数组");
+        assert_eq!(blocks.len(), 1);
+        match &blocks[0] {
+            ContentBlock::Text { text } => assert_eq!(text, "你好 workflow"),
+            other => panic!("期望 text 块，实得 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn keeps_special_characters_intact_after_round_trip() {
+        let raw = "line1\n\"quoted\" \\ end";
+        let json = text_content_json(raw).expect("可序列化");
+        let blocks = assistant_providers::types::parse_content(&json).expect("可解析为块数组");
+        match &blocks[0] {
+            ContentBlock::Text { text } => assert_eq!(text, raw),
+            other => panic!("期望 text 块，实得 {other:?}"),
+        }
     }
 }

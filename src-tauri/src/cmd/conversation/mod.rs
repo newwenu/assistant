@@ -17,7 +17,7 @@ pub use export::*;
 pub use list::*;
 pub use mutate::*;
 
-fn emit_list_changed(
+pub(crate) fn emit_list_changed(
     app: &AppHandle,
     kind: ConversationListChangeKindDto,
     id: Option<String>,

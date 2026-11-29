@@ -97,6 +97,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         cmd::list_workflow_templates,
         cmd::get_workflow_template,
         cmd::save_workflow_template,
+        cmd::create_workflow_origin_conversation,
         cmd::start_workflow_run,
         cmd::cancel_workflow_run,
         cmd::get_workflow_run,
