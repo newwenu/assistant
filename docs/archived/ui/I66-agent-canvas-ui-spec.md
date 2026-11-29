@@ -5,8 +5,8 @@
 | 状态 | 定稿（可实施；按 §14 顺序落地） |
 | 日期 | 2026-11-22（校正：W1 只交付画布设施与**示例内容**，真实内容在 W2） |
 | 波次 | W1 = 本规格（设施 + 示例内容）；W2 = `docs/store/I68-agent-canvas-preset-spec.md`（真实内容 + 预设 + 宿主接线） |
-| 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词表）/ §2.6（开发原语词表） |
-| 事实来源 | `docs/analysis/AGENT-CANVAS-RENDERING-ANALYSIS.md`（命题 P1–P13、缺口 G1–G13）；本规格 §15 的 K1–K25 是**自有编号**，与前者不同 |
+| 术语唯一出处 | `../agent/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词表）/ §2.6（开发原语词表） |
+| 事实来源 | `AGENT-CANVAS-RENDERING-ANALYSIS.md`（命题 P1–P13、缺口 G1–G13）；本规格 §15 的 K1–K25 是**自有编号**，与前者不同 |
 | 视觉与主题约束 | `docs/DESIGN.md` §5（双层变量体系、§5.3 禁用 fallback） |
 | 影响范围 | 新建 `src/features/canvas/`：`types.ts` / `layout.ts` / `geometry.ts` / `viewport.ts` / `CanvasViewport.tsx` / `CanvasCard.tsx` / `CanvasEdge.tsx` / `CanvasLabel.tsx` / `CanvasLegend.tsx` / `canvas.module.css`；示例内容 `demo/demoContent.ts` + `demo/CanvasDemoPage.tsx` + `module.ts`（deep-link 自检路由）；`src/features/registry.ts`（+1 段装载）；`src/assets/styles/global.css`（新增 `--canvas-*`）；`src/i18n/locales/{zh-CN,en-US}.json`（`canvas.*`）。**不改** `src/features/observation/`、**不改** `src/stores/agent/observation/`、**不删** `GraphCanvas.tsx` / `NodeCell.tsx`（接线与删除属 W2） |
 | 契约影响 | 无。全部为前端本地视图模型，不进 wire、不触发 `npm run contract:gen` |
@@ -94,7 +94,7 @@ W1 的交付物是**可被组合的设施 + 一次性示例**。示例只证明�
 | T-9 | §2.5.3 出口边 `exit edge` | 独立数据类别 | W1 不画出口边元素；只提供盒内角标组件与三态编码（§8） | 角标内嵌后无出口边可画；「出口不是卡片」「出口不与边混类」两条由 W2 的内容不变量承接（N8） |
 | T-10 | §2.5.4「观测格子叫『卡片』→ 应说单元格」（理由：格子无参数、无端口、无动作） | 无条件禁用 | 本规格用**卡片** | 该条的适用前提是「观测栅格容器」——其理由描述的是栅格内容物。本规格容器是画布（用户定案，§2.5.2 定义），渲染形态按 §2.5.1 编排侧取**卡片**，卡片模式为「运行模式 → 运行摘要」；端口区 / 拖拽柄 / 参数表单在只读模式**不渲染**，属卡片构件缺席，不等于「不是卡片」 |
 
-**回写动作**：T-1 / T-2 / T-3 / T-6 / T-8 / T-9 / T-10 落地后需同步修改 `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5.2 / §2.5.3 / §2.5.4 / §2.6.5 / §2.6.6，否则下次按词表评审会把本规格判为违规。
+**回写动作**：T-1 / T-2 / T-3 / T-6 / T-8 / T-9 / T-10 落地后需同步修改 `../agent/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5.2 / §2.5.3 / §2.5.4 / §2.6.5 / §2.6.6，否则下次按词表评审会把本规格判为违规。
 
 ### 1.6 与 W2 的分界（真实内容在 W2 才出现）
 
@@ -957,8 +957,8 @@ memo 的前提是 props **引用稳定**：`cards` / `edges` 数组由调用方�
 
 | 文档 | 关系 |
 |---|---|
-| `docs/analysis/AGENT-CANVAS-RENDERING-ANALYSIS.md` | 命题与缺口的来源；本规格在 §1.3 记录了 9 处有意校正 |
-| `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` | 术语唯一出处；本规格不新增用户词 |
+| `AGENT-CANVAS-RENDERING-ANALYSIS.md` | 命题与缺口的来源；本规格在 §1.3 记录了 9 处有意校正 |
+| `../agent/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` | 术语唯一出处；本规格不新增用户词 |
 | `docs/store/I68-agent-canvas-preset-spec.md` | W2：真实内容映射 + 预设摆放 + 宿主接线；消费本规格全部设施，删除 §11 示例内容 |
 | I55 Agent 轮次观测规格（已归档） | 真实内容拓扑与出口表的来源；权威仍是内核 Rust |
 | `docs/DESIGN.md` §5 | 主题变量与 fallback 禁令 |

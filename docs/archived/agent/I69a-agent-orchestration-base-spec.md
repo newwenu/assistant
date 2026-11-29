@@ -7,8 +7,8 @@
 | 阶段 | P18（编排轴 L2；见 [I38 §2](../../store/I38-agent-roadmap.md) / §3） |
 | 覆盖波次 | **P18-R0 – P18-R4** 的语义与结构约束（R4 的对外契约与 R5 的前端接缝见 [I69b](I69b-agent-orchestration-contract-spec.md)） |
 | 波次与交付顺序 | [I69](I69-agent-orchestration-roadmap.md)（**唯一来源**：交付物、前置、退出条件、回退点；本规格不列交付物、不排波次） |
-| 事实来源 | `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18、G1–G11、D1–D10、O1–O16；**时点记录，不随后续代码追改**） |
-| 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
+| 事实来源 | `AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18、G1–G11、D1–D10、O1–O16；**时点记录，不随后续代码追改**） |
+| 术语唯一出处 | `ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
 | 关联 | I55（已归档，观测面）· I38f（`spawn_agent`，暂缓）· I52-shell-sandbox-spec（已归档）（沙箱不替代审批）· I66 / I68（已归档，画布 W1 / W2） |
 | 影响范围 | 后端：新建 `src-tauri/crates/assistant-orchestrator/`；`assistant-storage/src/orchestration.rs`；`src-tauri/src/cmd/agent/mod.rs`（`start_turn` 回传 turn 标识、sink 组合 tap）。前端与 wire 见 [I69b](I69b-agent-orchestration-contract-spec.md) |
 | 契约影响 | **wire 冻结前零变更**（无 DTO、无命令、无事件）；冻结清单见 [I69b §2](I69b-agent-orchestration-contract-spec.md) |

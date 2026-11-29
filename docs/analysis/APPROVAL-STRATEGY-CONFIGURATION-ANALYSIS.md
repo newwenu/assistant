@@ -104,7 +104,7 @@
 - 源码注明：`enabled=false` 时除 `is_always_forbidden`（`~/.ssh`、`~/.gnupg`、`~/.aws`、系统根）外，分类、白名单、审批门、预算全部失效（`:11-31`）。已有参考分析 §5.1 的 `readonly()/supervised()` 是显式打开审批门的预设，与「原始配置默认关闭」不矛盾，是两个入口。
 - `auto_approve_all` 是显式的一揽子绕过开关，注释诚实记录了代价：远程 triage dispatch 将不再写 `pending_approvals` 审计行（`:55-75`）。
 - **可借鉴**：旋钮多但默认值保守；硬地板与配置开关正交；把「一揽子放行」的审计代价写在配置定义旁。
-- **不可直接借鉴**：本项目 `none` 档已经是默认放行，不需要再加一个更宽的全局开关；openhuman 的容量/成本旋钮属于任务资源管理器范畴（`docs/analysis/TASK-RESOURCE-MANAGER-ANALYSIS.md`），不应塞进审批配置。
+- **不可直接借鉴**：本项目 `none` 档已经是默认放行，不需要再加一个更宽的全局开关；openhuman 的容量/成本旋钮属于任务资源管理器范畴（`TASK-RESOURCE-MANAGER-ANALYSIS.md`（已归档）），不应塞进审批配置。
 
 ### 3.4 OpenBitFun：三档模式即完整配置面
 

@@ -9,8 +9,8 @@
 | 波次与交付顺序 | [I69](I69-agent-orchestration-roadmap.md)（**唯一来源**：交付物、前置、退出条件、回退点；本文不排波次） |
 | 上游 | [I69a](I69a-agent-orchestration-base-spec.md)（**单向**：不变量 INV1–INV13、决议 D1–D22、模板 / 台账 / 调度语义；本文只暴露，不改其任何约束） |
 | 上游承接清单 | 逐条 ID 见 [I69a §16.1](I69a-agent-orchestration-base-spec.md)；本卷落点清单见 §6（**逐条，不用区间**），上游新增冻结项时同批次同步 |
-| 事实来源 | `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18、G1–G11、D1–D10、O1–O16；时点记录，不随后续代码追改） |
-| 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
+| 事实来源 | `AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18、G1–G11、D1–D10、O1–O16；时点记录，不随后续代码追改） |
+| 术语唯一出处 | `ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
 | 影响范围 | 后端：`assistant-orchestrator/src/event.rs`；`assistant-protocol/src/orchestration.rs`；`src-tauri/src/cmd/orchestration/`；`src-tauri/src/adapters/orchestration.rs`。前端：`src/features/orchestration/`（只做接缝）；生成物 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（命令名） |
 | 契约影响 | **本卷即冻结点**：wire 在此一次性出齐（§2）；此前各波零契约 diff（INV12） |
 

@@ -4,7 +4,7 @@
 |---|---|
 | 状态 | 定稿（可实施；按 §12 顺序落地） |
 | 日期 | 2026-11-22 |
-| 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词表）/ §2.6（开发原语词表） |
+| 术语唯一出处 | `../agent/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词表）/ §2.6（开发原语词表） |
 | 事实来源 | `docs/store/I66-agent-canvas-ui-spec.md`（W1 画布设施：视口 / 布局函数 / 卡片 / 边 / 出口） |
 | 拓扑出处 | I55 Agent 轮次观测规格（已归档）：§3.1 模板、§3.2 出口 |
 | 视觉与主题约束 | `docs/DESIGN.md` §5（双层变量体系、§5.3 禁用 fallback） |

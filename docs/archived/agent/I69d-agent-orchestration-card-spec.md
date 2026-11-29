@@ -8,7 +8,7 @@
 | 覆盖工作块 | **W3 前置**：编排画布上真实卡片的形态（不含编辑交互、不含运行态叠加的读取路径） |
 | 波次与交付顺序 | [I69](I69-agent-orchestration-roadmap.md)（**唯一来源**：前置、退出条件、回退点；本文不排波次） |
 | 事实来源 | `src/features/canvas/`（W1 / W2 已交付设施的**现状**，2026-11-24 复核：`types.ts` / `cardKinds.ts` / `metrics.ts` / `CanvasCard.tsx` / `geometry.ts` / `CanvasEdge.tsx` / `canvas.module.css`） |
-| 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
+| 术语唯一出处 | `ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
 | 关联 | [I69a](I69a-agent-orchestration-base-spec.md)（模板 schema / 校验 / 调度）· [I69b](I69b-agent-orchestration-contract-spec.md)（DTO / 事件 / 读取纪律）· [I69c](I69c-agent-orchestration-canvas-spec.md)（编辑与叠加语义）· I66 / I68（已归档，画布 W1 / W2）· [dom-identifier-spec](../../store/dom-identifier-spec.md)（DOM 标识的命名 / 取值 / 查找口径） |
 | 影响范围 | 前端：`src/features/orchestration/`（新增编排卡片表与内容构造）；`src/features/canvas/`（**两类改动**：三处可关闭增量（§6）+ **边几何与锚点的必须改造**（§5.1，不可关闭，含 `geometry.ts` / `CanvasEdge.tsx` / 连线提交路径））；`src/i18n/locales/{zh-CN,en-US}.json`。后端：**零改动** |
 | 契约影响 | **零新增**：不新增 DTO / 命令 / 事件；只消费 [I69b §1.1](I69b-agent-orchestration-contract-spec.md) 的 `workflow-run-event` 与 §2.1 的模板 DTO |
@@ -409,7 +409,7 @@ W1 / W2 已归档，但**归档的是前端示例模板的实现，不是编排�
 | 5 | §1.4 归属矩阵第 4 / 11 行「闭合判据」列 | 「UI15 + §2.1 接缝四规则」「§2.3 第 1 条（只引用不重定义）」 | 前者补 `OC12` / `OC14` 并把「四规则」改为「§2.1 接缝规则全表」，后者换成 `OC13`（元规则不算判据） |
 | 6 | §2.1 设施表与「禁止改造项」行 | 「`geometry.ts` / 连线数学不改；设施冻结」 | 「边几何 / 锚点 / 命中 / 边渲染原语 / 连线提交属必须改造（M1–M6），只有 `viewport.ts` / 手势 reducer / 帧合并 / 选择语义不改」 |
 
-**词表同步（同批，2026-11-24）**：`docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5.2 更新四处——`卡片类别` 由「未定案」改为「定案（W3 收窄，闭集 = `turn` / `hitl`）」；`卡片模式` 去掉「主体」限定并注明宿主不影响模式；`参数表单` 明确「控件集合、宿主可换」；新增 `参数面板`（宿主区域，v1 = 侧栏）。§2.5.4 增「参数面板 ≠ 参数表单」一行。I69c §3.1 同步新增「参数表单与参数面板」一段。
+**词表同步（同批，2026-11-24）**：`ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5.2 更新四处——`卡片类别` 由「未定案」改为「定案（W3 收窄，闭集 = `turn` / `hitl`）」；`卡片模式` 去掉「主体」限定并注明宿主不影响模式；`参数表单` 明确「控件集合、宿主可换」；新增 `参数面板`（宿主区域，v1 = 侧栏）。§2.5.4 增「参数面板 ≠ 参数表单」一行。I69c §3.1 同步新增「参数表单与参数面板」一段。
 
 ---
 

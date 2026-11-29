@@ -4,7 +4,7 @@
 > 判据来源：`docs/principle/CODE-REVIEW-PRINCIPLE.md`、`docs/principle/CODE-SPLIT-PRINCIPLE.md`
 > 事实快照：截至 2026-11-20 的仓库代码（**时点记录**，不随代码演进追改；需要最新事实时以代码为准）；I55 观测规格（已归档）、I38 阶段总纲 §2.1（`docs/store/I38-agent-roadmap.md`）、I38f 子代理规格（`docs/store/I38f-agent-subagent-spec.md`）、I36a 内核基线（`docs/store/I36a-agent-kernel-baseline.md`）
 > 参考实现：`references/9-workflow-orchestration/` 的稀疏检出——ComfyUI（`nodes.py`、`comfy_execution/graph.py`、`comfy_execution/caching.py`、`comfy_execution/jobs.py`、`execution.py`、`progress.py`、`validation.py`）、n8n（`packages/core/src/execution-engine/workflow-execute.ts`）、langgraph（`libs/langgraph/pregel/`）、Dify（`api/core/workflow/`：`graph_topology.py`、`node_execution.py`、`nodes/agent_v2/`、`nodes/human_input/`）、litegraph.js（画布）。凡标「参考」的形态判断只出自上述检出部分，不外推到未检出的部分。
-> 范围界定：本文主体是**编排层的结构可行性**——节点是什么、图由谁调度、状态存在哪、控制从哪进，以及它与现有内核 / 观测面 / 审批 / 预算 / 取消的边界。**不含**画布交互细节（见 `docs/analysis/AGENT-CANVAS-RENDERING-ANALYSIS.md`）、**不含**具体 DAG 编辑器设计、**不含**排期。
+> 范围界定：本文主体是**编排层的结构可行性**——节点是什么、图由谁调度、状态存在哪、控制从哪进，以及它与现有内核 / 观测面 / 审批 / 预算 / 取消的边界。**不含**画布交互细节（见 `../archived/ui/AGENT-CANVAS-RENDERING-ANALYSIS.md`）、**不含**具体 DAG 编辑器设计、**不含**排期。
 > 时效与终止：本文是**一次性决策输入**。编排规格定案后整体归档冻结、不再修改；有效内容由规格承接，事实条目作为历史快照保留。
 > 引用已归档规格时只写「文档名 +（已归档）」，不给路径。
 

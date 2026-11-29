@@ -7,8 +7,8 @@
 | 阶段 | P18（编排轴 L2；见 [I38 §2](../../store/I38-agent-roadmap.md) / §3） |
 | 覆盖工作块 | **W3 编排模板编辑器**、**W4 运行态叠加**（[I69 §1.0](I69-agent-orchestration-roadmap.md) 的界面段，即 P18 阶段目标本体） |
 | 波次与交付顺序 | [I69](I69-agent-orchestration-roadmap.md)（**唯一来源**：前置、退出条件、回退点；本文不排波次） |
-| 事实来源 | `docs/analysis/AGENT-CANVAS-RENDERING-ANALYSIS.md`（2026-11-20 快照：C1–C16 事实、P1–P16 命题、G1–G13 缺口、K1–K15 判据、D1–D11 取舍、分析侧 Q1–Q6 未决） |
-| 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
+| 事实来源 | `../ui/AGENT-CANVAS-RENDERING-ANALYSIS.md`（2026-11-20 快照：C1–C16 事实、P1–P16 命题、G1–G13 缺口、K1–K15 判据、D1–D11 取舍、分析侧 Q1–Q6 未决） |
+| 术语唯一出处 | `ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
 | 关联 | [I69a](I69a-agent-orchestration-base-spec.md)（模板 schema / 台账 / 调度语义）· [I69b](I69b-agent-orchestration-contract-spec.md)（DTO / 命令 / 事件 / 读取纪律 K1–K12）· [I69d](I69d-agent-orchestration-card-spec.md)（W3 前置：卡片形态）· I66 / I68（已归档，画布 W1 / W2 设施）· [dom-identifier-spec](../../store/dom-identifier-spec.md)（DOM 标识的命名 / 取值 / 查找口径） |
 | 影响范围 | 前端：`src/features/orchestration/`（编排画布）、`src/features/canvas/`（**补全示例实现缺失的功能**：边几何 / 锚点 / 命中 / 边渲染原语 / 连线提交（§2.1 M1–M6，不可关闭）+ 三处可关闭增量（[I69d §6](I69d-agent-orchestration-card-spec.md)），其余只读复用）、`src/features/observation/canvasContent.ts` 的映射边界。后端：**零改动** |
 | 契约影响 | **零新增**：只消费 [I69b §2](I69b-agent-orchestration-contract-spec.md) 已冻结的 `CONST-CMD-10`（10 条命令）与 `CONST-EVENT-1`（`workflow-run-event`） |
@@ -389,7 +389,7 @@ WQ8 定案：**行内标注 + 汇总列表并存**，一次标全，不做串行
 | token 归因 | **无输入**，只读展示于 run 面板 | token 只做读侧归因，不是闸门（`CONST-BUDGET-4`） |
 | 幂等键 | 无界面，前端生成 | `clientRunKey`；同一表单重复提交复用同一键 |
 
-> **用户词与默认值**：三项的用户可见词、定义与表单默认值以 [词表 §2.5.6](../../analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md) 为唯一出处（运行时长上限 / 节点数量上限 / 同时运行上限）；内部口径词（run 墙钟 / 节点数上限 / 并行上限）只在 [I69a §9.6](I69a-agent-orchestration-base-spec.md) 使用。预填值是前端显式入参，清空仍走「未配置」，不改变 I69a §9.6「后端不设隐式默认值」。
+> **用户词与默认值**：三项的用户可见词、定义与表单默认值以 [词表 §2.5.6](./ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md) 为唯一出处（运行时长上限 / 节点数量上限 / 同时运行上限）；内部口径词（run 墙钟 / 节点数上限 / 并行上限）只在 [I69a §9.6](I69a-agent-orchestration-base-spec.md) 使用。预填值是前端显式入参，清空仍走「未配置」，不改变 I69a §9.6「后端不设隐式默认值」。
 
 ### 4.6 取消与校正：入口在 run 面板，不在画布
 
@@ -411,9 +411,9 @@ WQ8 定案：**行内标注 + 汇总列表并存**，一次标全，不做串行
 | [I69a](I69a-agent-orchestration-base-spec.md) | 模板 schema、校验规则、台账与调度语义唯一来源；本文只引用 |
 | [I69b](I69b-agent-orchestration-contract-spec.md) | DTO / 命令 / 事件与读取纪律 K1–K12 唯一来源；本文只引用 |
 | [I69d](I69d-agent-orchestration-card-spec.md) | 编排卡片形态（逐字段 / 状态映射 / 非卡片对象）、三处可关闭增量与边几何形状（§5.1）的唯一来源；本文只引用，不复述 |
-| 画布分析（[AGENT-CANVAS-RENDERING-ANALYSIS.md](../../analysis/AGENT-CANVAS-RENDERING-ANALYSIS.md)） | 事实与判据来源；本文采纳其 K1–K15 作为 §6 判据的输入，不重复定义 |
+| 画布分析（[AGENT-CANVAS-RENDERING-ANALYSIS.md](../ui/AGENT-CANVAS-RENDERING-ANALYSIS.md)） | 事实与判据来源；本文采纳其 K1–K15 作为 §6 判据的输入，不重复定义 |
 | I66 / I68（已归档） | 画布设施与预设的**示例模板实现**；壳与度量复用，**边几何 / 锚点 / 命中 / 边渲染原语 / 连线提交按 §2.1 M1–M6 必须改造**，其余不改。归档不等于规范（[I69d §6](I69d-agent-orchestration-card-spec.md)） |
-| 词表（[ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md](../../analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md) §2.5 / §2.6） | 用户可见词与开发原语唯一出处；本文只引用 |
+| 词表（[ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md](./ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md) §2.5 / §2.6） | 用户可见词与开发原语唯一出处；本文只引用 |
 
 ---
 

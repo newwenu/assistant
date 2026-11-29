@@ -4,8 +4,8 @@
 > 判据来源：`docs/principle/CODE-REVIEW-PRINCIPLE.md`、`docs/principle/CODE-SPLIT-PRINCIPLE.md`
 > 事实快照：截至 2026-11-23 的仓库代码与参考项目稀疏检出（**时点记录**，不随代码演进追改；需要最新事实时以代码为准）
 > 参考实现：`references/1-ai-agent/`——codex（`codex-rs/core/src/tools/`、`codex-rs/core/src/hook_runtime.rs`、`codex-rs/core/src/function_tool.rs`、`codex-rs/tools/src/tool_executor.rs`）、goose（`crates/goose-agent/src/`：`tool.rs`、`machine.rs`、`operation.rs`、`tool_approval.rs`、`pre_tool_call_hook.rs`、`post_tool_call_hook.rs`）；`references/9-workflow-orchestration/`——langgraph（`libs/prebuilt/langgraph/prebuilt/tool_node.py`）、Dify（`api/core/workflow/workflow_tool_node.py`、`web/app/components/workflow/nodes/tool/types.ts`）、n8n（`packages/core/src/execution-engine/workflow-execute.ts`、`packages/workflow/src/from-ai-parse-utils.ts`、`packages/workflow/src/interfaces.ts`）。凡标「参考」的判断只出自上述检出部分，不外推到未检出部分。
-> 术语唯一出处：`docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义。
-> 与既有文档的关系：**编排能力缺口**（缺哪些编排原语）见 `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md` §12；**「缝」的代码安排**见 `docs/analysis/ORCHESTRATION-CODE-SHAPE-REFERENCE-ANALYSIS.md`；**工具调用方言（参数形态）**见 `docs/analysis/TOOLCALL-DIALECT-EXTENSION-ANALYSIS.md`。本文只回答一个问题：**工具调用这条链路上，本项目属于哪一种范式，与同范式的参考实现差哪几条。**
+> 术语唯一出处：`ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md`（已归档） §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义。
+> 与既有文档的关系：**编排能力缺口**（缺哪些编排原语）见 `AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（已归档） §12；**「缝」的代码安排**见 `ORCHESTRATION-CODE-SHAPE-REFERENCE-ANALYSIS.md`（已归档）；**工具调用方言（参数形态）**见 `docs/analysis/TOOLCALL-DIALECT-EXTENSION-ANALYSIS.md`。本文只回答一个问题：**工具调用这条链路上，本项目属于哪一种范式，与同范式的参考实现差哪几条。**
 > 时效与终止：本文是**一次性决策输入**。工具调用链路的规格定案后整体归档冻结、不再修改；有效内容由规格承接，事实条目作为历史快照保留。
 
 ---

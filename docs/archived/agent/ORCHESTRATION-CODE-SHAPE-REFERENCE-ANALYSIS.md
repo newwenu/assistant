@@ -373,7 +373,7 @@ K7 原文：链路差异只经 `TurnSpec` 参数表达，内核内不写 `if is_
 
 ## 参考
 
-- 能力缺口与编排原语对照：`docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（§12）
+- 能力缺口与编排原语对照：`../archived/agent/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（§12）
 - 执行体定义域（Unit / Companion / Job / Hook）：`docs/analysis/MODEL-LEVEL-ORCHESTRATION-ANALYSIS.md`
 - 拆分判据：`docs/principle/CODE-SPLIT-PRINCIPLE.md`
 - 内核职责与不变式：`docs/store/I36a-agent-kernel-baseline.md`

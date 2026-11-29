@@ -2,7 +2,7 @@
 
 > 日期：2026-11-20｜性质：**预先分析**——只核对命题、分析方案与依赖关系；**不含取舍决议**（选型、分期与落地方式属规格职责）
 > 判据来源：`docs/principle/CODE-REVIEW-PRINCIPLE.md`、`docs/principle/CODE-SPLIT-PRINCIPLE.md`
-> 事实快照：截至 2026-11-20 的仓库代码（**时点记录**，不随代码演进追改；需要最新事实时以代码为准）；I55-agent-turn-observability-spec（已归档）§3–§6；`docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（下称「编排分析」）§1.4 / §5 / §8 O10–O11
+> 事实快照：截至 2026-11-20 的仓库代码（**时点记录**，不随代码演进追改；需要最新事实时以代码为准）；I55-agent-turn-observability-spec（已归档）§3–§6；`../archived/agent/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（下称「编排分析」）§1.4 / §5 / §8 O10–O11
 > 参考实现：`references/9-workflow-orchestration/` 稀疏检出——ComfyUI_frontend 的 `docs/adr/`（CANVAS-0052、CANVAS-INTERACTION-0035、CANVAS-VIEWPORT-0009、CANVAS-GESTURE-0029、CANVAS-SELECTION-0028/0031、RENDERING-ATOMICITY-0020、RENDERING-INVALIDATION-0021、CRDT-LAYOUT-0003、GRAPH-DOCUMENT-0026、THEME-TOKENS-0044、KEYBINDINGS-0054）、Dify 的 `web/app/components/workflow/`、n8n 的 `editor-ui/src/features/workflows/canvas/`、litegraph.js。凡标「参考」的形态判断只出自上述检出部分，不外推到未检出的部分。
 > 范围界定：本文只谈**前端画布这一层**——渲染设施、视口、几何、手势、选择、失效、主题与 i18n 接入，以及它与观测面 / 编排层的缝。**不含**节点参数表单、工作流模板 schema、自动布局算法、后端调度与排期。
 > 时效与终止：本文是**一次性决策输入**。画布规格（无论编号）定案后，本文整体归档冻结、不再修改；有效内容由规格承接，事实条目作为历史快照保留。

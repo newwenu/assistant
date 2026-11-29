@@ -2,7 +2,7 @@
 
 > 日期：2026-11-19（初稿）｜2026-11-19（增补 §4.14 内核接管边界、G11/G12、D9、A13/A14）｜2026-11-20（决策项改为待定案项、事实改时点快照）｜性质：**预先分析**（只核对命题、对照参考、列全选项与后果；**不含取舍决议**——选型、分期与落地方式属规格职责）
 > 判据来源：`docs/principle/CODE-REVIEW-PRINCIPLE.md`、`docs/principle/CODE-SPLIT-PRINCIPLE.md`
-> 事实快照：截至 2026-11-20 的仓库代码（**时点记录**，不随代码演进追改；需要最新事实时以代码为准）；`docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（L1/L2/L3 三层粒度、结论 11「节点只能取三语义单元」）、`docs/store/I38-agent-roadmap.md` §2/§2.1、`docs/store/I36a-agent-kernel-baseline.md`、`docs/store/I38f-agent-subagent-spec.md`、`docs/store/I52-ext-background-task.md`（已关闭，不立项）、I55 观测规格（已归档）
+> 事实快照：截至 2026-11-20 的仓库代码（**时点记录**，不随代码演进追改；需要最新事实时以代码为准）；`AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（已归档）（L1/L2/L3 三层粒度、结论 11「节点只能取三语义单元」）、`docs/store/I38-agent-roadmap.md` §2/§2.1、`docs/store/I36a-agent-kernel-baseline.md`、`docs/store/I38f-agent-subagent-spec.md`、`docs/store/I52-ext-background-task.md`（已关闭，不立项）、I55 观测规格（已归档）
 > 参考实现：`references/9-workflow-orchestration/` 的稀疏检出——ComfyUI（`nodes.py`、`comfy_execution/`）、n8n（`packages/@n8n/api-types/src/agents/`）、langgraph、Dify。凡标「参考」的形态判断只出自上述检出部分，不外推到未检出的部分。
 > 范围界定：本文主体是**「模型级」执行体的结构可行性**——模型调用能不能成为编排对象、除 turn 之外还需要几种执行体、每种执行体的定义性特征是什么、它们与既有内核 / 观测面 / 审批 / 预算 / 取消 / 落库的边界在哪。**不含**逐家 provider 的端点适配细节、**不含**画布与图编辑器、**不含**排期。
 > 时效与终止：本文是**一次性决策输入**。模型级编排规格定案后整体归档冻结、不再修改；有效内容由规格承接，事实条目作为历史快照保留。
@@ -467,7 +467,7 @@ I55 的硬约束是「sink 恒只读、控制走独立端口、模板静态」�
 
 **项目文档**
 
-- `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（L1/L2/L3 粒度、结论 11、run 级键）
+- `AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（已归档）（L1/L2/L3 粒度、结论 11、run 级键）
 - `docs/store/I38-agent-roadmap.md` §2 / §2.1 / §7（阶段台账与状态维护规则）
 - `I52-ext-background-task.md`（已归档，已关闭不立项；后台任务的改动面 E1–E8、开放问题 X1–X5 作语义对照）
 - `docs/store/I38f-agent-subagent-spec.md`（P8.1，暂缓）

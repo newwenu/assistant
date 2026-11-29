@@ -6,8 +6,8 @@
 | 日期 | 2026-11-23 |
 | 阶段 | P18（编排轴 L2；见 [I38 §2](../../store/I38-agent-roadmap.md) / §3） |
 | 目标 | **交付一个 ComfyUI / n8n 形态的编排界面**：在画布上以「一个节点 = 一次 agent 调用（一次 turn）」编排后端 agent 调用，节点可拖拽 / 连线 / 保存，运行态只读叠加。波次 R0–R5 交付其全部前置（模板 schema / run 台账 / 契约 / 接缝）；界面段（W3 / W4）是阶段目标本体，见 §1.0 |
-| 事实来源 | `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18 事实、G1–G11 缺口、D1–D10 取舍、O1–O16 判据） |
-| 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
+| 事实来源 | `AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18 事实、G1–G11 缺口、D1–D10 取舍、O1–O16 判据） |
+| 术语唯一出处 | `ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
 | 关联 | [I69a](I69a-agent-orchestration-base-spec.md)（语义与结构规格）· [I69b](I69b-agent-orchestration-contract-spec.md)（对外契约与前端接缝规格）· [I69c](I69c-agent-orchestration-canvas-spec.md)（界面段规格：W3 / W4）· [I69d](I69d-agent-orchestration-card-spec.md)（W3 前置：编排卡片形态）· [I69f](I69f-agent-orchestration-tool-assembly-spec.md)（编排节点工具装配规格，R0 收尾补项）、I66 / I68（已归档，画布 W1 / W2）、I55（已归档，观测面）、I38f（子代理，暂缓）、I52-shell-sandbox-spec（已归档）（沙箱不替代审批） |
 | 影响范围 | **后端**：新建 `src-tauri/crates/assistant-orchestrator/`；`src-tauri/crates/assistant-storage/src/orchestration.rs`（三张表与迁移）；`src-tauri/src/cmd/agent/mod.rs`（发起 turn 回传标识）；`src-tauri/src/cmd/orchestration/`（命令面）；`src-tauri/src/adapters/orchestration.rs`（DTO 映射与宿主 `RunHost`）；`src-tauri/src/adapters/tool_assembly.rs`（工具装配唯一入口，R0 收尾补项）；`src-tauri/crates/assistant-protocol/src/orchestration.rs`（DTO）。**前端**：`src/features/orchestration/`（接缝）；生成物 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（10 条命令名，经 I83 P1b 的 `command_contract.rs` 单源派生） |
 | 进度 | **DU 级**（交付结果、覆盖 / 未覆盖 DoD、门禁判定）：本文 §1.4.6 台账；**任务级**：[I69 tasklist](I69-agent-orchestration-tasklist.md)（R0–R5 勾选与验收记录）；**阶段级**：I69 自行判定，整体完成时只回写 [I38 §2](../../store/I38-agent-roadmap.md) P18 行一条（I38 不设 P18 门禁行、不收 DU 明细） |

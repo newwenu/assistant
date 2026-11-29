@@ -8,7 +8,7 @@
 | 覆盖波次 | **P18-R0 收尾补项**（缺口 G12；见 [I69 §3.1](I69-agent-orchestration-roadmap.md)） |
 | 波次与交付顺序 | [I69](I69-agent-orchestration-roadmap.md)（**唯一来源**：交付物、前置、退出条件、回退点；本规格不排波次） |
 | 事实来源 | 本规格的依据是代码现状（2026-11-28）：`src-tauri/src/cmd/agent/mod.rs` 的 `send_agent_message`、`src-tauri/src/adapters/{tool_resolver,permission_policy}.rs`、`src-tauri/src/adapters/orchestration.rs` 的 `launch_turn` |
-| 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
+| 术语唯一出处 | `ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
 | 关联 | [I69a](I69a-agent-orchestration-base-spec.md)（INV1 / INV2 / §7.4 禁止事项）· [I69b](I69b-agent-orchestration-contract-spec.md)（wire 零变更）· I38d 工具配置口径（已归档）· I38e MCP 禁用层（已归档）· I38h 工作区解析（已归档）· I70 审批规则（已归档） |
 | 影响范围 | `src-tauri/src/adapters/tool_assembly.rs`（新增，唯一装配入口）· `src-tauri/src/adapters/mod.rs`（导出）· `src-tauri/src/cmd/agent/mod.rs`（`send_agent_message` 改走入口、`agent_turn_spec` → `agent_turn_spec_with_tools`）· `src-tauri/src/adapters/orchestration.rs`（`launch_turn` 按会话装配） |
 | 契约影响 | **零**：不新增 / 不修改 DTO、命令、事件；`SendChatMessageArgsDto.tool_config` 字段与语义保持不变 |

@@ -2,7 +2,7 @@
 
 > 性质：规格（实施约束，不含实施记录）
 > 事实来源：`docs/analysis/TOOLCALL-DISPATCH-PARADIGM-ANALYSIS.md`（下称「分析」）§3 现状取证、§4 缺口清单、§6 依赖事实
-> 术语唯一出处：`docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5 / §2.6
+> 术语唯一出处：`ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5 / §2.6
 > 判据来源：`docs/principle/CODE-REVIEW-PRINCIPLE.md`、`docs/principle/CODE-SPLIT-PRINCIPLE.md`
 > 编排归属：本规格**不新增编排原语**，不改 `docs/store/I69-agent-orchestration-roadmap.md` 的波次；工具调用节点的接入仍走宿主既有端口（见 §6）
 
