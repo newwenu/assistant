@@ -4,18 +4,18 @@
 |---|---|
 | 状态 | 定稿（可实施） |
 | 日期 | 2026-11-28 |
-| 阶段 | P18（编排轴 L2；见 [I38 §2](./I38-agent-roadmap.md) / §3） |
-| 覆盖波次 | **P18-R0 收尾补项**（缺口 G12；见 [I69 §3.1](./I69-agent-orchestration-roadmap.md)） |
-| 波次与交付顺序 | [I69](./I69-agent-orchestration-roadmap.md)（**唯一来源**：交付物、前置、退出条件、回退点；本规格不排波次） |
+| 阶段 | P18（编排轴 L2；见 [I38 §2](../../store/I38-agent-roadmap.md) / §3） |
+| 覆盖波次 | **P18-R0 收尾补项**（缺口 G12；见 [I69 §3.1](I69-agent-orchestration-roadmap.md)） |
+| 波次与交付顺序 | [I69](I69-agent-orchestration-roadmap.md)（**唯一来源**：交付物、前置、退出条件、回退点；本规格不排波次） |
 | 事实来源 | 本规格的依据是代码现状（2026-11-28）：`src-tauri/src/cmd/agent/mod.rs` 的 `send_agent_message`、`src-tauri/src/adapters/{tool_resolver,permission_policy}.rs`、`src-tauri/src/adapters/orchestration.rs` 的 `launch_turn` |
 | 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
-| 关联 | [I69a](./I69a-agent-orchestration-base-spec.md)（INV1 / INV2 / §7.4 禁止事项）· [I69b](./I69b-agent-orchestration-contract-spec.md)（wire 零变更）· I38d 工具配置口径（已归档）· I38e MCP 禁用层（已归档）· I38h 工作区解析（已归档）· I70 审批规则（已归档） |
+| 关联 | [I69a](I69a-agent-orchestration-base-spec.md)（INV1 / INV2 / §7.4 禁止事项）· [I69b](I69b-agent-orchestration-contract-spec.md)（wire 零变更）· I38d 工具配置口径（已归档）· I38e MCP 禁用层（已归档）· I38h 工作区解析（已归档）· I70 审批规则（已归档） |
 | 影响范围 | `src-tauri/src/adapters/tool_assembly.rs`（新增，唯一装配入口）· `src-tauri/src/adapters/mod.rs`（导出）· `src-tauri/src/cmd/agent/mod.rs`（`send_agent_message` 改走入口、`agent_turn_spec` → `agent_turn_spec_with_tools`）· `src-tauri/src/adapters/orchestration.rs`（`launch_turn` 按会话装配） |
 | 契约影响 | **零**：不新增 / 不修改 DTO、命令、事件；`SendChatMessageArgsDto.tool_config` 字段与语义保持不变 |
 | 下游承接清单 | 无（本卷是叶子规格，不被其它卷引用；承接上游见 §10） |
 
 > **本文管理**：装配语义（§6）、不变量（§3）、决议（§4）、结构与落点（§5）、验收 AT1–AT12（§7）、拒绝方案（§8）、未决问题（§9）、上游承接清单（§10）。
-> **本文不管理**：波次、交付物、退出条件（[I69](./I69-agent-orchestration-roadmap.md)）；编排层语义与调度（[I69a](./I69a-agent-orchestration-base-spec.md)）；wire 契约（[I69b](./I69b-agent-orchestration-contract-spec.md)）；工具可用性过滤与审批策略的内部规则（`tool_resolver` / `permission_policy` 既有实现，本卷只规定「谁调用、按什么配置调用」）。
+> **本文不管理**：波次、交付物、退出条件（[I69](I69-agent-orchestration-roadmap.md)）；编排层语义与调度（[I69a](I69a-agent-orchestration-base-spec.md)）；wire 契约（[I69b](I69b-agent-orchestration-contract-spec.md)）；工具可用性过滤与审批策略的内部规则（`tool_resolver` / `permission_policy` 既有实现，本卷只规定「谁调用、按什么配置调用」）。
 
 ---
 
@@ -44,7 +44,7 @@
 
 | # | 不交付 | 原因 |
 |---|---|---|
-| 1 | 模板节点的工具配置字段（`enabledTools` / `maxToolTier` 等） | 模板 schema v1 不为工具相关字段预留（[I69 §1.3](./I69-agent-orchestration-roadmap.md) 末行：工具调用节点与运行时注入节点一律不进任何波次，schema 不为这些预留字段）；节点级覆盖需收紧规则与版本升级，见 §9 OQ1 |
+| 1 | 模板节点的工具配置字段（`enabledTools` / `maxToolTier` 等） | 模板 schema v1 不为工具相关字段预留（[I69 §1.3](I69-agent-orchestration-roadmap.md) 末行：工具调用节点与运行时注入节点一律不进任何波次，schema 不为这些预留字段）；节点级覆盖需收紧规则与版本升级，见 §9 OQ1 |
 | 2 | 编排层持有 `ToolRegistry` / 自建 `ToolPipeline` / 自行判断工具可用性 | I69a INV2、§7.4 #2 / #3 |
 | 3 | 第二个装配点（例如在 `start_turn` 内再解析一次 `tool_config`） | §3 TA1；两处解析必然漂移 |
 | 4 | 给 chat 链路挂工具 | §3 TA4；chat 链路既有行为是零工具 |
@@ -242,7 +242,7 @@ pub fn merge_effective_tool_config(
 | **AT11** | 工具注册表槽未就绪时发起失败、节点 `failed`、run 不挂死 | 单测（§6.5 / TT5） |
 | **AT12** | 全仓 `resolve_available_tools` 与 `policy_for_tool_config` 的调用点只在装配模块 | grep + 代码审查（TA1） |
 
-> AT3 / AT5 / AT6 同时是 I69 R0 既有退出条件的重跑项（[I69 §4.1](./I69-agent-orchestration-roadmap.md)），不新增判据。
+> AT3 / AT5 / AT6 同时是 I69 R0 既有退出条件的重跑项（[I69 §4.1](I69-agent-orchestration-roadmap.md)），不新增判据。
 
 ---
 
@@ -252,7 +252,7 @@ pub fn merge_effective_tool_config(
 |---|---|---|
 | RT1 | 给编排层一个工具 host（注册表 + 执行器） | 编排层持有即第二执行路径（I69a INV2 / §7.4 #2 #3 / D17；§14 RD9 同源结论）；工具 host 属工具侧职责 |
 | RT2 | 编排层自建 `ToolPipeline` | 同上；且审批、MCP 禁用、工作区解析都会分叉 |
-| RT3 | 模板节点带工具配置字段 | 模板 v1 不预留（[I69 §1.3](./I69-agent-orchestration-roadmap.md) 末行）；节点级覆盖需要收紧规则与版本升级（OQ1） |
+| RT3 | 模板节点带工具配置字段 | 模板 v1 不预留（[I69 §1.3](I69-agent-orchestration-roadmap.md) 末行）；节点级覆盖需要收紧规则与版本升级（OQ1） |
 | RT4 | 在 `start_turn` 内再解析 `tool_config` | 第二个装配点，必然与入口漂移（TA1 / TT3） |
 | RT5 | 编排节点沿用「chat 命令 + 无工具」 | 节点恒无工具，与同会话手动发送不一致（G12 本体） |
 | RT6 | 装配结果按会话缓存 | 改配置不能下一轮生效（TA8）；缓存失效点难以收口 |
@@ -264,7 +264,7 @@ pub fn merge_effective_tool_config(
 
 | # | 问题 | 当前处置 | 何时裁定 |
 |---|---|---|---|
-| OQ1 | 节点级工具选择（模板携带 `enabledTools` 子集） | 不支持；模板 v1 无字段。若未来引入，只允许收紧：`maxTier` 取 min、`enabled` 取交集、`disabled` 取并集，且模板不得携带 `approvalRules` | 模板 schema 升 v2 时（与 [I69a](./I69a-agent-orchestration-base-spec.md) OQ / D22 同批裁定） |
+| OQ1 | 节点级工具选择（模板携带 `enabledTools` 子集） | 不支持；模板 v1 无字段。若未来引入，只允许收紧：`maxTier` 取 min、`enabled` 取交集、`disabled` 取并集，且模板不得携带 `approvalRules` | 模板 schema 升 v2 时（与 [I69a](I69a-agent-orchestration-base-spec.md) OQ / D22 同批裁定） |
 | OQ2 | 装配失败的细分类（如 `tool_unavailable`） | 沿用既有 `LaunchError` 三类，能力槽缺失映射 `invalid_input` | 需要按失败原因分开展示时（R4 契约波次之外） |
 | OQ3 | 编排节点使用非 `agent` 模式会话时的语义 | 按缺省装配（空工具集），与前端 chat 链路同口径 | 编辑器允许节点指定模式时（W3） |
 
@@ -274,9 +274,9 @@ pub fn merge_effective_tool_config(
 
 | 承接来源 | 必须承接的 ID | 本文落点 |
 |---|---|---|
-| [I69a](./I69a-agent-orchestration-base-spec.md) | `INV1` / `INV2` / §7.4 #2 / #3 | §0、§3 TA3、§5 依赖方向、§8 RT1 / RT2 |
-| [I69a](./I69a-agent-orchestration-base-spec.md) | `D7`（审批保持调用级）/ `D17`（工具调用不成节点） | §1.2 #5、§8 RT1、§9 OQ1 |
-| [I69b](./I69b-agent-orchestration-contract-spec.md) | wire 零变更 | §1.3、§3 TA7、AT6 |
-| [I69](./I69-agent-orchestration-roadmap.md) | R0 收尾补项（G12）、DoD6 零回归 | §3 TA4、§7 AT3 / AT5 |
+| [I69a](I69a-agent-orchestration-base-spec.md) | `INV1` / `INV2` / §7.4 #2 / #3 | §0、§3 TA3、§5 依赖方向、§8 RT1 / RT2 |
+| [I69a](I69a-agent-orchestration-base-spec.md) | `D7`（审批保持调用级）/ `D17`（工具调用不成节点） | §1.2 #5、§8 RT1、§9 OQ1 |
+| [I69b](I69b-agent-orchestration-contract-spec.md) | wire 零变更 | §1.3、§3 TA7、AT6 |
+| [I69](I69-agent-orchestration-roadmap.md) | R0 收尾补项（G12）、DoD6 零回归 | §3 TA4、§7 AT3 / AT5 |
 
 > 本卷不被其它规格引用；上游新增或修改冻结项时，同批次更新本表与正文对应落点。

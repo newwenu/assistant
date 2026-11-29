@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-11-27 |
 | 类型 | 设计规格（机制与契约） |
-| 关联 | [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（拆分唯一判据）、[crate-architecture](./crate-architecture.md)（规模与依赖现状）、[compile-time-attribution](./compile-time-attribution.md)（编译耗时归属实测）、[feature-gating-spec](./feature-gating-spec.md)（特性门控与关闭态验证）、I75-startup-layering-spec（已归档）（同系列格式范式）、[doc-naming-spec](./doc-naming-spec.md) |
+| 关联 | [CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)（拆分唯一判据）、[crate-architecture](../../store/crate-architecture.md)（规模与依赖现状）、[compile-time-attribution](../../store/compile-time-attribution.md)（编译耗时归属实测）、[feature-gating-spec](../../store/feature-gating-spec.md)（特性门控与关闭态验证）、I75-startup-layering-spec（已归档）（同系列格式范式）、[doc-naming-spec](../../store/doc-naming-spec.md) |
 | 一句话 | 把「代码多了就不好分头改」收敛成四个可断言的边界：文案按域切文件、注册表按目录收集、crate 按依赖面切、命令层只做转发 |
 
 编号前缀约定：`N` 现状、`J` 判定、`S` 文案结构契约、`C` 注册表契约、`K` crate 契约、`D` 命令层契约、`F` 前端改动、`G` 门禁、`I` 不变式、`A` 验收、`X` 不做、`R` 风险、`P` 阶段。前缀互不重叠，正文内引用不再歧义。`P` 序号仅用于本文档内部排序，不等同于全库实施阶段编号。
@@ -13,7 +13,7 @@
 
 ## 0 判定
 
-本规格要拍板的内容。未列入此表的取舍由实施者按 [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) §1 判据自行定档。
+本规格要拍板的内容。未列入此表的取舍由实施者按 [CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md) §1 判据自行定档。
 
 | 编号 | 判定 | 依据 |
 |---|---|---|
@@ -23,11 +23,11 @@
 | J4 | 注册表自动收集只覆盖**核心**工具与设置页；特性工具、特性设置页由 `FeatureModule` 提供，不进 glob 根 | 特性代码一旦落进 core 的 glob 根，关闭态产物必然带上它的文案与符号，`feature-bundle-guard` 与 `assert-feature-absent` 同时红（N9 的 `aggregate` 已是正确范式） |
 | J5 | `assistant-tools` 先**消环**再谈拆 crate：`runtime` 与 `os` 今日互相引用，直接按目录拆 crate 会把模块环升级为 crate 环 | CODE-SPLIT-PRINCIPLE §6：出现 `A → B` 与 `B → A` 即说明归属错了，此时加 crate 只是把错误固化 |
 | J6 | ~~本规格只拆出两个 crate：`assistant-tool-contract`（零内部依赖）与 `assistant-mcp`（能力独立）~~ **（P3a 后复审，见 J6′）** | 拆 crate 自身编译收益近零（workspace 自身仅占 6.5%，N12）；`runtime` 与 `os` 有真实双向调用，拆开无依赖裁剪收益却引入 crate 环 |
-| J6′ | **本规格最终不拆任何 crate**：P3a 消环即为 P3 的终态，`contract` 与 `mcp` 均保留在 `assistant-tools` 内、用模块边界隔离。两个候选都不满足 crate 内再拆口径——① 按「拆出后」计数均只有 1 个消费者（`contract` 的 app 侧消费经 `tools` 转发；`mcp` 拆后新增的唯一消费者是 `dto_bridge` 反向引用，属「拆出后引入新反向边」）；③ 均无依赖裁剪收益（`contract` 所需 `serde` / `serde_json` / `async-trait` / `tokio-util`、`mcp` 的 `sha2` / `hex` 本就在 `assistant-tools` 依赖面内）。拆出净效果为「crate 数 +1、编译单元 +1、公开面 +41 类型」 | 判据见 [crate-architecture.md](./crate-architecture.md) §5 / §5.1；P3a 已把「不得反向依赖」由 grep 约定提升为模块内事实，P3b/P3c 的增量收益只剩 Cargo 依赖图强制，成本高于收益 |
+| J6′ | **本规格最终不拆任何 crate**：P3a 消环即为 P3 的终态，`contract` 与 `mcp` 均保留在 `assistant-tools` 内、用模块边界隔离。两个候选都不满足 crate 内再拆口径——① 按「拆出后」计数均只有 1 个消费者（`contract` 的 app 侧消费经 `tools` 转发；`mcp` 拆后新增的唯一消费者是 `dto_bridge` 反向引用，属「拆出后引入新反向边」）；③ 均无依赖裁剪收益（`contract` 所需 `serde` / `serde_json` / `async-trait` / `tokio-util`、`mcp` 的 `sha2` / `hex` 本就在 `assistant-tools` 依赖面内）。拆出净效果为「crate 数 +1、编译单元 +1、公开面 +41 类型」 | 判据见 [crate-architecture.md](../../store/crate-architecture.md) §5 / §5.1；P3a 已把「不得反向依赖」由 grep 约定提升为模块内事实，P3b/P3c 的增量收益只剩 Cargo 依赖图强制，成本高于收益 |
 | J7 | `cmd/storage` 下沉的落点是 `assistant-storage` 的 `ops` 模块（收 `&Connection`），**不新建中间服务层 crate** | `assistant-storage` 已有 `conversations/ops.rs` 同形范式；再加一层只增加一跳调用，与 CODE-SPLIT-PRINCIPLE §5「cmd 只做校验 + 调 domain + 发事件」不符 |
 | J8 | 大文件体检是**持续过程**而非一次性任务：每次新增 ≥900 非空行的文件即触发一次职责数判定；触发源统一为 `npm run docs:index -- --summary`（现生成、不入库，不会过期），不另写扫描脚本 | CODE-SPLIT-PRINCIPLE §2 只给初筛档位；凭印象挑文件拆，必然拆错对象 |
 | J9 | 生成物一律走脚本 + `git diff --exit-code` 新鲜度断言，不引入第二条构建链 | 与既有 `contract:gen` / `contract:verify` 同机制；I75 §6.2 已确立该范式 |
-| J10 | 全部改动不得改变关闭态产物断言、slim 态 CI 流程与双语对齐门禁的判定口径 | [feature-gating-spec](./feature-gating-spec.md) 是既有硬约束；本规格只允许**扩展**门禁覆盖范围，不允许放宽 |
+| J10 | 全部改动不得改变关闭态产物断言、slim 态 CI 流程与双语对齐门禁的判定口径 | [feature-gating-spec](../../store/feature-gating-spec.md) 是既有硬约束；本规格只允许**扩展**门禁覆盖范围，不允许放宽 |
 
 ---
 
@@ -406,7 +406,7 @@ X 表多数是原则性拒绝（X1–X3、X5、X6、X9、X11–X13）——判�
 | P4b | 命令层薄化（第二阶段，替代原 §3.5 的窄范围）：全主 app 的 SQL 与事务统一归口 `assistant-storage::ops`；核心对象为 `permission_grants` / `permission_audit` 两张表的完整读写（`ops::permission`），并把 `assistant-storage` 内部散落的同表清理逻辑一并收敛；命令名 / 事件名 / DTO 形状不变 | G8 | 中 |
 | P5 | 持续体检：按 J8 触发条件滚动执行；本规格不设终止点 | 无 | 低 |
 
-阶段内的具体任务、勾选状态与实测记录见 [I82-slicability-optimization-tasklist](./I82-slicability-optimization-tasklist.md)。该清单是执行台账，本规格是口径；两者冲突以本规格为准。
+阶段内的具体任务、勾选状态与实测记录见 [I82-slicability-optimization-tasklist](I82-slicability-optimization-tasklist.md)。该清单是执行台账，本规格是口径；两者冲突以本规格为准。
 
 ---
 

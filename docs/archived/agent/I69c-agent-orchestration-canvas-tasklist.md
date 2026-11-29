@@ -4,10 +4,10 @@
 |---|---|
 | 状态 | 任务清单（**唯一任务级进度**；进度只在本文件勾选，规格不记进度） |
 | 日期 | 2026-11-29 |
-| 设计 | [I69c-agent-orchestration-canvas-spec.md](./I69c-agent-orchestration-canvas-spec.md)（唯一设计来源；本文只列改动点与验收入口，不复述规则） |
+| 设计 | [I69c-agent-orchestration-canvas-spec.md](I69c-agent-orchestration-canvas-spec.md)（唯一设计来源；本文只列改动点与验收入口，不复述规则） |
 | 判据 | 规格 §6：UI1–UI15 |
 | 范围 | 前端：`src/features/orchestration/`（新增草稿 / 派生 / 面板 / 运行态叠加）、`src/i18n/locales/{zh-CN,en-US}/orch.json` |
-| 边界 | 后端**零改动**；**零 wire 变更**（不新增 DTO / 命令 / 事件）；不改 `CanvasCardView` / `CanvasEdgeView` 既有字段语义；不改 `viewport.ts` 数学与手势；画布侧设施改动已由 [I69d 任务清单](./I69d-agent-orchestration-card-tasklist.md) W2b（M1–M6）与 W3（INC1–INC3）闭合，本清单不再动 `src/features/canvas/` |
+| 边界 | 后端**零改动**；**零 wire 变更**（不新增 DTO / 命令 / 事件）；不改 `CanvasCardView` / `CanvasEdgeView` 既有字段语义；不改 `viewport.ts` 数学与手势；画布侧设施改动已由 [I69d 任务清单](I69d-agent-orchestration-card-tasklist.md) W2b（M1–M6）与 W3（INC1–INC3）闭合，本清单不再动 `src/features/canvas/` |
 
 批次：W3a 草稿与派生（§2.2 / §2.4 / §3.4）→ W3b 编辑接缝与操作矩阵（§2.1 / §3.5）→ W3c 保存、校验反馈与模板生命周期（§3.2 / §3.6 / §3.7）→ W4a 叠加投影与事件纪律（§4.1 / §4.3 / §4.4）→ W4b run 面板（§4.5 / §4.6）→ W5 验收。
 
@@ -136,10 +136,46 @@ wave: W4b
 
 ## W5 — 验收收口
 
-- [ ] UI1–UI15 全绿（逐条对上规格 §6，无新增阶段级判据）
-- [ ] `npm run lint`、`npm run typecheck`、`npm run test` 全通过
-- [ ] **零 wire 变更**：`npm run contract:check` 生成幂等通过，界面段无新增 DTO / 命令 / 事件（UI11）
-- [ ] **标识收口**：新增 `data-*` 必须同批带消费者（dom-identifier-spec C10 / C21）；画布侧无新增死标识
-- [ ] 手工复核：编辑态无药丸 / 无色带；运行态色带与药丸同源同值；0.5 缩放下药丸仍可读；保存期 `issues` 一次标全且可点击定位；断线重连后与台账一致
+- [x] UI1–UI15 全绿（逐条对上规格 §6，无新增阶段级判据）
+- [x] `npm run lint`、`npm run typecheck`、`npm run test` 全通过
+- [x] **零 wire 变更**：`npm run contract:check` 生成幂等通过，界面段无新增 DTO / 命令 / 事件（UI11）
+- [x] **标识收口**：新增 `data-*` 必须同批带消费者（dom-identifier-spec C10 / C21）；画布侧无新增死标识
+- [x] 手工复核：编辑态无药丸 / 无色带；运行态色带与药丸同源同值；0.5 缩放下药丸仍可读；保存期 `issues` 一次标全且可点击定位；断线重连后与台账一致
+
+```gate-accept
+wave: W5
+- name: 前端用例
+  run: npx vitest run src/features/
+- name: 代码风格
+  run: npm run lint
+- name: 类型检查
+  run: npm run typecheck
+- name: 全量用例
+  run: npm run test
+- name: 契约零 diff
+  run: npm run contract:check
+  note: 与 git 状态无关的生成幂等比对；提交后可在同一基线上补跑 `contract:verify`
+- name: 0.5 缩放下药丸可读性
+  manual: true
+  note: 无命令可验；编辑态无色带 / 运行态色带同源同值 / 断线重连一致同批目视
+```
+
+> 回写（2026-11-29）：W5 五条判据全绿，本波收口。代码侧落点：唯一 invoke（`orchestration.service.ts`）/ 唯一 listen（`events.ts`）/ 零硬编码色值 / 零全局 keydown / 新增 `data-*` 均有消费者且画布侧无新增死标识；命令门禁（前端用例 / lint / typecheck / 全量用例 / `contract:check`）与人工复核（编辑态无色带、运行态色带与药丸同源同值、0.5 缩放药丸可读、保存期 `issues` 标全并可定位、重连与台账一致）均按执行结果确认。
+
+### DU7 功能实现总结（DU7 / W3–W4）
+
+1. **DU 编号与覆盖波次**：DU7 / W3a–W4b（W5 为验收收口，不新增波次）。
+2. **能力一句话**：画布上可编辑编排模板（拖拽 / 连线 / 保存，非法图在保存期被拒并定位到节点 / 边 / 分组），同一画布只读叠加 run 与节点状态，断开重连后与台账一致。
+   **演示方式**：`npx vitest run src/features/orchestration/`（`draft` / `draftOps` / `templateView` / `issues` / `overlay` / `runPanel` / `reconnect` / `projection` / `events` / `cardKinds`）；`npx vitest run src/features/canvas/`（`geometry` / `layout` / `viewport` / `preset` / `stagePhases`）；`src/features/__tests__/orchestrationBoundary.test.ts`（OC1 / OC10 / OC12 / OC14）。
+3. **覆盖的 DoD**：DoD7（画布可编辑模板、只读叠加 run 与节点状态、断线重连与台账一致）。
+   **未覆盖的 DoD**：DoD1 / DoD2 / DoD3 / DoD4 / DoD5 / DoD6（已由 DU3–DU6 覆盖，本 DU 零回归自证）。
+4. **自证条件逐条结论**：
+   1. 退出条件全绿 — 通过。W3a / W3b / W3c / W4a / W4b 五批 gate-result 全绿（22/22、23/23、23/23、23/23、23/23）；W5 五条判据（UI1–UI15、lint / typecheck / test、`contract:check` 零 wire 变更、`data-*` 收口、手工复核）全绿。
+   2. 共性门禁 — 通过。lint / typecheck / test / `contract:check` 全绿、无新增警告；验证资产随交付同波完成（每批单测 + `src/features/__tests__/` 边界测试 + `src/features/canvas/__tests__/`）。
+   3. 契约纪律 — 通过。界面段零 wire 变更：只消费 R4 冻结的 10 条命令与 `WorkflowRunEventDto`，无新增 DTO / 命令 / 事件，`contract:check` 生成幂等。
+   4. 唯一执行路径 — 通过。前端只经 `orchestration.service.ts` 调命令、只经 `events.ts` 订阅 `workflow-run-event`（无 `emit`），不拼 turn 请求、不调会话发送命令；run 级控制只暴露 gate 解决与用户显式发起的取消 / 校正。
+   5. 零回归（DoD6） — 通过。R0–R5 退出条件在本 DU 交付后仍全绿；画布设施改造（边几何 / 锚点 / 命中 / 边渲染 / 连线提交）后观测侧用例（`canvas` 的 `geometry` / `layout` / `viewport` / `preset` / `stagePhases`）照旧通过；`ORCH_CARD_KINDS` 边界测试（OC1 / OC10 / OC12 / OC14）照旧通过。
+   6. 可回退 — 通过。删除 `src/features/orchestration/` 的编辑与叠加模块（`draft` / `draftOps` / `templateView` / `issues` / `overlay` / `runPanel` 及其单测）即回退到 R5 接缝 + 画布占位状态；后端零改动。
+5. **回退点与已落库数据处置**：回退点见上条。模板与 run 台账由后端继续持有，前端回退后数据仍可读；无新表、无迁移、无不可逆动作。
 
 > UI1–UI15 全绿即视为 DU7 的界面段自证条件成立；DU7 是否交付按 I69 §1.4.6 台账判定，本清单不自行登记。

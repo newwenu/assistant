@@ -4,21 +4,21 @@
 |---|---|
 | 状态 | 定稿（可实施） |
 | 日期 | 2026-11-23 |
-| 阶段 | P18（编排轴 L2；见 [I38 §2](./I38-agent-roadmap.md) / §3） |
-| 覆盖波次 | **P18-R4 的对外暴露面 + P18-R5 的前端接缝**（R0–R4 的语义与结构约束见 [I69a](./I69a-agent-orchestration-base-spec.md)） |
-| 波次与交付顺序 | [I69](./I69-agent-orchestration-roadmap.md)（**唯一来源**：交付物、前置、退出条件、回退点；本文不排波次） |
-| 上游 | [I69a](./I69a-agent-orchestration-base-spec.md)（**单向**：不变量 INV1–INV13、决议 D1–D22、模板 / 台账 / 调度语义；本文只暴露，不改其任何约束） |
-| 上游承接清单 | 逐条 ID 见 [I69a §16.1](./I69a-agent-orchestration-base-spec.md)；本卷落点清单见 §6（**逐条，不用区间**），上游新增冻结项时同批次同步 |
+| 阶段 | P18（编排轴 L2；见 [I38 §2](../../store/I38-agent-roadmap.md) / §3） |
+| 覆盖波次 | **P18-R4 的对外暴露面 + P18-R5 的前端接缝**（R0–R4 的语义与结构约束见 [I69a](I69a-agent-orchestration-base-spec.md)） |
+| 波次与交付顺序 | [I69](I69-agent-orchestration-roadmap.md)（**唯一来源**：交付物、前置、退出条件、回退点；本文不排波次） |
+| 上游 | [I69a](I69a-agent-orchestration-base-spec.md)（**单向**：不变量 INV1–INV13、决议 D1–D22、模板 / 台账 / 调度语义；本文只暴露，不改其任何约束） |
+| 上游承接清单 | 逐条 ID 见 [I69a §16.1](I69a-agent-orchestration-base-spec.md)；本卷落点清单见 §6（**逐条，不用区间**），上游新增冻结项时同批次同步 |
 | 事实来源 | `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18、G1–G11、D1–D10、O1–O16；时点记录，不随后续代码追改） |
 | 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
 | 影响范围 | 后端：`assistant-orchestrator/src/event.rs`；`assistant-protocol/src/orchestration.rs`；`src-tauri/src/cmd/orchestration/`；`src-tauri/src/adapters/orchestration.rs`。前端：`src/features/orchestration/`（只做接缝）；生成物 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（命令名） |
 | 契约影响 | **本卷即冻结点**：wire 在此一次性出齐（§2）；此前各波零契约 diff（INV12） |
 
 > **本文管理**：事件与投影（§1）、wire 契约（§2）、前端接缝（§3）、验收 A25 / A27（§4）、本卷相关未决问题索引（§5）、上游承接清单（§6）。
-> **本文不管理**：语义与结构（[I69a](./I69a-agent-orchestration-base-spec.md)）；波次、交付物、退出条件、回退点（[I69](./I69-agent-orchestration-roadmap.md)）；模板编辑器与运行态叠加的视觉形态（[I69c](./I69c-agent-orchestration-canvas-spec.md)）。
+> **本文不管理**：语义与结构（[I69a](I69a-agent-orchestration-base-spec.md)）；波次、交付物、退出条件、回退点（[I69](I69-agent-orchestration-roadmap.md)）；模板编辑器与运行态叠加的视觉形态（[I69c](I69c-agent-orchestration-canvas-spec.md)）。
 > **怎么读**：I69 定顺序 → I69a 定「做出来必须满足什么」→ 本文定「怎么暴露、前端怎么读」。本文是 I69a 的最后一层皮：**不新增语义，不重复约束**，遇到语义问题一律回 I69a。
 
-> 判据编号 **A1–A32 跨两卷统一定义、不重编**：A1–A24、A26、A28–A32 在 [I69a §13](./I69a-agent-orchestration-base-spec.md)；A25 / A27 在本文 §4。本文中的「必须 / 禁止」为可验收约束。
+> 判据编号 **A1–A32 跨两卷统一定义、不重编**：A1–A24、A26、A28–A32 在 [I69a §13](I69a-agent-orchestration-base-spec.md)；A25 / A27 在本文 §4。本文中的「必须 / 禁止」为可验收约束。
 
 ---
 
@@ -51,15 +51,15 @@ payload 是单个 DTO `WorkflowRunEventDto`（§2.5），**两级形态共用一
 | 键控（run 级） | 按 `runId` 单序列；与节点序列**互不排序**（前端只更新 run 概览；同一迁移内的先后见下文「顺序稳定」） |
 | 字段来源 | 全部取自**台账迁移后的行值**（不是模板、不是内存推断）：`kind` / `state` / `turnId` / `assistantMessageId` / `note` 来自 `workflow_node_runs`，`runState` / `reason`（run 级）来自 `workflow_runs`。模板在 run 期间被编辑不影响事件（§2.2） |
 | `kind` 等字段的携带方式 | R4 同批把 crate 内 `RunEvent::NodeStateChanged` 补成「台账迁移后的节点行快照」：`node_id` / `kind` / `state` / `reason` / `turn_id` / `assistant_message_id` / `note`（crate 内部事件，非 wire 变更）；适配层直接映射，**不为发事件额外读一次台账**。`RunStateChanged` 已有 `state` / `reason`，run 级 payload 的其余字段（`nodeId` / `kind` / `state` / `turnId` / `assistantMessageId` / `note`）恒 `null` |
-| 未知 `kind` | 台账被手改 / 旧模板留下的未知类别 → `WorkflowNodeKindDto` 的 `unknown`（[I69a §10](./I69a-agent-orchestration-base-spec.md) F10 已置 `failed(reason: unknown_kind)`）；**不得**降级为 `turn` 再发事件 |
+| 未知 `kind` | 台账被手改 / 旧模板留下的未知类别 → `WorkflowNodeKindDto` 的 `unknown`（[I69a §10](I69a-agent-orchestration-base-spec.md) F10 已置 `failed(reason: unknown_kind)`）；**不得**降级为 `turn` 再发事件 |
 | 无回执 | 事件是单向广播，前端不回 ack（INV3） |
-| 可丢 | 事件丢失由 `reconcile` 收口（[I69a §8.7](./I69a-agent-orchestration-base-spec.md)）；**不得**据此判定 run 状态（INV8） |
+| 可丢 | 事件丢失由 `reconcile` 收口（[I69a §8.7](I69a-agent-orchestration-base-spec.md)）；**不得**据此判定 run 状态（INV8） |
 | 事件名不复用 | 不得复用 `agent-node-event`（L1 观测面专用） |
 | 排序 | 同一键（节点级 `(runId, nodeId)` / run 级 `runId`）的 `at` 单调不减；跨键无序（并行本就无序） |
-| 状态闭集 | `state` / `runState` 与 [I69a §8.2](./I69a-agent-orchestration-base-spec.md) 的 `NodeRunState` / `RunState` 逐值一致，不增不减 |
-| 不发的场景 | ① `reconcile_workflow_run` 的校正**不发**事件（调用方已拿到返回值，广播会把「校正」当成第二事实源）；② 无订阅者时广播直接丢弃（D4，前端缺席不影响 run）；③ 空模板在发起阶段即被拒（[I69a §9.7](./I69a-agent-orchestration-base-spec.md)），不存在「无节点的 run」；④ 启动期 `orphaned` 扫描（属启动校正，与 ① 同构；前端首屏全量拉取即可见）；⑤ `start_workflow_run` 的创建（出参已含 run，前端不靠事件补齐） |
+| 状态闭集 | `state` / `runState` 与 [I69a §8.2](I69a-agent-orchestration-base-spec.md) 的 `NodeRunState` / `RunState` 逐值一致，不增不减 |
+| 不发的场景 | ① `reconcile_workflow_run` 的校正**不发**事件（调用方已拿到返回值，广播会把「校正」当成第二事实源）；② 无订阅者时广播直接丢弃（D4，前端缺席不影响 run）；③ 空模板在发起阶段即被拒（[I69a §9.7](I69a-agent-orchestration-base-spec.md)），不存在「无节点的 run」；④ 启动期 `orphaned` 扫描（属启动校正，与 ① 同构；前端首屏全量拉取即可见）；⑤ `start_workflow_run` 的创建（出参已含 run，前端不靠事件补齐） |
 
-**发射点（穷举，唯一来源）**：`reason` 的取值见 [I69a §8.2](./I69a-agent-orchestration-base-spec.md) 与 §2.3；节点级事件先发、run 级事件后发（run 状态由节点迁移后重算）。
+**发射点（穷举，唯一来源）**：`reason` 的取值见 [I69a §8.2](I69a-agent-orchestration-base-spec.md) 与 §2.3；节点级事件先发、run 级事件后发（run 状态由节点迁移后重算）。
 
 | # | 触发 | 节点级事件 | run 级事件 |
 |---|---|---|---|
@@ -155,10 +155,10 @@ payload 是单个 DTO `WorkflowRunEventDto`（§2.5），**两级形态共用一
 | 字段 | 规则 |
 |---|---|
 | `originConversationId` | 必填；用于 UI 定位与缺省会话（D12） |
-| `nodeConversations` | 只允许引用已存在会话；未知 `nodeId` 键 / 未知 `conversationId` → 拒（crate 侧 `InvalidInput` → wire `Validation`，文案键 `workflow.node_conversations_invalid`，§2.3）；解析结果写台账快照（[I69a §8.1](./I69a-agent-orchestration-base-spec.md)） |
-| `clientRunKey` | 命中唯一约束 → 返回既有 run（[I69a §8.3](./I69a-agent-orchestration-base-spec.md)） |
-| `budgets` | `null` 或字段为 `null` → 「未配置」（INV11）；`maxParallel` 缺省 4；四者口径独立（[I69a §9.6](./I69a-agent-orchestration-base-spec.md)） |
-| `budgets` 的落点 | **不落库**（[I69a §8.1](./I69a-agent-orchestration-base-spec.md)「预算不落库」）：只在编排层进程内控制块有效；`WorkflowRunDto.budgets` 对「非本进程 / 已终态 run」回 `null`（= 未配置）。前端只在非终态 run 上展示预算剩余（K4） |
+| `nodeConversations` | 只允许引用已存在会话；未知 `nodeId` 键 / 未知 `conversationId` → 拒（crate 侧 `InvalidInput` → wire `Validation`，文案键 `workflow.node_conversations_invalid`，§2.3）；解析结果写台账快照（[I69a §8.1](I69a-agent-orchestration-base-spec.md)） |
+| `clientRunKey` | 命中唯一约束 → 返回既有 run（[I69a §8.3](I69a-agent-orchestration-base-spec.md)） |
+| `budgets` | `null` 或字段为 `null` → 「未配置」（INV11）；`maxParallel` 缺省 4；四者口径独立（[I69a §9.6](I69a-agent-orchestration-base-spec.md)） |
+| `budgets` 的落点 | **不落库**（[I69a §8.1](I69a-agent-orchestration-base-spec.md)「预算不落库」）：只在编排层进程内控制块有效；`WorkflowRunDto.budgets` 对「非本进程 / 已终态 run」回 `null`（= 未配置）。前端只在非终态 run 上展示预算剩余（K4） |
 
 ### 2.3 契约纪律
 
@@ -167,8 +167,8 @@ payload 是单个 DTO `WorkflowRunEventDto`（§2.5），**两级形态共用一
 | 1 | wire 在 R4 一次性冻结；此前各波零 diff | INV12 |
 | 2 | 改 DTO 后必须 `npm run contract:gen`，禁止手改 | 项目规则 |
 | 3 | 事件与台账同粒度键控 | O12 |
-| 4 | 命令层只做参数映射与错误转换，业务逻辑全在 crate | [I69a §5.4](./I69a-agent-orchestration-base-spec.md) |
-| 5 | DTO 与 crate 内模型分离：crate 不依赖 `assistant-protocol`；映射在 `src-tauri/src/adapters/orchestration.rs` | [I69a §7.1](./I69a-agent-orchestration-base-spec.md) |
+| 4 | 命令层只做参数映射与错误转换，业务逻辑全在 crate | [I69a §5.4](I69a-agent-orchestration-base-spec.md) |
+| 5 | DTO 与 crate 内模型分离：crate 不依赖 `assistant-protocol`；映射在 `src-tauri/src/adapters/orchestration.rs` | [I69a §7.1](I69a-agent-orchestration-base-spec.md) |
 | 6 | 输出 DTO 的 `Option` 不加 `skip_serializing_if`（键恒在、值 `null`，前端声明 `T \| null`）；输入 DTO 的 `Option` 加 `#[ts(optional = nullable)]` 并加 `deny_unknown_fields` | 项目规则 |
 | 7 | 禁止下划线开头的 wire 字段；封闭集合用 Rust `enum` + `serde(rename_all = "camelCase")`，前端不窄化 | 项目规则 |
 | 8 | 错误码复用 `CommandErrorCodeDto`（`Validation` / `ConversationNotFound` / `SessionBusy` / `NoPendingInteraction` / `StorageFailure`），不新增码；模板校验失败走 §2.4，不占错误码；**逐场景映射见下** | — |
@@ -183,7 +183,7 @@ payload 是单个 DTO `WorkflowRunEventDto`（§2.5），**两级形态共用一
 | `get_workflow_run` / `cancel_workflow_run` / `list_workflow_node_runs` / `reconcile_workflow_run` 的 run 不存在 | `Validation` | `workflow.run_not_found` |
 | `resolve_workflow_gate` 的 `nodeId` 不在该 run 的台账 | `Validation` | `workflow.node_not_found` |
 | `resolve_workflow_gate` 的节点存在但从未进入 `waiting`（`pending` / `running` / `skipped`） | `NoPendingInteraction`（语义即「没有待决策的交互」，与交互应答同码） | `workflow.gate_not_pending` |
-| 模板 `version` 与当前 schema 不等（读取 / 发起两处，[I69a D22](./I69a-agent-orchestration-base-spec.md)） | `Validation` | `workflow.schema_version_mismatch` |
+| 模板 `version` 与当前 schema 不等（读取 / 发起两处，[I69a D22](I69a-agent-orchestration-base-spec.md)） | `Validation` | `workflow.schema_version_mismatch` |
 | `nodeConversations` 的键不是模板内 `nodeId`（键写错，与会话无关） | `Validation` | `workflow.node_conversations_invalid` |
 | `nodeConversations` 引用的会话不存在（含 `originConversationId`） | `ConversationNotFound` | `error.conversation_not_found`（既有键，不另立） |
 | 会话忙（`TurnTasks` 拒绝发起） | `SessionBusy` | `chat.session_busy`（既有键，不另立） |
@@ -222,11 +222,11 @@ payload 是单个 DTO `WorkflowRunEventDto`（§2.5），**两级形态共用一
 | 约束 | 说明 |
 |---|---|
 | 不走 `CommandErrorDto` | 该结构有意不承载 `details`（`assistant-protocol/src/error.rs`）；校验失败需逐条定位，塞进 `message` 会让编辑器无法高亮 |
-| 全量返回 | 一次返回全部命中项，不首错即停（[I69a §6.3](./I69a-agent-orchestration-base-spec.md)） |
+| 全量返回 | 一次返回全部命中项，不首错即停（[I69a §6.3](I69a-agent-orchestration-base-spec.md)） |
 | 定位三选一 | `nodeId` / `edgeId` / `groupId` 至少一个非 `null` |
-| `kind` 的拼写来源 | **wire 串 = crate 侧 `ValidateErrorKind` 的 `serde(rename_all = "camelCase")` 输出**，不手写映射表（`missingRequiredParams` 不是 `missingParam`，`unknownNodeKind` 不是 `unknownKind`）；逐项对照见 [I69a §6.3](./I69a-agent-orchestration-base-spec.md) |
+| `kind` 的拼写来源 | **wire 串 = crate 侧 `ValidateErrorKind` 的 `serde(rename_all = "camelCase")` 输出**，不手写映射表（`missingRequiredParams` 不是 `missingParam`，`unknownNodeKind` 不是 `unknownKind`）；逐项对照见 [I69a §6.3](I69a-agent-orchestration-base-spec.md) |
 | 类别闭集 | `kind` 用 Rust `enum`，前端不窄化、不做兜底分支 |
-| 语义归属 | 判据全在 [I69a §6.3](./I69a-agent-orchestration-base-spec.md)，本文只承载形态 |
+| 语义归属 | 判据全在 [I69a §6.3](I69a-agent-orchestration-base-spec.md)，本文只承载形态 |
 | 运行期不复用 | `start_workflow_run` 遇模板不合法（含版本不等，D22）仍走 `CommandError`（`Validation`）：那是命令被拒，不是编辑反馈 |
 
 ### 2.5 DTO 字段级形态（R4 冻结）
@@ -403,7 +403,7 @@ R4 出齐时按下表逐项核对：**26 项全在**才算 wire 契约冻结；�
 
 ### 2.6 落点文件与拆分（契约侧）
 
-拆分判据见 [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)，落点总表与硬约束见 [I69a §5.5](./I69a-agent-orchestration-base-spec.md)。本节只列**契约四件套各自落在哪个文件**，以及「一个文件塞完 26 个 DTO + 10 条命令 + 全部映射」这一反例为什么不成立：
+拆分判据见 [CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)，落点总表与硬约束见 [I69a §5.5](I69a-agent-orchestration-base-spec.md)。本节只列**契约四件套各自落在哪个文件**，以及「一个文件塞完 26 个 DTO + 10 条命令 + 全部映射」这一反例为什么不成立：
 
 | 交付物 | 落点 | 文件划分 | 拒绝的单文件形态 |
 |---|---|---|---|
@@ -434,12 +434,12 @@ R4 出齐时按下表逐项核对：**26 项全在**才算 wire 契约冻结；�
 | 模板详情（只读） | 节点与边的结构化列表（非画布） | `get_workflow_template` |
 | run 详情 | run 状态 / 节点状态 / 预算 / 结果跳转 | `get_workflow_run` + `list_workflow_node_runs` |
 | run 列表 | 选叠加对象（模板 / 来源会话过滤） | `list_workflow_runs` |
-| 运行入口 | 选模板 + 选会话 + 发起 | `start_workflow_run`；**表单形态以 [I69c §4.5](./I69c-agent-orchestration-canvas-spec.md) 为准**，本文只定数据来源与字段规则 |
+| 运行入口 | 选模板 + 选会话 + 发起 | `start_workflow_run`；**表单形态以 [I69c §4.5](I69c-agent-orchestration-canvas-spec.md) 为准**，本文只定数据来源与字段规则 |
 | gate 操作 | proceed / reject + 备注 | `resolve_workflow_gate` |
 
 > **现状（2026-11-29 R5 交付后）**：`src/features/orchestration/` 已存在并注册为独立页面（路由 `/agent-orchestration`，侧栏键 `common.navigation.agent_orchestration`）。R5 已按 A27 把原画布占位**下线**，页面收敛为入口 + 空态；接缝四件套落地为 `orchestration.service.ts`（10 条命令唯一入口，全部经 `tauriInvoke`）、`events.ts`（全仓唯一 `workflow-run-event` 订阅入口）、`projection.ts`（`runId → nodeId` 两级键控投影纯函数）、`reconnect.ts`（全量读 → 事件增量 → 一致性核对 → 用户显式 `reconcile_workflow_run`）。卡片投影 `ORCH_CARD_KINDS` + `orchCardOf` / `orchPaletteItemsOf` 保持不动，供 W3 / W4 复用。编排已从观测页移除，观测页回到「只读观测」职责。
 
-**不出现**：画布编辑器、节点拖拽、连线绘制、自动布局（属 W3 / W4，见 [I69c](./I69c-agent-orchestration-canvas-spec.md)）。画布侧既有设施（W1 / W2，I66 / I68 已归档，代码在 `src/features/canvas/`）本阶段不扩展、不接后端；R5 交付的接缝不复用其编辑行为。
+**不出现**：画布编辑器、节点拖拽、连线绘制、自动布局（属 W3 / W4，见 [I69c](I69c-agent-orchestration-canvas-spec.md)）。画布侧既有设施（W1 / W2，I66 / I68 已归档，代码在 `src/features/canvas/`）本阶段不扩展、不接后端；R5 交付的接缝不复用其编辑行为。
 
 ### 3.2 读取纪律（K1–K12）
 
@@ -449,10 +449,10 @@ R4 出齐时按下表逐项核对：**26 项全在**才算 wire 契约冻结；�
 | **K2** | run / 节点状态只来自台账命令结果与事件；**不得**从本地缓存、时间戳、消息列表反推 | INV8 |
 | **K3** | 前端**不产生** `workflow-run-event`；事件只由宿主发出 | INV3 |
 | **K4** | 预算未配置渲染为「未配置」，**不得**渲染 `0`，也不得以 `0` 表示无限 | INV11 |
-| **K5** | `NodeRunState`（L2，7 值）与 `NodeState`（L1，7 值）**各自独立类型**，不互借、不互相转换 | [I69a §1.3](./I69a-agent-orchestration-base-spec.md) |
-| **K6** | `skipped` 在编排语境必须带「调度阻断」限定语；不得与观测面的「报告未执行」混用 | [I69a §2.2](./I69a-agent-orchestration-base-spec.md) |
-| **K7** | 前端**不做**就绪集合计算、并行判定、冲突域判定——这些只在 `schedule.rs` | [I69a §9.1](./I69a-agent-orchestration-base-spec.md) |
-| **K8** | 前端只允许两类 run 级控制：`resolve_workflow_gate` 与**用户显式发起**的 `cancel_workflow_run`；不自动 resolve、不代填 `note`、不自动取消、不自动 `reconcile` | [I69a §9.5](./I69a-agent-orchestration-base-spec.md)；形态见 [I69c §4.6](./I69c-agent-orchestration-canvas-spec.md) |
+| **K5** | `NodeRunState`（L2，7 值）与 `NodeState`（L1，7 值）**各自独立类型**，不互借、不互相转换 | [I69a §1.3](I69a-agent-orchestration-base-spec.md) |
+| **K6** | `skipped` 在编排语境必须带「调度阻断」限定语；不得与观测面的「报告未执行」混用 | [I69a §2.2](I69a-agent-orchestration-base-spec.md) |
+| **K7** | 前端**不做**就绪集合计算、并行判定、冲突域判定——这些只在 `schedule.rs` | [I69a §9.1](I69a-agent-orchestration-base-spec.md) |
+| **K8** | 前端只允许两类 run 级控制：`resolve_workflow_gate` 与**用户显式发起**的 `cancel_workflow_run`；不自动 resolve、不代填 `note`、不自动取消、不自动 `reconcile` | [I69a §9.5](I69a-agent-orchestration-base-spec.md)；形态见 [I69c §4.6](I69c-agent-orchestration-canvas-spec.md) |
 | **K9** | 运行入口只有一个：`start_workflow_run`；不得在前端拼装 turn 请求或调用会话发送命令来「模拟」节点 | INV1 |
 | **K10** | 不实现节点结果缓存、不做「已完成节点跳过重跑」 | D3 / D15 |
 | **K11** | 模板编辑器与运行态叠加的形态不在本波；本波只交付只读详情与 run 面板 | §3.1 |
@@ -467,7 +467,7 @@ R4 出齐时按下表逐项核对：**26 项全在**才算 wire 契约冻结；�
 | 落库 | 事件不写任何前端持久化（localStorage / IndexedDB） |
 | 一致性 | 收到事件后只更新对应节点与 run 概览；**不**用事件序列重建 run 状态 |
 | 重连 | 重连或页面恢复 → 调 `get_workflow_run` + `list_workflow_node_runs` 拉全量，丢弃本地增量 |
-| 缺事件 | 视图与台账不一致时以台账为准；可提示调 `reconcile_workflow_run`，但**不得**前端自行修补状态。提示与入口的呈现归 [I69c §4.6](./I69c-agent-orchestration-canvas-spec.md)，且只由用户显式触发（K8） |
+| 缺事件 | 视图与台账不一致时以台账为准；可提示调 `reconcile_workflow_run`，但**不得**前端自行修补状态。提示与入口的呈现归 [I69c §4.6](I69c-agent-orchestration-canvas-spec.md)，且只由用户显式触发（K8） |
 
 ---
 
@@ -476,15 +476,15 @@ R4 出齐时按下表逐项核对：**26 项全在**才算 wire 契约冻结；�
 | # | 判据 | 检查方式 |
 |---|---|---|
 | **A25** | 两个 run 并行时事件不串台（按 `(runId, nodeId)` 键控） | 集成测试（O12） |
-| **A27** | **仅约束 R5 交付时的目录形态**：`src/features/orchestration/` 出现且只出现：模板列表 / 模板详情（只读）/ run 列表 / run 详情 / 运行入口；K1–K12 逐条可核。**豁免**：R5 之前的独立编排页（`OrchestrationPage.tsx`，路由 `/agent-orchestration`）当前为画布占位——纯前端构造器数据（`ORCH_CARD_KINDS` + `orchCardOf`）、不接后端命令、不持久化，不计入；R5 落地时该占位须下线或收敛为上述五项之一。**不约束 W3 / W4**：模板编辑器与运行态叠加在同一 feature 内落地时，其形态与判据由 [I69c §6](./I69c-agent-orchestration-canvas-spec.md) 的 UI1–UI15 接管，本条不再作为审查依据 | 目录审查 + 单测（K1–K12） |
+| **A27** | **仅约束 R5 交付时的目录形态**：`src/features/orchestration/` 出现且只出现：模板列表 / 模板详情（只读）/ run 列表 / run 详情 / 运行入口；K1–K12 逐条可核。**豁免**：R5 之前的独立编排页（`OrchestrationPage.tsx`，路由 `/agent-orchestration`）当前为画布占位——纯前端构造器数据（`ORCH_CARD_KINDS` + `orchCardOf`）、不接后端命令、不持久化，不计入；R5 落地时该占位须下线或收敛为上述五项之一。**不约束 W3 / W4**：模板编辑器与运行态叠加在同一 feature 内落地时，其形态与判据由 [I69c §6](I69c-agent-orchestration-canvas-spec.md) 的 UI1–UI15 接管，本条不再作为审查依据 | 目录审查 + 单测（K1–K12） |
 
-> 其余判据 A1–A24、A26、A28–A32 在 [I69a §13](./I69a-agent-orchestration-base-spec.md)。
+> 其余判据 A1–A24、A26、A28–A32 在 [I69a §13](I69a-agent-orchestration-base-spec.md)。
 
 ---
 
 ## 5 本卷相关未决问题
 
-全表见 [I69a §15](./I69a-agent-orchestration-base-spec.md)；与本卷直接相关的三条：
+全表见 [I69a §15](I69a-agent-orchestration-base-spec.md)；与本卷直接相关的三条：
 
 | # | 问题 | 当前处置 |
 |---|---|---|
@@ -494,13 +494,13 @@ R4 出齐时按下表逐项核对：**26 项全在**才算 wire 契约冻结；�
 
 > OQ9 已定案（D22）：`version` 与当前 schema 不等时，`get_workflow_template` 与 `start_workflow_run` 均返回 `CommandError`（`Validation`），不降级、不迁移。
 >
-> **关闭权**：OQ 只由 [I69a §15](./I69a-agent-orchestration-base-spec.md) 关闭。本卷只承接裁定输入（OQ6 的多选项形态、OQ8 的历史版本）；触发裁定时回提 I69a，由 I69a 同批次更新全表，本卷无权自行关闭或另立编号。
+> **关闭权**：OQ 只由 [I69a §15](I69a-agent-orchestration-base-spec.md) 关闭。本卷只承接裁定输入（OQ6 的多选项形态、OQ8 的历史版本）；触发裁定时回提 I69a，由 I69a 同批次更新全表，本卷无权自行关闭或另立编号。
 
 ---
 
 ## 6 上游承接清单（附录）
 
-> 与 [I69a §16.1](./I69a-agent-orchestration-base-spec.md) 一一对应：本表是本卷对上游冻结项的**落点清单**。上游新增冻结项时，本表与 [I69a §16.1](./I69a-agent-orchestration-base-spec.md) 同批次更新；缺任一落点即视为上游成果丢失，本卷不得标记为可实施。
+> 与 [I69a §16.1](I69a-agent-orchestration-base-spec.md) 一一对应：本表是本卷对上游冻结项的**落点清单**。上游新增冻结项时，本表与 [I69a §16.1](I69a-agent-orchestration-base-spec.md) 同批次更新；缺任一落点即视为上游成果丢失，本卷不得标记为可实施。
 
 | 承接 ID | 内容（不复述，回上游） | 本卷落点 |
 |---|---|---|
@@ -525,4 +525,4 @@ R4 出齐时按下表逐项核对：**26 项全在**才算 wire 契约冻结；�
 | `D14` | 冲突域 | 前端不做判定（K7） |
 | `D18` | `group` 不是节点类别 | §2.2 节点类别闭集 |
 | `D22` | 版本不等即拒 | §2.4 / §5 |
-| `CONST-NODE-KIND-2` · `CONST-EDGE-COND-3` · `CONST-INVALID-GRAPH-10` · `CONST-RUN-STATE-7` · `CONST-NODERUN-STATE-7` · `CONST-CMD-10` · `CONST-EVENT-1` · `CONST-BUDGET-4` · `CONST-K-12` | 常量值见 [I69a §16.2](./I69a-agent-orchestration-base-spec.md) | §2 wire 与 §2.4 |
+| `CONST-NODE-KIND-2` · `CONST-EDGE-COND-3` · `CONST-INVALID-GRAPH-10` · `CONST-RUN-STATE-7` · `CONST-NODERUN-STATE-7` · `CONST-CMD-10` · `CONST-EVENT-1` · `CONST-BUDGET-4` · `CONST-K-12` | 常量值见 [I69a §16.2](I69a-agent-orchestration-base-spec.md) | §2 wire 与 §2.4 |

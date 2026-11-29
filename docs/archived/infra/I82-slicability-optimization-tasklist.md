@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-11-27 |
 | 类型 | 执行台账 |
-| 口径 | [I82-slicability-optimization-spec](./I82-slicability-optimization-spec.md)（冲突时以规格为准） |
+| 口径 | [I82-slicability-optimization-spec](I82-slicability-optimization-spec.md)（冲突时以规格为准） |
 | 用法 | 每阶段结束勾选并把实测数据写回本清单；未勾选项不得视为已完成 |
 
 阶段顺序、门禁编号、验收编号一律沿用规格的编号体系（`P` / `G` / `A` / `R`）。本清单只记录「做什么、做到哪、实测多少」，不复述设计理由。

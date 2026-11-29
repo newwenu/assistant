@@ -4,10 +4,10 @@
 |---|---|
 | 状态 | 任务清单（**唯一任务级进度**；进度只在本文件勾选，DU 结果与阶段结论不在此登记） |
 | 日期 | 2026-11-25 |
-| 设计 | [I69-agent-orchestration-roadmap.md](./I69-agent-orchestration-roadmap.md)（波次、前置、退出条件、回退点唯一来源；本文只列改动点与验收入口，不复述规则） |
-| 判据 | 每波退出条件见 I69 §4；验收编号 A1–A24、A26、A28–A32 见 [I69a §13](./I69a-agent-orchestration-base-spec.md)，A25 / A27 见 [I69b §4](./I69b-agent-orchestration-contract-spec.md)；DU 切分与覆盖见 I69 §1.4.1 |
-| 范围 | 后端：`src-tauri/crates/assistant-orchestrator/`（新增）、`src-tauri/crates/assistant-storage/src/orchestration.rs`、`src-tauri/src/cmd/agent/mod.rs`、`src-tauri/src/cmd/orchestration/`、`src-tauri/src/adapters/orchestration.rs`、`src-tauri/crates/assistant-protocol/src/orchestration.rs`；前端：`src/features/orchestration/`（接缝）；生成物 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（命令名） |
-| 边界 | 不新增执行语义（执行节点只有 `turn`，`hitl` 只等待、`group` 只分组）；不建第二个 turn 发射点；R0–R3 零契约 diff、R4 一次出齐；界面段 W3 / W4（DU7）与卡片形态不属本文，任务级进度见 [I69d tasklist](./I69d-agent-orchestration-card-tasklist.md) |
+| 设计 | [I69-agent-orchestration-roadmap.md](I69-agent-orchestration-roadmap.md)（波次、前置、退出条件、回退点唯一来源；本文只列改动点与验收入口，不复述规则） |
+| 判据 | 每波退出条件见 I69 §4；验收编号 A1–A24、A26、A28–A32 见 [I69a §13](I69a-agent-orchestration-base-spec.md)，A25 / A27 见 [I69b §4](I69b-agent-orchestration-contract-spec.md)；DU 切分与覆盖见 I69 §1.4.1 |
+| 范围 | 后端：`src-tauri/crates/assistant-orchestrator/`（新增）、`src-tauri/crates/assistant-storage/src/orchestration.rs`、`src-tauri/src/cmd/agent/mod.rs`、`src-tauri/src/cmd/orchestration/`、`src-tauri/src/adapters/orchestration/`（目录，R4 起由单文件拆出）、`src-tauri/crates/assistant-protocol/src/orchestration.rs`；前端：`src/features/orchestration/`（接缝）；生成物 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（命令名） |
+| 边界 | 不新增执行语义（执行节点只有 `turn`，`hitl` 只等待、`group` 只分组）；不建第二个 turn 发射点；R0–R3 零契约 diff、R4 一次出齐；界面段 W3 / W4（DU7）与卡片形态不属本文，任务级进度见 [I69c tasklist](I69c-agent-orchestration-canvas-tasklist.md) / [I69d tasklist](I69d-agent-orchestration-card-tasklist.md) |
 
 批次：R0 骨架与归属键 → R1 模板 schema v1 与保存期校验 → R2 持久化与崩溃收口 → R3 并行、取消树与条件路由 → R4 HITL、预算归因与对外契约 → R5 前端接缝与断线补齐。逐波严格串行（I69 §5），每波对应 DU1–DU6（I69 §1.4.1）。
 
@@ -58,6 +58,8 @@ crate 与依赖：
 - [x] 门禁（收尾补项）：`resolve_available_tools` / `policy_for_tool_config` 调用点只在装配模块（AT12）；`send_chat_message` 仍不挂工具（AT3）
 - [x] 门禁：契约文件零 diff（A6）＋ 共性门禁（编译 / 测试 / clippy / fmt 全绿、无新增警告、验证资产随交付物同波完成，C7）
 - [x] 功能实现总结（I69 §1.4.5 五条）已写入本节，并在 I69 §1.4.6 台账登记 DU1
+
+> 回写（2026-11-29）：I69f §7 的 AT 覆盖核对——AT7–AT9 / AT12 有单测落点（`tool_assembly.rs` 7 例），AT3 由 `send_chat_message` 不挂工具保证；AT1 / AT2 / AT10 / AT11 静态未见断言（`src-tauri/tests/orchestration_contract.rs` 只覆盖 A2 / A5，`assembly_contract.rs` 是特性挂载契约，`host.rs` 与 `cmd/agent/mod.rs` 无 `#[cfg(test)]`，编排 crate 测试不涉工具快照），待补宿主集成测试或按 §1.4.6 规则第 5 条登记为已知缺口。
 
 ```gate-accept
 wave: R0
@@ -345,5 +347,6 @@ wave: R5
 
 ## 阶段收口（不属任何一波）
 
-- [ ] 回写 [I38 §2](./I38-agent-roadmap.md)：按 I69 §1.4.6 填写规则第 4 条——仅当该台账汇总为整体完成时，在 P18 行写 `✅ 已完成` + 日期，不改 I38 其它位置、不出现 DU 编号
-- [ ] 整体完成后 I69 / I69a / I69b / I69c / I69d 移入 `docs/achievement/` 待归档，本清单归档
+- [x] 回写 [I38 §2](../../store/I38-agent-roadmap.md)：按 I69 §1.4.6 填写规则第 4 条——仅当该台账汇总为整体完成时，在 P18 行写 `✅ 已完成` + 日期，不改 I38 其它位置、不出现 DU 编号
+
+> 回写（2026-11-29）：R0–R5 条目全勾选、各波次 gate-accept 全绿；§1.4.6 台账 DU1–DU7 全部已交付，DoD1–DoD7 全被已交付行覆盖，阶段判定成立。I38 §2 P18 行已按规则第 4 条回写 `✅ 已完成` + 日期（不改 I38 其它位置、不含 DU 编号）。

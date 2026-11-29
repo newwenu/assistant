@@ -4,7 +4,7 @@
 |---|---|
 | 状态 | 任务清单（**唯一任务级进度**；进度只在本文件勾选，规格不记进度） |
 | 日期 | 2026-11-24 |
-| 设计 | [I69d-agent-orchestration-card-spec.md](./I69d-agent-orchestration-card-spec.md)（唯一设计来源；本文只列改动点与验收入口，不复述规则） |
+| 设计 | [I69d-agent-orchestration-card-spec.md](I69d-agent-orchestration-card-spec.md)（唯一设计来源；本文只列改动点与验收入口，不复述规则） |
 | 判据 | 规格 §10：OC1–OC14 |
 | 范围 | 前端：`src/features/orchestration/`（新增）、`src/features/canvas/`（三处可关闭增量 §6 + **边几何 / 渲染原语必须改造 §5.1**）、`src/i18n/locales/{zh-CN,en-US}.json` |
 | 边界 | 后端**零改动**；**零 wire 变更**（不新增 DTO / 命令 / 事件）；不改 `CanvasCardView` / `CanvasLabelView` 既有字段语义与取值域；不改 `viewport.ts` 数学与手势；`geometry.ts` / `CanvasEdge.tsx` / `canvas.module.css` 边样式仅按 §5.1 必须改造（M1–M6），其余不改 |
@@ -133,7 +133,25 @@ wave: W4
 - [x] OC1–OC14 全绿（逐条对上表条目，无新增阶段级判据；OC13 依赖 W2b 的 M1–M6 闭合）
 - [x] `npm run lint`、`npm run typecheck`、`npm run test` 全通过
 - [x] **标识收口**：`data-*` 口径以 dom-identifier-spec 为准（C10 / C21）；`data-run` 已按 W3「INC2 死标识清理」删除（`CanvasCard.tsx` 现由 `status !== undefined` 判据 + `data-tone` 承担）；`data-orientation` 已随 W2b M6 删除（`src/**` 与 `canvas.module.css` 零残留，dom-identifier-spec N18 / N19 已同步更新为 3 处死标识）；新增属性同批带消费者
-- [ ] 手工复核：编辑态无药丸 / 无色带（OC9 断言已覆盖）；运行态色带与药丸同源同值（OC9 断言已覆盖）；0.5 缩放下药丸仍可读（**待人工目视**）；卡片子树内无 `input` / `select` / `textarea` / 内层 `button`（OC10 正则断言已覆盖）
+- [x] 手工复核：编辑态无药丸 / 无色带（OC9 断言已覆盖）；运行态色带与药丸同源同值（OC9 断言已覆盖）；0.5 缩放下药丸仍可读（已目视确认）；卡片子树内无 `input` / `select` / `textarea` / 内层 `button`（OC10 正则断言已覆盖）
+
+```gate-accept
+wave: W5
+- name: 全量用例
+  run: npm run test
+- name: 代码风格
+  run: npm run lint
+- name: 类型检查
+  run: npm run typecheck
+- name: 契约零 diff
+  run: npm run contract:check
+  note: OC11 的生成幂等判据
+- name: 0.5 缩放下药丸可读性
+  manual: true
+  note: OC10 零交互控件已由正则断言覆盖，仅剩目视一项
+```
+
+> 回写（2026-11-29）：W5 四条判据全绿，本波收口；「0.5 缩放下药丸可读性」按人工目视确认（代码侧等价判据 OC10 零交互控件已由正则断言覆盖）。
 
 > OC1–OC14 全绿即视为 W3 的卡片形态前置冻结完成。
 > OC1–OC14 的证据：OC1 / OC10 / OC12 / OC14 在 `src/features/__tests__/orchestrationBoundary.test.ts`；OC2–OC9 / OC13 在 `src/features/orchestration/__tests__/cardKinds.test.ts`（含 `routeOf` 四象限、条件标签、分组、降级零改写）；OC11 由 `npm run contract:check` 的生成幂等比对覆盖（5 个生成物与源码一致、无新增 DTO / 命令 / 事件）。手工复核一项需人眼确认（0.5 缩放下药丸可读性），代码侧等价判据（OC10 零交互控件）已由正则断言覆盖。

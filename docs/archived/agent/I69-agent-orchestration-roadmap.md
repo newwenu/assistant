@@ -4,21 +4,21 @@
 |---|---|
 | 状态 | 路线图（现行） |
 | 日期 | 2026-11-23 |
-| 阶段 | P18（编排轴 L2；见 [I38 §2](./I38-agent-roadmap.md) / §3） |
+| 阶段 | P18（编排轴 L2；见 [I38 §2](../../store/I38-agent-roadmap.md) / §3） |
 | 目标 | **交付一个 ComfyUI / n8n 形态的编排界面**：在画布上以「一个节点 = 一次 agent 调用（一次 turn）」编排后端 agent 调用，节点可拖拽 / 连线 / 保存，运行态只读叠加。波次 R0–R5 交付其全部前置（模板 schema / run 台账 / 契约 / 接缝）；界面段（W3 / W4）是阶段目标本体，见 §1.0 |
 | 事实来源 | `docs/analysis/AGENT-WORKFLOW-ORCHESTRATION-ANALYSIS.md`（2026-11-20 快照：N1–N18 事实、G1–G11 缺口、D1–D10 取舍、O1–O16 判据） |
 | 术语唯一出处 | `docs/analysis/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md` §2.5（用户可见词）· §2.6（开发原语）；本文只引用，不复述定义 |
-| 关联 | [I69a](./I69a-agent-orchestration-base-spec.md)（语义与结构规格）· [I69b](./I69b-agent-orchestration-contract-spec.md)（对外契约与前端接缝规格）· [I69c](./I69c-agent-orchestration-canvas-spec.md)（界面段规格：W3 / W4）· [I69d](./I69d-agent-orchestration-card-spec.md)（W3 前置：编排卡片形态）· [I69f](./I69f-agent-orchestration-tool-assembly-spec.md)（编排节点工具装配规格，R0 收尾补项）、I66 / I68（已归档，画布 W1 / W2）、I55（已归档，观测面）、I38f（子代理，暂缓）、I52-shell-sandbox-spec（已归档）（沙箱不替代审批） |
+| 关联 | [I69a](I69a-agent-orchestration-base-spec.md)（语义与结构规格）· [I69b](I69b-agent-orchestration-contract-spec.md)（对外契约与前端接缝规格）· [I69c](I69c-agent-orchestration-canvas-spec.md)（界面段规格：W3 / W4）· [I69d](I69d-agent-orchestration-card-spec.md)（W3 前置：编排卡片形态）· [I69f](I69f-agent-orchestration-tool-assembly-spec.md)（编排节点工具装配规格，R0 收尾补项）、I66 / I68（已归档，画布 W1 / W2）、I55（已归档，观测面）、I38f（子代理，暂缓）、I52-shell-sandbox-spec（已归档）（沙箱不替代审批） |
 | 影响范围 | **后端**：新建 `src-tauri/crates/assistant-orchestrator/`；`src-tauri/crates/assistant-storage/src/orchestration.rs`（三张表与迁移）；`src-tauri/src/cmd/agent/mod.rs`（发起 turn 回传标识）；`src-tauri/src/cmd/orchestration/`（命令面）；`src-tauri/src/adapters/orchestration.rs`（DTO 映射与宿主 `RunHost`）；`src-tauri/src/adapters/tool_assembly.rs`（工具装配唯一入口，R0 收尾补项）；`src-tauri/crates/assistant-protocol/src/orchestration.rs`（DTO）。**前端**：`src/features/orchestration/`（接缝）；生成物 `src/types/protocol.contract.ts`（DTO）与 `src/types/commands.contract.ts`（10 条命令名，经 I83 P1b 的 `command_contract.rs` 单源派生） |
-| 进度 | **DU 级**（交付结果、覆盖 / 未覆盖 DoD、门禁判定）：本文 §1.4.6 台账；**任务级**：[I69 tasklist](./I69-agent-orchestration-tasklist.md)（R0–R5 勾选与验收记录）；**阶段级**：I69 自行判定，整体完成时只回写 [I38 §2](./I38-agent-roadmap.md) P18 行一条（I38 不设 P18 门禁行、不收 DU 明细） |
+| 进度 | **DU 级**（交付结果、覆盖 / 未覆盖 DoD、门禁判定）：本文 §1.4.6 台账；**任务级**：[I69 tasklist](I69-agent-orchestration-tasklist.md)（R0–R5 勾选与验收记录）；**阶段级**：I69 自行判定，整体完成时只回写 [I38 §2](../../store/I38-agent-roadmap.md) P18 行一条（I38 不设 P18 门禁行、不收 DU 明细） |
 
 > **本文管理**：阶段目标（§1.0）、阶段完成判据（§1.1）、波次表定义与路线（§1.2）、范围外、界面段与对下游的交付承诺（§1.3）、交付单元与交付方式（§1.4，含 §1.4.6 DU 交付台账）、波次约束（§2）、波次表（§3）与逐波详述（§4）、缺口处置（§3.1）、依赖与并行（§5）、门禁汇总（§6）、风险与回退触发（§7）、维护与收口（§8）。
-> **本文不管理**：约束内容与验证方法（下游规格）、任务级进度（tasklist）、设计理由与取舍（下游规格）、界面段形态与验收（下游规格）。阶段级进度也由本文自行判定，[I38 §2](./I38-agent-roadmap.md) 只保留一行结论作为外部可见的状态。
+> **本文不管理**：约束内容与验证方法（下游规格）、任务级进度（tasklist）、设计理由与取舍（下游规格）、界面段形态与验收（下游规格）。阶段级进度也由本文自行判定，[I38 §2](../../store/I38-agent-roadmap.md) 只保留一行结论作为外部可见的状态。
 > **本文自足**：阶段目标（§1.0）、波次表（§3）、路线（§1.2.2）、每波交付物 / 前置 / 退出条件 / 回退点（§4）、门禁（§6）全部在本文件内可判定；判定一条波次是否完成不依赖任何规格文档的条款。
 > **禁止反向引用**：本文不引用下游规格（语义与结构规格、契约与前端接缝规格、界面段规格）的条款编号、验收编号或判据，也不以其判定作为本文波次 / 门禁 / DoD 的依据。依赖方向单向：本文 → 下游规格；下游规格以本文为顺序来源，只提供约束与验证方法，**不得改动本文的波次、交付物与退出条件**。
-> **两级立项**：P18 的阶段立项在 [I38 §2](./I38-agent-roadmap.md)（I38 只管阶段，本文是它登记的这一阶段路线图）；本文的下级规格（[I69a](./I69a-agent-orchestration-base-spec.md) 语义与结构 / [I69b](./I69b-agent-orchestration-contract-spec.md) 对外契约与前端接缝 / [I69c](./I69c-agent-orchestration-canvas-spec.md) 界面段 / [I69d](./I69d-agent-orchestration-card-spec.md) 编排卡片形态 / [I69f](./I69f-agent-orchestration-tool-assembly-spec.md) 编排节点工具装配）由**本文**登记（见上「关联」行），不在 I38 登记——它们不是 I38 的直属下级，I38 也不引用其条款。
+> **两级立项**：P18 的阶段立项在 [I38 §2](../../store/I38-agent-roadmap.md)（I38 只管阶段，本文是它登记的这一阶段路线图）；本文的下级规格（[I69a](I69a-agent-orchestration-base-spec.md) 语义与结构 / [I69b](I69b-agent-orchestration-contract-spec.md) 对外契约与前端接缝 / [I69c](I69c-agent-orchestration-canvas-spec.md) 界面段 / [I69d](I69d-agent-orchestration-card-spec.md) 编排卡片形态 / [I69f](I69f-agent-orchestration-tool-assembly-spec.md) 编排节点工具装配）由**本文**登记（见上「关联」行），不在 I38 登记——它们不是 I38 的直属下级，I38 也不引用其条款。
 > **禁止「未立项」声明**：本文提到的每一项规格都必须是本文「关联」行已列的下级规格，不写「待立项 / 未立项 / 规格待补 / 尚无规格」；需要新规格时先在本文件登记（编号 `I69{子字母}`），再在正文以其文档名引用。
-> **自足范围**：R0–R5（前置段）的波次、交付物与门禁全部在本文；界面段 W3 / W4 的波次与形态属本文已登记的下级规格（[I69c](./I69c-agent-orchestration-canvas-spec.md) 编辑与叠加语义、[I69d](./I69d-agent-orchestration-card-spec.md) 卡片形态），本文只登记其前置与 DoD7，不把阶段目标的判定权让给下游。
+> **自足范围**：R0–R5（前置段）的波次、交付物与门禁全部在本文；界面段 W3 / W4 的波次与形态属本文已登记的下级规格（[I69c](I69c-agent-orchestration-canvas-spec.md) 编辑与叠加语义、[I69d](I69d-agent-orchestration-card-spec.md) 卡片形态），本文只登记其前置与 DoD7，不把阶段目标的判定权让给下游。
 
 ---
 
@@ -49,7 +49,7 @@
 
 > DoD1–DoD3 是分析 §4.12 的三项价值门槛：缺任一项，本阶段只等价于既有机制的重新组合。**DoD1–DoD6 关闭前置段，DoD7 关闭界面段（阶段目标本体，§1.0）**。
 >
-> **交付按单元计，不按「七条全绿」计**（§1.4）：本表是**能力清单**，不是一次性闸门。任一交付单元（DU）满足 §1.4 的自证条件即可独立交付，交付状态与「已交付 / 覆盖 DoD / 未覆盖 DoD」登记在本文 §1.4.6 的 DU 台账（**不进 [I38 §2](./I38-agent-roadmap.md)**：I38 只记阶段级结论）。P18 整体标 ✅ 只在 DoD1–DoD7 **全部被某个已交付 DU 覆盖**时成立，此时才回写 [I38 §2](./I38-agent-roadmap.md) 一行；否则 I38 保持原状态不动，缺哪几条 DoD 只看 §1.4.6 台账。
+> **交付按单元计，不按「七条全绿」计**（§1.4）：本表是**能力清单**，不是一次性闸门。任一交付单元（DU）满足 §1.4 的自证条件即可独立交付，交付状态与「已交付 / 覆盖 DoD / 未覆盖 DoD」登记在本文 §1.4.6 的 DU 台账（**不进 [I38 §2](../../store/I38-agent-roadmap.md)**：I38 只记阶段级结论）。P18 整体标 ✅ 只在 DoD1–DoD7 **全部被某个已交付 DU 覆盖**时成立，此时才回写 [I38 §2](../../store/I38-agent-roadmap.md) 一行；否则 I38 保持原状态不动，缺哪几条 DoD 只看 §1.4.6 台账。
 
 ### 1.2 波次表定义与路线
 
@@ -72,7 +72,7 @@
 
 归属（本文件 / 下游规格）不逐行写，由 §1.2.2 的分段表承担：R0–R5 归本文件，W3–W4 归下游规格。
 
-**不写这 5 类**：① 规格内部条款编号与判据细则（INV / A / K / UI 等，归下游规格）；② 代码文件清单与实现步骤（归 §4）；③ 进度与勾选（阶段级由本文自行判定、整体完成时回写 [I38 §2](./I38-agent-roadmap.md) 一条，DU 级归 §1.4.6，任务级归 tasklist）；④ 设计理由与取舍（归下游规格）；⑤「待立项 / 未立项 / 规格待补」这类悬空声明（见头部条款）。
+**不写这 5 类**：① 规格内部条款编号与判据细则（INV / A / K / UI 等，归下游规格）；② 代码文件清单与实现步骤（归 §4）；③ 进度与勾选（阶段级由本文自行判定、整体完成时回写 [I38 §2](../../store/I38-agent-roadmap.md) 一条，DU 级归 §1.4.6，任务级归 tasklist）；④ 设计理由与取舍（归下游规格）；⑤「待立项 / 未立项 / 规格待补」这类悬空声明（见头部条款）。
 
 #### 1.2.2 路线
 
@@ -102,7 +102,7 @@
 | 前端接缝 | R5 | 命令封装、事件唯一订阅、键控投影、重连补齐 |
 | 界面段 | W3–W4 | 可编辑编排画布、运行态只读叠加（阶段目标本体，见 §1.0） |
 
-> **现状（2026-11-28 复核）**：`src/features/orchestration/` 已存在并注册为独立页面（路由 `/agent-orchestration`），当前是画布占位——内置预设 + 编排卡片放置，纯前端数据、无后端。卡片内容与放置栏条目由 `ORCH_CARD_KINDS` + `orchCardOf` / `orchPaletteItemsOf` 产出（已移除对观测侧 `canvasContentOf` / `exampleCardOf` / `paletteItemsOf` 的调用，见 I69d W4），仍不接后端命令、不持久化。编排已从观测页移除，观测页只做只读观测。R5 在该占位之上收敛为接缝，不新增画布能力；界面段（W3 / W4）在该占位与 R5 接缝之上继续，本阶段只负责其前置冻结。**R0 收尾补项（同日）**：编排宿主发起 turn 时按节点所属会话装配工具，装配入口与手动发送同源（[I69f](./I69f-agent-orchestration-tool-assembly-spec.md)）；节点不再恒无工具，chat 链路仍不挂工具。
+> **现状（2026-11-28 复核）**：`src/features/orchestration/` 已存在并注册为独立页面（路由 `/agent-orchestration`），当时是画布占位——内置预设 + 编排卡片放置，纯前端数据、无后端。卡片内容与放置栏条目由 `ORCH_CARD_KINDS` + `orchCardOf` / `orchPaletteItemsOf` 产出（已移除对观测侧 `canvasContentOf` / `exampleCardOf` / `paletteItemsOf` 的调用，见 I69d W4），仍不接后端命令、不持久化。编排已从观测页移除，观测页只做只读观测。R5 在该占位之上收敛为接缝，不新增画布能力；界面段（W3 / W4）在该占位与 R5 接缝之上继续，本阶段只负责其前置冻结。**R0 收尾补项（同日）**：编排宿主发起 turn 时按节点所属会话装配工具，装配入口与手动发送同源（[I69f](I69f-agent-orchestration-tool-assembly-spec.md)）；节点不再恒无工具，chat 链路仍不挂工具。**界面段交付（2026-11-29）**：W3–W4 完成，占位已被可编辑画布（拖拽 / 连线 / 保存 / 保存期校验定位）与运行态只读叠加（状态色带与药丸、断线重连校正）取代；任务级见 [I69c tasklist](I69c-agent-orchestration-canvas-tasklist.md)，卡片形态前置见 [I69d tasklist](I69d-agent-orchestration-card-tasklist.md)。
 
 ### 1.3 范围外、界面段与对下游的交付承诺
 
@@ -110,7 +110,7 @@
 |---|---|---|
 | 模板编辑器 | 属界面段 W3（下游规格）；本阶段只交付其前置 | R1 的模板 schema 是它的输入契约；schema 变更只在 R1 内发生并通知下游 |
 | 运行态叠加 | 属界面段 W4（下游规格）；本阶段只交付其前置 | R5 的接缝（命令封装 / 事件订阅 / 键控投影）是它的输入契约 |
-| 画布设施与预设 | W1 / W2（I66 / I68，已交付的**示例模板实现**） | **设施不是「只叠加」**：示例实现缺功能（边几何方向判断 / 反向与上行形状 / 相对位置锚点 / 上行箭头 / 相对外轨参考系 / 多段命中区 / 矩形段表达不了左与上流向），「后继拖到前驱左侧 / 上方就画不出线」，必须补齐；边几何 / 锚点 / 命中 / 边渲染原语 / 连线提交按 [I69c §2.1](./I69c-agent-orchestration-canvas-spec.md) M1–M6 **必须改造**（含渲染原语换 SVG path），其余不改。观测零回归是补功能时的护栏，不是不动设施的理由 |
+| 画布设施与预设 | W1 / W2（I66 / I68，已交付的**示例模板实现**） | **设施不是「只叠加」**：示例实现缺功能（边几何方向判断 / 反向与上行形状 / 相对位置锚点 / 上行箭头 / 相对外轨参考系 / 多段命中区 / 矩形段表达不了左与上流向），「后继拖到前驱左侧 / 上方就画不出线」，必须补齐；边几何 / 锚点 / 命中 / 边渲染原语 / 连线提交按 [I69c §2.1](I69c-agent-orchestration-canvas-spec.md) M1–M6 **必须改造**（含渲染原语换 SVG path），其余不改。观测零回归是补功能时的护栏，不是不动设施的理由 |
 | L3 跨会话 Router | P8.2 / P8.3 | 分层不同（L2 vs L3），互不前置 |
 | 子代理委派节点 | P8.1（暂缓） | 本阶段不提供该节点类别 |
 | 后台任务（关应用后继续跑） | 已不立项（I52-Ext 为关闭记录；P9 不承接） | 本阶段不承诺该能力 |
@@ -128,7 +128,7 @@
 |---|---|---|---|
 | DU 定义与规则 | 本文 §1.4.1–§1.4.5 | DU 切分、自证条件、总结必备项 | 交付结果 |
 | DU 交付结果 | 本文 §1.4.6 台账 | 每个 DU 的已交付 / 未交付、覆盖与未覆盖的 DoD、总结位置 | 任务明细、阶段结论 |
-| 阶段级结论 | [I38 §2](./I38-agent-roadmap.md) P18 行 | 整体完成时回写一次：一句话结论 + 日期 | **不登记任何 DU 明细、不设门禁行** |
+| 阶段级结论 | [I38 §2](../../store/I38-agent-roadmap.md) P18 行 | 整体完成时回写一次：一句话结论 + 日期 | **不登记任何 DU 明细、不设门禁行** |
 
 下游规格（含界面段规格）只提供**验收细则**，不得自行宣布「已交付」「已覆盖某条 DoD」或「阶段完成」——它们能做的只是让本节的某条自证条件可判通过或不通过。
 
@@ -190,28 +190,28 @@
 4. **自证条件逐条结论**（§1.4.3 六条，逐条写通过 / 不通过及依据）；
 5. **回退点与已落库数据处置**（回退到哪、数据留或删、删表是否登记为不可逆）。
 
-> 这份总结按 DU 归档在 tasklist（或随交付的说明），并在 §1.4.6 台账登记「已交付 / 覆盖 DoD / 未覆盖 DoD / 总结位置」三项；**交付是否成立只看本节的六条自证条件与 §1.4.6 的登记，不看任何下游规格的自我结论，也不写进 [I38 §2](./I38-agent-roadmap.md)**。
+> 这份总结按 DU 归档在 tasklist（或随交付的说明），并在 §1.4.6 台账登记「已交付 / 覆盖 DoD / 未覆盖 DoD / 总结位置」三项；**交付是否成立只看本节的六条自证条件与 §1.4.6 的登记，不看任何下游规格的自我结论，也不写进 [I38 §2](../../store/I38-agent-roadmap.md)**。
 
 #### 1.4.6 DU 交付台账（本文唯一 DU 级台账）
 
-**写什么**：每个 DU 一行的交付结果。**不写什么**：任务明细（tasklist）、阶段结论（[I38 §2](./I38-agent-roadmap.md)）、判据细则（§1.4.3）。
+**写什么**：每个 DU 一行的交付结果。**不写什么**：任务明细（tasklist）、阶段结论（[I38 §2](../../store/I38-agent-roadmap.md)）、判据细则（§1.4.3）。
 
 | DU | 状态 | 交付日期 | 覆盖 DoD | 未覆盖 DoD | 功能实现总结 |
 |---|---|---|---|---|---|
-| DU1 | 已交付 | 2026-11-28 | — | DoD1–DoD7 全部（本 DU 不覆盖） | [I69 tasklist §R0](./I69-agent-orchestration-tasklist.md)（含 G12 工具装配收尾补项，同日） |
-| DU2 | 已交付 | 2026-11-28 | — | DoD1–DoD7 全部（本 DU 不覆盖） | [I69 tasklist §R1](./I69-agent-orchestration-tasklist.md) |
-| DU3 | 已交付 | 2026-11-28 | DoD4（部分：重启可读、可审计） | DoD1 / DoD2 / DoD3 / DoD5 / DoD6 / DoD7；DoD4 的取消幂等、成本可按节点归因（留待 DU4 / DU5） | [I69 tasklist §R2](./I69-agent-orchestration-tasklist.md) |
-| DU4 | 已交付 | 2026-11-28 | DoD1 / DoD2 / DoD4（部分：取消幂等） | DoD3 / DoD5 / DoD6 / DoD7；DoD4 的成本可按节点归因（留待 DU5） | [I69 tasklist §R3](./I69-agent-orchestration-tasklist.md) |
-| DU5 | 已交付 | 2026-11-29 | DoD3 / DoD4（至此完整） | DoD1 / DoD2 / DoD5 / DoD6 / DoD7 | [I69 tasklist §R4](./I69-agent-orchestration-tasklist.md) |
-| DU6 | 已交付 | 2026-11-29 | DoD5 | DoD1 / DoD2 / DoD3 / DoD4（已由 DU4 / DU5 覆盖，本 DU 零回归自证）/ DoD6 / DoD7 | [I69 tasklist §R5](./I69-agent-orchestration-tasklist.md) |
-| DU7 | 未交付 | — | — | DoD1–DoD7 全部 | — |
+| DU1 | 已交付 | 2026-11-28 | — | DoD1–DoD7 全部（本 DU 不覆盖） | [I69 tasklist §R0](I69-agent-orchestration-tasklist.md)（含 G12 工具装配收尾补项，同日） |
+| DU2 | 已交付 | 2026-11-28 | — | DoD1–DoD7 全部（本 DU 不覆盖） | [I69 tasklist §R1](I69-agent-orchestration-tasklist.md) |
+| DU3 | 已交付 | 2026-11-28 | DoD4（部分：重启可读、可审计） | DoD1 / DoD2 / DoD3 / DoD5 / DoD6 / DoD7；DoD4 的取消幂等、成本可按节点归因（留待 DU4 / DU5） | [I69 tasklist §R2](I69-agent-orchestration-tasklist.md) |
+| DU4 | 已交付 | 2026-11-28 | DoD1 / DoD2 / DoD4（部分：取消幂等） | DoD3 / DoD5 / DoD6 / DoD7；DoD4 的成本可按节点归因（留待 DU5） | [I69 tasklist §R3](I69-agent-orchestration-tasklist.md) |
+| DU5 | 已交付 | 2026-11-29 | DoD3 / DoD4（至此完整） | DoD1 / DoD2 / DoD5 / DoD6 / DoD7 | [I69 tasklist §R4](I69-agent-orchestration-tasklist.md) |
+| DU6 | 已交付 | 2026-11-29 | DoD5 | DoD1 / DoD2 / DoD3 / DoD4（已由 DU4 / DU5 覆盖，本 DU 零回归自证）/ DoD6 / DoD7 | [I69 tasklist §R5](I69-agent-orchestration-tasklist.md) |
+| DU7 | 已交付 | 2026-11-29 | DoD7 | DoD1 / DoD2 / DoD3 / DoD4 / DoD5 / DoD6（已由 DU3–DU6 覆盖，本 DU 零回归自证） | [I69c tasklist §W3a–W4b](I69c-agent-orchestration-canvas-tasklist.md)（卡片形态前置见 [I69d tasklist](I69d-agent-orchestration-card-tasklist.md)） |
 
 **填写规则**：
 
 1. 「状态」只有两值：`未交付` / `已交付`；`已交付` 必须同时填交付日期与总结位置。
 2. 「未覆盖 DoD」逐条列出，不写区间、不省略；未交付 DU 的「覆盖 DoD」写 `—`，不得留空让读者猜。
 3. 一个 DoD 由多个 DU 分段覆盖时（如 DoD4），每行的「未覆盖」只写该 DU 尚未覆盖的子项，全部子项覆盖后该 DoD 才在该行记为已覆盖。
-4. 阶段级结论由本台账**汇总得出，但只在整体完成时回写一次**：DoD1–DoD7 全被某个 `已交付` 行覆盖 → 在 [I38 §2](./I38-agent-roadmap.md) P18 行写 `✅ 已完成` + 日期；未整体完成期间 I38 §2 保持原状态不动，**不写缺项明细、不出现 DU 编号**——缺项只看本台账。
+4. 阶段级结论由本台账**汇总得出，但只在整体完成时回写一次**：DoD1–DoD7 全被某个 `已交付` 行覆盖 → 在 [I38 §2](../../store/I38-agent-roadmap.md) P18 行写 `✅ 已完成` + 日期；未整体完成期间 I38 §2 保持原状态不动，**不写缺项明细、不出现 DU 编号**——缺项只看本台账。
 5. 回退一个 DU 时把该行改回 `未交付` 并在「未覆盖 DoD」恢复原值，已落库数据处置写进总结（C9）。
 
 ---
@@ -264,7 +264,7 @@
 
 > 本表是缺口处置的唯一来源：不允许出现「未列出、交给下游规格」的缺口；新增缺口先在此登记处置，再决定是否开新波次。
 >
-> **G12 登记说明（2026-11-28）**：R0 首交付时 `launch_turn` 把 `tool_config` 固定为 `None`、`tool_exec` 传 `None`，编排节点因此恒无工具，与同会话手动发送不一致。缺口根因是工具装配内联在 `send_agent_message`、未提取为可复用入口，**不是编排层缺少工具能力**；处置为在工具侧提取唯一装配入口、编排层只传会话归属，不改变 R0 的波次、前置与既有退出条件，按 §1.4.2「同一 DU 内分批合入」记作 DU1 同波补项。细则见 [I69f](./I69f-agent-orchestration-tool-assembly-spec.md)。
+> **G12 登记说明（2026-11-28）**：R0 首交付时 `launch_turn` 把 `tool_config` 固定为 `None`、`tool_exec` 传 `None`，编排节点因此恒无工具，与同会话手动发送不一致。缺口根因是工具装配内联在 `send_agent_message`、未提取为可复用入口，**不是编排层缺少工具能力**；处置为在工具侧提取唯一装配入口、编排层只传会话归属，不改变 R0 的波次、前置与既有退出条件，按 §1.4.2「同一 DU 内分批合入」记作 DU1 同波补项。细则见 [I69f](I69f-agent-orchestration-tool-assembly-spec.md)。
 
 ---
 
@@ -279,7 +279,7 @@
 | 不交付 | 落库、并行、条件边、HITL、预算、任何 DTO / 命令 / 事件 |
 | 前置 | 无波次前置。**开工检查**：① 建立 P18 tasklist 并登记 R0–R5；② 记录契约基线（`npm run contract:check` 幂等）作为零 diff 起点；③ 确认改动面 `src-tauri/src/cmd/agent/mod.rs` 与在途阶段无文件交叠，有交叠先对齐合入顺序 |
 | 退出条件 | ① 两节点串行 run 跑完且节点状态正确；② 全仓无第二个 turn 发射点；③ crate 依赖图无宿主 / UI 框架；④ 宿主拒绝并发时节点标失败、run 不挂死；⑤ 编排层 panic 不影响 turn 终态；⑥ 契约文件零 diff；⑦ 编排节点与手动发送使用同一工具装配入口、节点实际带工具；chat 链路仍不挂工具（零回归） |
-| 收尾补项（2026-11-28） | G12：提取宿主侧工具装配唯一入口（有效配置 = 会话持久值 ?? 模式初始值 ?? 契约缺省），`send_agent_message` 与 `launch_turn` 共用；编排层只传会话归属（`conversation_id` 与节点既有 `mode_id`），不读工具清单、不做可用性判断。补项后重跑退出条件①–⑦，零契约 diff。细则见 [I69f](./I69f-agent-orchestration-tool-assembly-spec.md) |
+| 收尾补项（2026-11-28） | G12：提取宿主侧工具装配唯一入口（有效配置 = 会话持久值 ?? 模式初始值 ?? 契约缺省），`send_agent_message` 与 `launch_turn` 共用；编排层只传会话归属（`conversation_id` 与节点既有 `mode_id`），不读工具清单、不做可用性判断。补项后重跑退出条件①–⑦，零契约 diff。细则见 [I69f](I69f-agent-orchestration-tool-assembly-spec.md) |
 | 回退点 | 整个 crate 删除即可回退；无 schema、无 wire、无迁移 |
 
 ### 4.2 R1 模板 schema v1 与保存期校验
@@ -412,12 +412,12 @@ R5 ─────────────────────────�
 
 ## 8 维护规则
 
-1. **进度按粒度分处**：阶段级由本文自行判定，整体完成时只回写 [I38 §2](./I38-agent-roadmap.md) 一句话结论（不出现 DU 编号）；DU 级只写本文 §1.4.6 台账；任务级只在 tasklist 勾选。三者不得互相登记。
+1. **进度按粒度分处**：阶段级由本文自行判定，整体完成时只回写 [I38 §2](../../store/I38-agent-roadmap.md) 一句话结论（不出现 DU 编号）；DU 级只写本文 §1.4.6 台账；任务级只在 tasklist 勾选。三者不得互相登记。
 2. **新增 / 合并波次**：先改 §3 波次表与 §4（并同步 §3.1 缺口处置）；§3 的行只写 §1.2.1 那 6 列，细则进 §4；若波次变化由契约变化引起，同步下游规格的约束与判据；禁止先写代码后补波次。界面段 W3 / W4 的波次变更属下游规格，本文只同步 §1.0 / §1.2 / §1.3 / §5 的前置与承诺行。**波次变化不回写 I38**：I38 §3 的 P18 依赖行是静态登记，只有整体完成时才回写 I38 §2 一行（第 7 条）。
 3. **波次编号不复用**：R0–R5 是阶段内编号，与 I38 的 P0–P18 同形易混；跨文档引用一律写「P18-R3」。
 4. **R0–R5 退出条件只在本文定义**：下游规格的验收条款必须对齐本文的退出条件，不得另立与之冲突的编号；界面段（W3 / W4）的波次级门禁属下游规格，只须对齐 DoD7。
 5. **依赖方向单向**：本文是下游规格（含界面段规格）的顺序来源；本文不引用其条款编号，也不以其判定作为本文波次 / 门禁 / DoD 的依据。下游规格新增或调整时只改自身，不回写本文。
 6. **管理范围变更**：本文新增或删减管理项时，同步更新头部「本文管理 / 本文不管理」两行。
-7. **门禁与阶段收口都由本文自行管理**：DoD（§1.1）、波次退出条件（§4）与门禁汇总（§6）的判定权全在本文，**I38 不设 P18 门禁行**。每个 DU 交付时按 §1.4.5 的功能实现总结在 §1.4.6 台账登记（未覆盖项显式列出，不得默认视为完成），**不在 [I38 §2](./I38-agent-roadmap.md) 登记任何 DU 明细**。I69 **整体完成**（DoD1–DoD7 全部被已交付 DU 覆盖）时，**只回写 I38 §2 的 P18 行状态一条**（`✅ 已完成` + 日期），不改 I38 其它任何位置；未整体完成期间 I38 §2 保持原状态不动，也不在 I38 出现 DU 编号或缺项明细。整体完成后本文与 I69a / I69b 及界面段规格移入 `docs/achievement/` 待归档、tasklist 归档。
-8. **承接清单同批次同步**：阶段内任一上游卷新增或修改冻结项（不变量、决议、常量、判据）时，必须在**同一批次**更新上游卷（[I69a](./I69a-agent-orchestration-base-spec.md) 起）的承接清单 / 常量表与对应下游卷的「上游承接清单」附录；缺落点视为成果丢失，该卷不得标记为可实施。本规则不改变第 5 条的单向依赖：同步方向仍是上游 → 下游。
-9. **DU 划分变更**：DU 只是交付切分，改 DU 时同步 §1.4.1 表与 §1.4.6 台账（两处必须同批改），**不得**借 DU 变更改动 §3 波次表、§4 退出条件或 §2 波次约束，也**不得**把 DU 明细写进 [I38 §2](./I38-agent-roadmap.md)；DU 编号同波次编号一样不复用。
+7. **门禁与阶段收口都由本文自行管理**：DoD（§1.1）、波次退出条件（§4）与门禁汇总（§6）的判定权全在本文，**I38 不设 P18 门禁行**。每个 DU 交付时按 §1.4.5 的功能实现总结在 §1.4.6 台账登记（未覆盖项显式列出，不得默认视为完成），**不在 [I38 §2](../../store/I38-agent-roadmap.md) 登记任何 DU 明细**。I69 **整体完成**（DoD1–DoD7 全部被已交付 DU 覆盖）时，**只回写 I38 §2 的 P18 行状态一条**（`✅ 已完成` + 日期），不改 I38 其它任何位置；未整体完成期间 I38 §2 保持原状态不动，也不在 I38 出现 DU 编号或缺项明细。
+8. **承接清单同批次同步**：阶段内任一上游卷新增或修改冻结项（不变量、决议、常量、判据）时，必须在**同一批次**更新上游卷（[I69a](I69a-agent-orchestration-base-spec.md) 起）的承接清单 / 常量表与对应下游卷的「上游承接清单」附录；缺落点视为成果丢失，该卷不得标记为可实施。本规则不改变第 5 条的单向依赖：同步方向仍是上游 → 下游。
+9. **DU 划分变更**：DU 只是交付切分，改 DU 时同步 §1.4.1 表与 §1.4.6 台账（两处必须同批改），**不得**借 DU 变更改动 §3 波次表、§4 退出条件或 §2 波次约束，也**不得**把 DU 明细写进 [I38 §2](../../store/I38-agent-roadmap.md)；DU 编号同波次编号一样不复用。

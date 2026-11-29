@@ -8,15 +8,15 @@
 
 | 域 | 内容 | 文件数 |
 |---|---|---|
-| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器、工具临时区所有者、后台任务关闭记录 | 86 |
+| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器、工具临时区所有者、后台任务关闭记录、编排层 P18、用户拒绝审批提示 | 96 |
 | [vault/](./vault/) | 密码箱：密钥体系、条目加密、同步、审计、生物识别、恢复与 IPC 契约、审计摄取 | 39 |
 | [chat/](./chat/) | 对话与消息链路：服务拆分、流事件、历史、分支、重试、附件/多模态、截图提问、Token Usage、对话视图区域化与滚动 | 36 |
 | [ui/](./ui/) | Orb、主窗口与 mini 模式、设置系统、i18n、Mascot、时钟与布局、观测画布与存储管理器、Provider 设置页、存储条目统计/目录/管理弹窗、Orb 引擎几何、派生缓存整目录清空 | 54 |
-| [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没、启动分层、可选功能二进制编译、串口调试特性、受管目录配置基根、应用启动分析 | 51 |
+| [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没、启动分层、可选功能二进制编译、串口调试特性、受管目录配置基根、应用启动分析、可切分性优化 | 53 |
 
 ## 文档清单
 
-### agent/ (86)
+### agent/ (96)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -106,6 +106,16 @@
 | [`I76-process-resource-monitor-tasklist.md`](./agent/I76-process-resource-monitor-tasklist.md) | store | I76 — 进程资源监视任务清单 |
 | [`I77-tool-scratch-owner-spec.md`](./agent/I77-tool-scratch-owner-spec.md) | store | I77 — 工具临时区所有者与用户清空规格 |
 | [`I52-ext-background-task.md`](./agent/I52-ext-background-task.md) | store | I52-Ext — P14 阶段扩展：后台任务改动面（已关闭，不立项） |
+| [`I69-agent-orchestration-roadmap.md`](./agent/I69-agent-orchestration-roadmap.md) | store | I69 — 编排层 P18 波次路线图 |
+| [`I69-agent-orchestration-tasklist.md`](./agent/I69-agent-orchestration-tasklist.md) | store | I69 — 编排层 P18 任务清单 |
+| [`I69a-agent-orchestration-base-spec.md`](./agent/I69a-agent-orchestration-base-spec.md) | store | I69a — 编排层语义与结构规格 |
+| [`I69b-agent-orchestration-contract-spec.md`](./agent/I69b-agent-orchestration-contract-spec.md) | store | I69b — 编排层对外契约与前端接缝规格 |
+| [`I69c-agent-orchestration-canvas-spec.md`](./agent/I69c-agent-orchestration-canvas-spec.md) | store | I69c — 编排画布界面段规格（W3 / W4） |
+| [`I69c-agent-orchestration-canvas-tasklist.md`](./agent/I69c-agent-orchestration-canvas-tasklist.md) | store | I69c — 编排画布界面段任务清单 |
+| [`I69d-agent-orchestration-card-spec.md`](./agent/I69d-agent-orchestration-card-spec.md) | store | I69d — 编排卡片形态规格 |
+| [`I69d-agent-orchestration-card-tasklist.md`](./agent/I69d-agent-orchestration-card-tasklist.md) | store | I69d — 编排卡片形态任务清单 |
+| [`I69f-agent-orchestration-tool-assembly-spec.md`](./agent/I69f-agent-orchestration-tool-assembly-spec.md) | store | I69f — 编排节点工具装配规格 |
+| [`quicktask-user-rejection-nudge-spec.md`](./agent/quicktask-user-rejection-nudge-spec.md) | store | quicktask — 用户拒绝审批后不再直接停轮 |
 
 ### vault/ (39)
 
@@ -251,7 +261,7 @@
 | [`I86-orb-engine-driven-geometry-tasklist.md`](./ui/I86-orb-engine-driven-geometry-tasklist.md) | store | I86 — Orb 引擎驱动几何任务清单 |
 | [`quicktask-derived-cache-full-clear-spec.md`](./ui/quicktask-derived-cache-full-clear-spec.md) | store | quicktask — 派生缓存改为整目录清空（PDF 文本侧车） |
 
-### infra/ (51)
+### infra/ (53)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -306,3 +316,5 @@
 | [`I84-managed-root-config-base-spec.md`](./infra/I84-managed-root-config-base-spec.md) | store | I84 — 受管目录配置基根规格 |
 | [`I84-managed-root-config-base-tasklist.md`](./infra/I84-managed-root-config-base-tasklist.md) | store | I84 — 受管目录配置基根任务清单 |
 | [`APP-STARTUP-ANALYSIS.md`](./infra/APP-STARTUP-ANALYSIS.md) | analysis | 应用启动链路分析（时点快照，已由 I75 启动分层规格承接） |
+| [`I82-slicability-optimization-spec.md`](./infra/I82-slicability-optimization-spec.md) | store | I82 — 可切分性优化规格（文案 / 注册表 / crate / 命令层边界） |
+| [`I82-slicability-optimization-tasklist.md`](./infra/I82-slicability-optimization-tasklist.md) | store | I82 — 可切分性优化任务清单 |
