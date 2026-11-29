@@ -350,7 +350,7 @@ describe("non-card objects (OC13)", () => {
     return { id, from: "n1", to: "n2", condition };
   }
 
-  it("maps endpoints directly and never emits an outer track", () => {
+  it("derives the route from the relative position of the two boxes (M1)", () => {
     const horizontal = orchEdgeOf(edgeOf("always"), from, to);
     expect(horizontal).toEqual({
       id: "e1",
@@ -366,6 +366,16 @@ describe("non-card objects (OC13)", () => {
       { x: 0, y: 500, w: 300, h: 360 },
     );
     expect(vertical.route).toBe("vertical");
+
+    const left = orchEdgeOf(edgeOf("always"), to, from);
+    expect(left.route).toBe("outer-track");
+
+    const above = orchEdgeOf(
+      edgeOf("always"),
+      { x: 0, y: 500, w: 300, h: 360 },
+      { x: 0, y: 0, w: 300, h: 360 },
+    );
+    expect(above.route).toBe("outer-track");
   });
 
   it("generates condition labels only for onSuccess and onFailure", () => {

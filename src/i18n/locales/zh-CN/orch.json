@@ -53,8 +53,126 @@
   },
   "edge": {
     "cond": {
+      "always": "始终",
       "onSuccess": "成功",
       "onFailure": "失败"
+    }
+  },
+  "palette": {
+    "title": "放置栏"
+  },
+  "toolbar": {
+    "templates": "模板",
+    "noTemplate": "暂无模板",
+    "runs": "运行记录",
+    "noRun": "编辑态",
+    "name": "名称",
+    "namePlaceholder": "模板名称",
+    "save": "保存",
+    "saveFailed": "保存失败",
+    "issueCount": "{{count}} 项待修",
+    "discard": "丢弃改动",
+    "discardConfirm": "丢弃未保存的改动？",
+    "discardOk": "丢弃",
+    "discardCancel": "继续编辑",
+    "status": {
+      "loading": "加载中",
+      "clean": "已保存",
+      "dirty": "未保存改动",
+      "saving": "保存中",
+      "invalid": "待修正"
+    }
+  },
+  "panel": {
+    "empty": "选中卡片或连线后可编辑",
+    "title": "标题",
+    "titlePlaceholder": "留空则用类别默认名",
+    "params": "参数",
+    "content": "内容",
+    "contentPlaceholder": "本轮发送的内容",
+    "mode": "模式",
+    "provider": "供应商",
+    "model": "模型",
+    "inherit": "会话当前值",
+    "condition": "条件",
+    "from": "起点",
+    "to": "终点",
+    "hitlHint": "人工介入卡片没有参数，运行时等待决策。",
+    "unknownKind": "未知节点类别，只能编辑标题。"
+  },
+  "template": {
+    "unnamed": "未命名模板",
+    "defaultName": "新模板"
+  },
+  "issue": {
+    "title": "校验问题",
+    "kind": {
+      "duplicateId": "重复 id",
+      "danglingEdge": "悬空边",
+      "cycle": "存在环",
+      "missingRequiredParams": "缺必填参数",
+      "unknownNodeKind": "未知节点类别",
+      "conditionKindMismatch": "条件与类别不匹配",
+      "groupReferencesUnknownNode": "分组引用不存在的节点",
+      "emptyGroup": "空分组",
+      "duplicateGroup": "分组 id / 标题重复",
+      "nodeInMultipleGroups": "节点属于多个分组"
+    }
+  },
+  "page": {
+    "empty": "暂无编排内容",
+    "noTemplates": "还没有模板",
+    "newTemplate": "新建模板",
+    "loadFailed": "模板加载失败"
+  },
+  "runPanel": {
+    "formTitle": "发起运行",
+    "template": "模板",
+    "origin": "来源会话",
+    "originPlaceholder": "选择来源会话",
+    "originRequired": "请选择来源会话",
+    "originEmpty": "没有可选的会话",
+    "originLoadFailed": "来源会话加载失败，重新展开下拉可重试",
+    "originHint": "运行从所选会话派生；列表展开时才加载，可搜索",
+    "wallClock": "墙钟上限（分钟）",
+    "maxNodes": "节点上限",
+    "maxParallel": "并行上限",
+    "budgetPlaceholder": "未配置",
+    "budgetInvalid": "须为大于 0 的整数（0 不是未配置）",
+    "start": "发起",
+    "startFailed": "发起失败",
+    "overviewTitle": "当前运行",
+    "noRun": "未选中运行",
+    "nodesProgress": "已完成 {{finished}} / {{total}}",
+    "budgetsLine": "预算：墙钟 {{wallClock}} · 节点 {{maxNodes}} · 并行 {{maxParallel}}",
+    "wallClockValue": "{{value}} 分钟",
+    "unset": "未配置",
+    "cancel": "取消运行",
+    "cancelConfirm": "确定取消这次运行？",
+    "cancelOk": "取消运行",
+    "cancelDismiss": "返回",
+    "cancelDone": "已取消",
+    "cancelFailed": "取消失败",
+    "reconcile": "校正视图",
+    "reconcileHint": "视图与台账不一致，可重新对齐",
+    "reconcileDone": "已校正",
+    "reconcileFailed": "校正失败",
+    "gateTitle": "等待人工决策",
+    "gateNoNote": "无备注",
+    "gateApprove": "通过",
+    "gateReject": "拒绝",
+    "gateFailed": "决策提交失败"
+  },
+  "run": {
+    "loadFailed": "运行记录加载失败",
+    "state": {
+      "pending": "待发起",
+      "running": "进行中",
+      "waiting": "等待中",
+      "finished": "已完成",
+      "failed": "失败",
+      "cancelled": "已取消",
+      "orphaned": "已失联"
     }
   }
 }

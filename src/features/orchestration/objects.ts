@@ -1,4 +1,5 @@
 import type { I18nPath } from "@/i18n";
+import { routeOf } from "../canvas/geometry";
 import type {
   CanvasBox,
   CanvasEdgeView,
@@ -25,19 +26,22 @@ function centerOf(box: CanvasBox): { x: number; y: number } {
 }
 
 /**
- * 边（I69d §5.1）：端点节点级直映射；路由只取 `horizontal` / `vertical`——
- * 模板是 DAG，无回边，不产出 `outer-track`。编辑态 `phase` 恒 `idle`。
+ * 边（I69d §5.1）：端点节点级直映射；路由按两端盒子相对位置派生（M1）——
+ * 模板是 DAG，正常只出 `horizontal` / `vertical`；用户把后继拖到前驱左侧 / 上方时
+ * 由 `routeOf` 转 `outer-track`，保证几何段长非负。编辑态 `phase` 恒 `idle`。
  */
 export function orchEdgeOf(
   edge: WorkflowEdge,
   from: CanvasBox,
   to: CanvasBox,
 ): CanvasEdgeView {
-  const a = centerOf(from);
-  const b = centerOf(to);
-  const route =
-    Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? "horizontal" : "vertical";
-  return { id: edge.id, from: edge.from, to: edge.to, route, phase: "idle" };
+  return {
+    id: edge.id,
+    from: edge.from,
+    to: edge.to,
+    route: routeOf(from, to),
+    phase: "idle",
+  };
 }
 
 /**
