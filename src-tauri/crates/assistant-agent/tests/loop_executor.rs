@@ -207,6 +207,7 @@ fn ok_result(call_id: &str, tool: &str, content: &str) -> ToolExecResult {
         is_error: false,
         stage: ToolStage::Execute,
         error_kind: None,
+        rejected_by_user: false,
         confirmation_wait_ms: None,
     }
 }
@@ -225,6 +226,20 @@ fn err_result(
         is_error: true,
         stage,
         error_kind: kind,
+        rejected_by_user: false,
+        confirmation_wait_ms: None,
+    }
+}
+
+fn rejected_result(call_id: &str, tool: &str, reason: &str) -> ToolExecResult {
+    ToolExecResult {
+        call_id: call_id.to_string(),
+        tool_name: tool.to_string(),
+        content: format!("rejected by user: {}", reason),
+        is_error: true,
+        stage: ToolStage::Gateway,
+        error_kind: Some(ToolErrorClass::Denied),
+        rejected_by_user: true,
         confirmation_wait_ms: None,
     }
 }
@@ -855,6 +870,74 @@ async fn a5_permission_denied_halts_immediately() {
     assert_eq!(
         run.outcome.text,
         "工具 echo 连续失败 1 次，已停止本轮：denied"
+    );
+}
+
+#[tokio::test]
+async fn user_rejection_nudges_and_turn_continues() {
+    let run = run_loop(
+        LoopArgs::new(vec![
+            tool_call_script("call-1", "echo", "{\"q\":\"a\"}"),
+            ScriptedResponse::text(&["recovered"]),
+        ])
+        .with_tools(vec![echo_tool()])
+        .with_results(vec![rejected_result("call-1", "echo", "别写这个文件")]),
+    )
+    .await;
+
+    assert_eq!(run.outcome.status, TurnStatus::Completed);
+    assert_eq!(run.outcome.text, "recovered");
+    assert_eq!(run.outcome.iterations, 2, "用户拒绝后必须再给模型一次机会");
+
+    let replay = run.replay();
+    let tools = tool_rows(&replay);
+    assert_eq!(tools.len(), 1);
+    assert!(tools[0].is_error, "拒绝结果以 is_error 回填");
+    assert!(
+        tools[0].content.contains("别写这个文件"),
+        "拒绝理由必须回填给模型：{}",
+        tools[0].content
+    );
+
+    let last = last_user_contents(&run.requests());
+    assert!(
+        last[1].contains("用户拒绝了工具 echo"),
+        "nudge 只进第 2 次请求：{}",
+        last[1]
+    );
+    assert!(
+        last[1].contains("不要重试同一目标"),
+        "nudge 必须要求换做法：{}",
+        last[1]
+    );
+}
+
+#[tokio::test]
+async fn second_user_rejection_halts_with_user_summary() {
+    let run = run_loop(
+        LoopArgs::new(vec![
+            tool_call_script("call-1", "echo", "{\"q\":\"a\"}"),
+            tool_call_script("call-2", "echo", "{\"q\":\"a\"}"),
+        ])
+        .with_tools(vec![echo_tool()])
+        .with_results(vec![
+            rejected_result("call-1", "echo", "别写这个文件"),
+            rejected_result("call-2", "echo", "还是不行"),
+        ]),
+    )
+    .await;
+
+    assert_eq!(run.outcome.status, TurnStatus::Failed);
+    assert_eq!(run.outcome.iterations, 2);
+    assert_eq!(
+        run.outcome.error,
+        Some(TurnError::NoProgress {
+            reason: "你已拒绝工具 echo 的调用 2 次，本轮到此结束。".to_string()
+        })
+    );
+    assert_eq!(
+        run.outcome.text,
+        "你已拒绝工具 echo 的调用 2 次，本轮到此结束。"
     );
 }
 

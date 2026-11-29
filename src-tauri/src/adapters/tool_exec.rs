@@ -270,6 +270,7 @@ impl PipelineToolExecution {
             is_error: !outcome.result.ok,
             stage: into_stage(outcome.stage),
             error_kind: outcome.result.error_kind.map(into_error_class),
+            rejected_by_user: outcome.rejected_by_user,
             confirmation_wait_ms,
         }
     }

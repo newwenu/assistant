@@ -72,6 +72,7 @@ pub(super) fn not_executed(calls: &[FinalizedToolCall], content: &str) -> Vec<To
             is_error: true,
             stage: ToolStage::Gateway,
             error_kind: Some(ToolErrorClass::Denied),
+            rejected_by_user: false,
             confirmation_wait_ms: None,
         })
         .collect()

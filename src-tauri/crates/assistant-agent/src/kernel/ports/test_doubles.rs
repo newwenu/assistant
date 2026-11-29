@@ -370,6 +370,7 @@ impl ToolExecutionPort for ScriptedToolExec {
                         is_error: true,
                         stage: ToolStage::Gateway,
                         error_kind: Some(ToolErrorClass::Denied),
+                        rejected_by_user: false,
                         confirmation_wait_ms: None,
                     };
                 }
@@ -380,6 +381,7 @@ impl ToolExecutionPort for ScriptedToolExec {
                     is_error: false,
                     stage: ToolStage::Execute,
                     error_kind: None,
+                    rejected_by_user: false,
                     confirmation_wait_ms: None,
                 }
             })
