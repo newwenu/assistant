@@ -167,6 +167,7 @@ vault = [
     "dep:assistant-vault",
     "dep:assistant-sync",
     "dep:assistant-security",
+    "dep:csv",
 ]
 timekeeper = ["dep:assistant-clock"]
 serial_debug = ["dep:assistant-serial"]
@@ -197,7 +198,7 @@ async-trait = { workspace = true }
 futures = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
-csv = { workspace = true }
+csv = { workspace = true, optional = true }
 # 截屏（I35）：抓帧后端 + 裁剪/编码直接使用 RgbaImage / crop_imm / PngEncoder / JpegEncoder
 xcap = { workspace = true }
 image = { workspace = true }
