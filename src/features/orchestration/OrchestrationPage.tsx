@@ -1,4 +1,5 @@
-import { App, Button, Empty, Input, Select, Spin } from "antd";
+import { App, Button, Dropdown, Empty, Input, Select, Spin } from "antd";
+import type { MenuProps } from "antd";
 import {
   useCallback,
   useEffect,
@@ -28,6 +29,11 @@ import {
   DOCK_MARGIN,
   DockPanel,
 } from "@/features/dock/DockPanel";
+import {
+  DEFAULT_DOCK_VIEW,
+  loadDockView,
+  saveDockView,
+} from "@/features/dock/viewPrefs";
 import type {
   DockArea as DockAreaName,
   DockMode,
@@ -329,28 +335,30 @@ export function OrchestrationPage() {
   const [trashActive, setTrashActive] = useState(false);
   /** 放置栏拖出会话：条目越过阈值后交给视口接管指针（I89 U10）。 */
   const [paletteDrag, setPaletteDrag] = useState<PaletteDragOut | null>(null);
+  /** 视图记忆只在首次挂载读一次，之后由「记住视图」开关决定是否写回（I89 J24）。 */
+  const [viewInit] = useState(loadDockView);
+  const [rememberView, setRememberView] = useState(viewInit.remember);
   /** 放置栏形态、所属区域与悬浮位移由页面持有，面板壳只做展示（I89 J1 / S5）。 */
   const [paletteDock, setPaletteDock] = useState<PanelDockState>({
-    mode: "floating",
-    area: "left",
+    ...viewInit.palette,
     offset: { x: DOCK_MARGIN, y: DOCK_MARGIN },
   });
   /** 折叠是区域属性：空区域折叠状态也保留，面板移入后立即生效（I89 T3）。 */
   const [areaCollapsed, setAreaCollapsed] = useState<
     Record<DockAreaName, boolean>
-  >({ left: false, right: false, bottom: false });
+  >({ ...viewInit.collapsed });
   /** 参数面板：默认停靠右区域；悬浮时与其它面板互斥（I89 S5 / J10）。 */
   const [paramDock, setParamDock] = useState<PanelDockState>({
-    mode: "docked",
-    area: "right",
+    ...viewInit.param,
     offset: { x: DOCK_MARGIN, y: DOCK_MARGIN },
   });
   /** 汇总列表：默认停靠底区域；列表清空即整体不渲染（P4）。 */
   const [issueDock, setIssueDock] = useState<PanelDockState>({
-    mode: "docked",
-    area: "bottom",
+    ...viewInit.issue,
     offset: { x: DOCK_MARGIN, y: DOCK_MARGIN },
   });
+  /** 恢复默认视图的令牌：变化即让画布回到基线视口（I89 J24 / A19）。 */
+  const [viewReset, setViewReset] = useState<{ token: number } | null>(null);
 
   const providers = useProviderStore((store) => store.providers);
   const loadProviders = useProviderStore((store) => store.loadProviders);
@@ -864,6 +872,63 @@ export function OrchestrationPage() {
     [dockFloatingOthers],
   );
 
+  /**
+   * 恢复默认视图：三块面板回默认归属、区域全部展开、画布回基线视口（I89 J24）。
+   * 只回视图，不动草稿与选中，也不关掉「记住视图」——后者是偏好，不是视图。
+   */
+  const restoreDefaultView = useCallback(() => {
+    const offset = { x: DOCK_MARGIN, y: DOCK_MARGIN };
+    setPaletteDock({ ...DEFAULT_DOCK_VIEW.palette, offset });
+    setParamDock({ ...DEFAULT_DOCK_VIEW.param, offset });
+    setIssueDock({ ...DEFAULT_DOCK_VIEW.issue, offset });
+    setAreaCollapsed({ ...DEFAULT_DOCK_VIEW.collapsed });
+    setViewReset((prev) => ({ token: (prev?.token ?? 0) + 1 }));
+  }, []);
+
+  /** 视图菜单：一项记忆开关 + 一项恢复默认（I89 J24）。 */
+  const viewMenu = useMemo<MenuProps>(
+    () => ({
+      items: [
+        { key: "remember", label: t("orch.view.remember") },
+        { type: "divider" },
+        { key: "reset", label: t("orch.view.reset") },
+      ],
+      selectable: true,
+      selectedKeys: rememberView ? ["remember"] : [],
+      onClick: ({ key }) => {
+        if (key === "remember") {
+          setRememberView((value) => !value);
+          return;
+        }
+        if (key === "reset") restoreDefaultView();
+      },
+    }),
+    [rememberView, restoreDefaultView, t],
+  );
+
+  /**
+   * 视图记忆写回：只跟随「归属」与折叠，拖动中的位移变化不写盘（I89 J24）。
+   * 开关关闭时也写一份 `remember: false`，下次进入才不会捡回旧布局。
+   */
+  useEffect(() => {
+    saveDockView({
+      remember: rememberView,
+      palette: { mode: paletteDock.mode, area: paletteDock.area },
+      param: { mode: paramDock.mode, area: paramDock.area },
+      issue: { mode: issueDock.mode, area: issueDock.area },
+      collapsed: areaCollapsed,
+    });
+  }, [
+    rememberView,
+    paletteDock.mode,
+    paletteDock.area,
+    paramDock.mode,
+    paramDock.area,
+    issueDock.mode,
+    issueDock.area,
+    areaCollapsed,
+  ]);
+
   const handleIssueArea = useCallback((area: DockAreaName) => {
     setIssueDock((prev) => (prev.area === area ? prev : { ...prev, area }));
   }, []);
@@ -898,9 +963,8 @@ export function OrchestrationPage() {
       bottom: null,
     };
     const hosts =
-      bodyRef.current?.querySelectorAll<HTMLElement>(
-        '[data-dock-area-host="true"]',
-      ) ?? [];
+      bodyRef.current?.querySelectorAll<HTMLElement>("[data-dock-area-host]") ??
+      [];
     for (const host of hosts) {
       const name = host.dataset.dockArea;
       if (name === "left" || name === "right" || name === "bottom") {
@@ -1605,6 +1669,11 @@ export function OrchestrationPage() {
         >
           {t("orch.toolbar.discard")}
         </Button>
+        <Dropdown menu={viewMenu} trigger={["click"]} placement="bottomRight">
+          <Button size="small" aria-haspopup="menu">
+            {t("orch.view.menu")}
+          </Button>
+        </Dropdown>
       </div>
 
       <div className={styles.body} ref={bodyRef}>
@@ -1634,6 +1703,7 @@ export function OrchestrationPage() {
             paletteDrag={paletteDrag}
             onPaletteDragDone={handlePaletteDragDone}
             focusRequest={focusRequest}
+            resetRequest={viewReset}
             trashRef={paletteTrashRef}
             onTrashHover={setTrashActive}
             onDropCard={handleDropCard}
@@ -1648,7 +1718,6 @@ export function OrchestrationPage() {
           labels={areaLabels.right}
           onCollapsed={handleRightCollapsed}
         >
-          {paletteDocked && paletteDock.area === "right" ? paletteNode : null}
           <RunPanel
             templateId={draft.id}
             templates={templates ?? []}
@@ -1663,6 +1732,7 @@ export function OrchestrationPage() {
               void resolveGate(nodeId, proceed)
             }
           />
+          {paletteDocked && paletteDock.area === "right" ? paletteNode : null}
           {paramDocked && paramDock.area === "right" ? paramNode : null}
           {issueDocked && issueDock.area === "right" ? issueNode : null}
         </DockArea>

@@ -166,6 +166,8 @@ export interface CanvasViewportProps {
   onPaletteDragDone?: () => void;
   /** 汇总列表点击定位：把目标盒子平移到视口中心（只改视口平移，不改缩放）。 */
   focusRequest?: CanvasFocusRequest | null;
+  /** 恢复默认视图：令牌变化即回到 `initialViewport` 基线（I89 J24）。 */
+  resetRequest?: { token: number } | null;
   /** 放置栏拖入时的落点预览框尺寸；省略则取观测栅格单元。 */
   dropPreviewSize?: { w: number; h: number };
   /** 回收区根节点：卡片拖到其矩形内松手即删除（I89 U7 / U9）。 */
@@ -226,6 +228,7 @@ export function CanvasViewport({
   onPaletteDragDone,
   dropPreviewSize = { w: CANVAS_METRICS.cellW, h: CANVAS_METRICS.cellH },
   focusRequest = null,
+  resetRequest = null,
   trashRef,
   onTrashHover,
   onEditResult,
@@ -1297,6 +1300,14 @@ export function CanvasViewport({
     // 只认令牌变化：视口状态与提交函数不进依赖，避免每次渲染都平移。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusRequest?.token]);
+
+  /** 恢复默认视图（I89 J24）：令牌变化即回到调用方给的基线，不硬编码世界原点。 */
+  useEffect(() => {
+    if (resetRequest === null) return;
+    reset();
+    // 只认令牌变化：复位函数与视口状态不进依赖，避免每次渲染都重置。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetRequest?.token]);
 
   const worldStyle = {
     transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})`,

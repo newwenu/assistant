@@ -143,6 +143,12 @@ function DockPanelImpl({
   const [dragging, setDragging] = useState(false);
   /** 面板自身的收起状态：只有悬浮态才有意义（I89 T8 / S6）。 */
   const [minimized, setMinimized] = useState(false);
+  /**
+   * 形态菜单的展开态由壳持有：弹层挂在 body 下的 portal，位置在打开那一刻算定，
+   * 面板移动时不会跟随；标题行按下又必须 `preventDefault`（U12），
+   * 连带取消了兼容鼠标事件，antd 的「点外部关闭」也就收不到，菜单会停在原地。
+   */
+  const [menuOpen, setMenuOpen] = useState(false);
   const floating = mode === "floating";
   /** 停靠态一律展开：收起按钮只在悬浮态出现，切回停靠即自动展开（I89 T8）。 */
   const collapsed = floating && minimized;
@@ -173,11 +179,19 @@ function DockPanelImpl({
   const handleHeadDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       if (event.button !== 0) return;
+      /**
+       * 形态菜单的弹层挂在 body 下的 portal，但 React 合成事件仍沿组件树冒泡到标题行：
+       * 菜单项按下会被当成「按下标题行拾起」，面板转悬浮并互斥回落其它面板。
+       * 只接受真正落在标题行子树内的按下，弹层内的按下留给菜单自己（I89 U12）。
+       */
+      if (!event.currentTarget.contains(event.target as Node)) return;
       const panel = rootRef.current;
       const host = boundsRef.current;
       if (!panel || !host) return;
       /** 标题行是拖动柄：阻止默认，避免拖过其它区域时把文本一起选中（I89 U12）。 */
       event.preventDefault();
+      /** 面板要动了，菜单必须同批收起：弹层不跟 transform，留在原地就是「面板走了菜单还在」（I89 U16）。 */
+      setMenuOpen(false);
       /** 两种形态都在按下时上报：消费方此刻缓存区域矩形（I89 C10 / U12）。 */
       onPickup?.({
         pointerId: event.pointerId,
@@ -266,12 +280,20 @@ function DockPanelImpl({
     };
   }, [dragging, draggingProp]);
 
+  /**
+   * 面板被外部搬动时（换区域、转形态、页面接管拖动改位移）同样要收菜单：
+   * 弹层位置只在打开时算一次，面板动了它不跟（I89 U16）。
+   */
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [mode, area, offset.x, offset.y, dragging, draggingProp]);
+
   return (
     <aside
       ref={rootRef}
       className={classNames.root}
       aria-label={title}
-      data-dock-panel="true"
+      data-dock-panel
       data-dock-area={area}
       data-dock-mode={mode}
       data-dock-minimized={collapsed ? "true" : "false"}
@@ -307,7 +329,13 @@ function DockPanelImpl({
             onClick={() => setMinimized((value) => !value)}
           />
         ) : null}
-        <Dropdown menu={menuProps} trigger={["click"]} placement="bottomRight">
+        <Dropdown
+          menu={menuProps}
+          trigger={["click"]}
+          placement="bottomRight"
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+        >
           <Button
             type="text"
             size="small"
@@ -315,6 +343,7 @@ function DockPanelImpl({
             icon={<MenuOutlined />}
             aria-label={labels.menu}
             aria-haspopup="menu"
+            aria-expanded={menuOpen}
             onPointerDown={(event) => event.stopPropagation()}
           />
         </Dropdown>

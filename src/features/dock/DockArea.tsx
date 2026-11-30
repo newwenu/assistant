@@ -49,7 +49,7 @@ function DockAreaImpl({
   return (
     <div
       className={classNames.root}
-      data-dock-area-host="true"
+      data-dock-area-host
       data-dock-area={area}
       data-dock-area-collapsed={collapsed ? "true" : "false"}
       data-dock-area-empty={empty ? "true" : "false"}

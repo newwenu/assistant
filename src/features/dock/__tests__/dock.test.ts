@@ -12,10 +12,13 @@ const ORCH_CSS = readRepoFile(
 const ORCH_PAGE = readRepoFile(
   "src/features/orchestration/OrchestrationPage.tsx",
 );
+const VIEW_PREFS = readRepoFile("src/features/dock/viewPrefs.ts");
+const VIEWPORT = readRepoFile("src/features/canvas/CanvasViewport.tsx");
+const ORCH_I18N = readRepoFile("src/i18n/locales/zh-CN/orch.json");
 
 describe("停靠坞外壳", () => {
   it("形态 / 区域 / 拖动中只写在语义根上", () => {
-    expect(DOCK).toContain('data-dock-panel="true"');
+    expect(DOCK).toMatch(/^\s*data-dock-panel$/m);
     expect(DOCK).toContain("data-dock-area={area}");
     expect(DOCK).toContain("data-dock-mode={mode}");
     expect(DOCK).toContain(
@@ -95,6 +98,13 @@ describe("停靠坞外壳", () => {
 });
 
 describe("停靠区域", () => {
+  it("区域根节点是裸标记，区域 / 折叠 / 空态才是状态", () => {
+    expect(AREA).toMatch(/^\s*data-dock-area-host$/m);
+    expect(AREA).toContain("data-dock-area={area}");
+    expect(ORCH_PAGE).toContain("[data-dock-area-host]");
+    expect(ORCH_PAGE).not.toContain('[data-dock-area-host="true"]');
+  });
+
   it("折叠是区域属性：条带可展开、内容隐藏但不卸载", () => {
     expect(AREA).toContain(
       'data-dock-area-collapsed={collapsed ? "true" : "false"}',
@@ -157,6 +167,23 @@ describe("面板落坞（P3）", () => {
     expect(ORCH_PAGE).toContain("{paramDocked ? null : paramNode}");
   });
 
+  it("右区域的运行面板恒在顶部：新入面板排在它下面，不顶开表单", () => {
+    const start = ORCH_PAGE.indexOf('area="right"');
+    const end = ORCH_PAGE.indexOf("</DockArea>", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const block = ORCH_PAGE.slice(start, end);
+    const run = block.indexOf("<RunPanel");
+    expect(run).toBeGreaterThan(-1);
+    for (const marker of [
+      'paletteDock.area === "right"',
+      'paramDock.area === "right"',
+      'issueDock.area === "right"',
+    ]) {
+      expect(block.indexOf(marker)).toBeGreaterThan(run);
+    }
+  });
+
   it("停靠态内容交给区域统一滚动，不叠第二根滚动条", () => {
     expect(ORCH_CSS).toContain(
       '.dockPanel[data-dock-mode="docked"] .dockPanelBody {',
@@ -205,6 +232,12 @@ describe("跨区域拖拽吸附（P7）", () => {
   it("标题行按下两种形态都上报拾起，停靠态不在壳内自起拖动", () => {
     expect(DOCK).toContain("onPickup?.({\n        pointerId: event.pointerId,");
     expect(DOCK).toContain("if (!floating) return;");
+  });
+
+  it("形态菜单的弹层按下不触发拾起：只认标题行子树内的按下", () => {
+    expect(DOCK).toContain(
+      "if (!event.currentTarget.contains(event.target as Node)) return;",
+    );
   });
 
   it("悬浮态拖动松手上报落点，落点判定归编排页", () => {
@@ -274,5 +307,80 @@ describe("跨区域拖拽吸附（P7）", () => {
     expect(DOCK).toContain('document.body.style.userSelect = "none";');
     expect(DOCK).toContain("document.body.style.userSelect = previous;");
     expect(DOCK).toContain("if (!dragging && !draggingProp) return;");
+  });
+
+  it("形态菜单受控：面板一动即收，弹层不停在原地（U16）", () => {
+    expect(DOCK).toContain("const [menuOpen, setMenuOpen] = useState(false);");
+    expect(DOCK).toContain("open={menuOpen}");
+    expect(DOCK).toContain("onOpenChange={setMenuOpen}");
+    expect(DOCK).toContain("aria-expanded={menuOpen}");
+    /** 拾起 / 拖动起点：标题行按下同批收菜单。 */
+    expect(DOCK).toMatch(
+      /setMenuOpen\(false\);\s*\/\*\* 两种形态都在按下时上报/,
+    );
+    /** 外部搬动（换区域 / 转形态 / 页面接管拖动改位移）也要收。 */
+    expect(DOCK).toContain(
+      "}, [mode, area, offset.x, offset.y, dragging, draggingProp]);",
+    );
+  });
+});
+
+describe("视图菜单与视图记忆（P8）", () => {
+  it("默认视图与编排页初始状态同源", () => {
+    expect(VIEW_PREFS).toContain("export const DEFAULT_DOCK_VIEW");
+    expect(VIEW_PREFS).toContain('palette: { mode: "floating", area: "left" }');
+    expect(VIEW_PREFS).toContain('param: { mode: "docked", area: "right" }');
+    expect(VIEW_PREFS).toContain('issue: { mode: "docked", area: "bottom" }');
+  });
+
+  it("记忆只含归属与折叠，不含悬浮位移", () => {
+    expect(VIEW_PREFS).toContain("export interface DockPlacement");
+    expect(VIEW_PREFS).not.toContain("offset");
+  });
+
+  it("关掉开关后旧记录不得生效", () => {
+    expect(VIEW_PREFS).toContain("if (raw.remember !== true)");
+    expect(VIEW_PREFS).toContain("return DEFAULT_DOCK_VIEW;");
+  });
+
+  it("非法字段逐项回落默认，存储不可用不抛错", () => {
+    expect(VIEW_PREFS).toContain("function isMode(");
+    expect(VIEW_PREFS).toContain("function isArea(");
+    expect(VIEW_PREFS).toMatch(/catch \{\s*return \{\};/);
+  });
+
+  it("写回只跟随归属与折叠，拖动位移变化不落盘", () => {
+    expect(ORCH_PAGE).toContain("saveDockView({");
+    expect(ORCH_PAGE).toContain(
+      "palette: { mode: paletteDock.mode, area: paletteDock.area },",
+    );
+    expect(ORCH_PAGE).not.toContain("offset: paletteDock.offset");
+    expect(ORCH_PAGE).not.toContain("offset: paramDock.offset");
+  });
+
+  it("工具栏有视图菜单：记忆开关 + 恢复默认", () => {
+    expect(ORCH_PAGE).toContain("<Dropdown");
+    expect(ORCH_PAGE).toContain(
+      '{ key: "remember", label: t("orch.view.remember") }',
+    );
+    expect(ORCH_PAGE).toContain(
+      '{ key: "reset", label: t("orch.view.reset") }',
+    );
+    expect(ORCH_PAGE).toContain("const restoreDefaultView = useCallback(");
+  });
+
+  it("恢复默认视图同时复位画布，不动记忆开关", () => {
+    expect(ORCH_PAGE).toContain(
+      "setViewReset((prev) => ({ token: (prev?.token ?? 0) + 1 }));",
+    );
+    expect(ORCH_PAGE).toContain("resetRequest={viewReset}");
+    expect(VIEWPORT).toContain("resetRequest?: { token: number } | null;");
+    expect(VIEWPORT).toContain("}, [resetRequest?.token]);");
+    expect(ORCH_PAGE).not.toContain("setRememberView(false)");
+  });
+
+  it("文案中英齐备", () => {
+    expect(ORCH_I18N).toContain('"remember": "记住视图"');
+    expect(ORCH_I18N).toContain('"reset": "恢复默认视图"');
   });
 });
