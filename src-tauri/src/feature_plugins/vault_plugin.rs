@@ -101,12 +101,12 @@ mod mounted {
         }
     }
 
-    fn map_risk(risk: VaultRisk) -> crate::cmd::storage::section::RiskTier {
+    fn map_risk(risk: VaultRisk) -> crate::app_dirs::registry::RiskTier {
         match risk {
-            VaultRisk::Low => crate::cmd::storage::section::RiskTier::Low,
-            VaultRisk::Medium => crate::cmd::storage::section::RiskTier::Medium,
-            VaultRisk::High => crate::cmd::storage::section::RiskTier::High,
-            VaultRisk::Forbidden => crate::cmd::storage::section::RiskTier::Forbidden,
+            VaultRisk::Low => crate::app_dirs::registry::RiskTier::Low,
+            VaultRisk::Medium => crate::app_dirs::registry::RiskTier::Medium,
+            VaultRisk::High => crate::app_dirs::registry::RiskTier::High,
+            VaultRisk::Forbidden => crate::app_dirs::registry::RiskTier::Forbidden,
         }
     }
 

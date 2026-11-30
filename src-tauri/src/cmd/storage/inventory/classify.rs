@@ -58,9 +58,8 @@ pub(super) fn is_safe_segment(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_dirs::registry::{RootCoverage, RootScope, StatsMode};
+    use crate::app_dirs::registry::{RiskTier, RootCoverage, RootScope, StatsMode};
     use crate::cmd::storage::entries::views;
-    use crate::cmd::storage::section::RiskTier;
     use crate::protocol::dto::{
         ReclaimPolicyDto, StorageEligibilityDto, StorageReclaimActionDto, StorageReclaimReasonDto,
     };

@@ -499,7 +499,7 @@ fn g7_new_section_key_without_frontend_name_is_red() {
                     StorageReclaimActionDto::None,
                     StorageEligibilityDto::NotEligible,
                     assistant_app::protocol::dto::StorageReclaimReasonDto::BusinessData,
-                    assistant_app::cmd::storage::section::RiskTier::Forbidden,
+                    assistant_app::app_dirs::registry::RiskTier::Forbidden,
                 ),
             )]),
         ))

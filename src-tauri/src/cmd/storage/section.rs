@@ -9,7 +9,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use crate::app_dirs::registry::{self, RootCoverage, RootScope, StatsMode};
+use crate::app_dirs::registry::{self, RiskTier, RootCoverage, RootScope, StatsMode};
 use crate::protocol::dto::{
     ReclaimPolicyDto, StorageAvailabilityDto, StorageEligibilityDto, StoragePolicySourceDto,
     StorageReclaimActionDto, StorageReclaimReasonDto,
@@ -57,18 +57,6 @@ pub struct SectionReclaimReport {
     pub removed: u64,
     pub removed_bytes: u64,
     pub failed: u64,
-}
-
-/// 条目风险档（I61 §3.6 硬约束 5–6）：core 据此派生 `confirmation`，**不进 wire**。
-///
-/// 与 `action` 无关：风险档是「删这个东西有多危险」的登记事实，不是「这个动作需要多强确认」。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RiskTier {
-    Low,
-    Medium,
-    High,
-    /// 禁止回收（业务数据 / 插件自持）。
-    Forbidden,
 }
 
 /// 分区条目的静态声明：语义与 I61 §3.2 的 core 条目字段一一对应。

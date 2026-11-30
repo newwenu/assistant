@@ -1,7 +1,6 @@
 //! 资格与确认档位派生：把观测态 + 视图自述折算成 `eligibility` / `reason` / `confirmation`。
 
-use crate::app_dirs::registry::CoreEntry;
-use crate::cmd::storage::section::RiskTier;
+use crate::app_dirs::registry::{CoreEntry, RiskTier};
 use crate::protocol::dto::{
     StorageAvailabilityDto, StorageConfirmLevelDto, StorageEligibilityDto, StorageReclaimReasonDto,
 };

@@ -11,7 +11,18 @@ use assistant_config::conf_group::ConfGroup;
 use assistant_config::{app_conf::AppConf, mascot_conf::MascotConf, orb_conf::OrbConf};
 
 use super::dir_name;
-use crate::cmd::storage::section::RiskTier;
+
+/// 条目风险档（I61 §3.6 硬约束 5–6）：core 据此派生 `confirmation`，**不进 wire**。
+///
+/// 与 `action` 无关：风险档是「删这个东西有多危险」的登记事实，不是「这个动作需要多强确认」。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RiskTier {
+    Low,
+    Medium,
+    High,
+    /// 禁止回收（业务数据 / 插件自持）。
+    Forbidden,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RootScope {

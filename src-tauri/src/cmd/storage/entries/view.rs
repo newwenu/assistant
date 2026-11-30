@@ -3,8 +3,10 @@
 //! 装配、采样、对账、回收都只认这一种视图，不各自重建「core 行 / 分区行」两套结构
 //! （X15）。`section` 只在回收路由时用（按 `key` 找到声明它的分区），core 条目为 `None`。
 
-use crate::app_dirs::registry::{self, CoreEntry, ManagedRoot, RootCoverage, RootScope, StatsMode};
-use crate::cmd::storage::section::{RiskTier, SectionEntry, StorageSectionHandle};
+use crate::app_dirs::registry::{
+    self, CoreEntry, ManagedRoot, RiskTier, RootCoverage, RootScope, StatsMode,
+};
+use crate::cmd::storage::section::{SectionEntry, StorageSectionHandle};
 use crate::protocol::dto::{
     ReclaimPolicyDto, StorageEligibilityDto, StorageReclaimActionDto, StorageReclaimReasonDto,
 };

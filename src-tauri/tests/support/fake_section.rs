@@ -6,10 +6,10 @@
 
 use std::sync::Arc;
 
-use assistant_app::app_dirs::registry::{self, RootCoverage, RootScope, StatsMode};
+use assistant_app::app_dirs::registry::{self, RiskTier, RootCoverage, RootScope, StatsMode};
 use assistant_app::cmd::storage::section::{
-    EntryDecl, RiskTier, SectionEntry, SectionError, SectionReclaimReport, SectionStats,
-    StorageSection, StorageSectionHandle,
+    EntryDecl, SectionEntry, SectionError, SectionReclaimReport, SectionStats, StorageSection,
+    StorageSectionHandle,
 };
 use assistant_app::protocol::dto::{
     ReclaimPolicyDto, StorageEligibilityDto, StorageReclaimActionDto, StorageReclaimReasonDto,
