@@ -218,8 +218,8 @@ describe("settings snapshot invariants", () => {
     const source = baseSource({
       confs: [
         { group: "app", invoke: "get_app_conf", pageId: "demo" },
-        { group: "vault", invoke: "get_vault_conf" },
-        { group: "vault", invoke: "get_vault_conf_alt" },
+        { group: "vault", invoke: "vault_get_conf" },
+        { group: "vault", invoke: "vault_sync" },
       ],
     });
 

@@ -4,15 +4,13 @@ use std::path::{Path, PathBuf};
 
 use crate::context::ToolUseContext;
 use crate::contract::args::{optional_bool, optional_u64};
+use crate::contract::tool_id::ToolId;
 use crate::os::footer;
 use crate::os::path;
 use crate::r#trait::{
     BehaviorHints, PermissionIntent, Tool, ToolAudience, ToolTier, ValidationResult,
 };
 use crate::result::ToolResult;
-
-/// 内部唯一标识（注册表键、白名单匹配、审计）。模型可见名默认与它同名。
-const TOOL_ID: &str = "ls";
 
 /// `depth` 缺省值。
 pub const DEFAULT_DEPTH: u64 = 1;
@@ -38,7 +36,7 @@ impl Default for AgentListTool {
 #[async_trait]
 impl Tool for AgentListTool {
     fn id(&self) -> &str {
-        TOOL_ID
+        ToolId::Ls.as_str()
     }
 
     async fn description(&self) -> Result<String, String> {

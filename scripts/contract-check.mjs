@@ -22,7 +22,15 @@ const TARGETS = [
   "src/settings/core/runtime/windowRequirements.generated.ts",
   "src/types/commands.contract.ts",
   "src/types/storage.contract.ts",
+  "src/types/tools.contract.ts",
+  "src/types/features.contract.ts",
   "src/vault/core/contract",
+  "src-tauri/src/feature_mounts.rs",
+  "src/featureFlags.generated.d.ts",
+  "src/features/registry.features.generated.ts",
+  "src-tauri/capabilities/vault.json",
+  "src-tauri/capabilities/timekeeper.json",
+  "src-tauri/capabilities/serial_debug.json",
 ];
 
 function fail(message) {

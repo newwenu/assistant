@@ -129,6 +129,47 @@ impl CoreEntry {
     }
 }
 
+/// core 条目的提供方标签：封闭枚举，展示文本只由 [`Owner::label`] 产出。
+///
+/// 与 [`crate::cmd::storage::entries::EntryView::owner`]（`&'static str`）的分工：本枚举只覆盖
+/// core 13 条（12 个不同标签，`E2` 与 `E1` 同为 `AttachmentStore`）；可选分区条目的 owner
+/// 由分区自述、是开放集，两者在 `EntryView` 汇合为展示文本。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    AttachmentStore,
+    FileToolResultStorage,
+    SuperIndex,
+    MascotAssets,
+    DbState,
+    LogPlugin,
+    CrashPlugin,
+    WebView2,
+    AppConf,
+    OrbConf,
+    MascotConf,
+    ToolScratchStore,
+}
+
+impl Owner {
+    /// 展示文本：与登记表历史字面量逐字一致（wire `owner` 字段不变）。
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::AttachmentStore => "AttachmentStore",
+            Self::FileToolResultStorage => "FileToolResultStorage",
+            Self::SuperIndex => "SuperIndex",
+            Self::MascotAssets => "MascotAssets",
+            Self::DbState => "DbState",
+            Self::LogPlugin => "tauri-plugin-log",
+            Self::CrashPlugin => "assistant-crash",
+            Self::WebView2 => "WebView2",
+            Self::AppConf => "AppConf",
+            Self::OrbConf => "OrbConf",
+            Self::MascotConf => "MascotConf",
+            Self::ToolScratchStore => "ToolScratchStore",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ManagedRoot {
     /// `E1`–`E6` / `E12`–`E15` / `E17`–`E19`（单点定义见 [`CoreEntry`]）。
@@ -139,7 +180,7 @@ pub struct ManagedRoot {
     /// 段序列；首段即对账单位。
     pub segments: &'static [&'static str],
     pub coverage: RootCoverage,
-    pub owner: &'static str,
+    pub owner: Owner,
     /// 采样档（I79 §4.2）：`Inline` 在响应内算，`Deferred` 读缓存 + 后台补算。
     ///
     /// 与 `coverage` / `inventory` 同层的登记事实，不属于「能不能回收」的静态声明表。
@@ -161,7 +202,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Data,
         segments: &[dir_name::ATTACHMENTS],
         coverage: RootCoverage::SelfFilesOnly,
-        owner: "AttachmentStore",
+        owner: Owner::AttachmentStore,
         // `E1` 恒 `Inline`（INV1）：账本来源，必须与顶层字段同源；`list_all` 已在命令层付过一次。
         stats_mode: StatsMode::Inline,
         risk: RiskTier::High,
@@ -173,7 +214,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Data,
         segments: &[dir_name::ATTACHMENTS, "derived"],
         coverage: RootCoverage::RecursiveTree,
-        owner: "AttachmentStore",
+        owner: Owner::AttachmentStore,
         // 条数由 `derived/` 自身驱动、无结构上界（侧车随附件与抽取行为增长）。
         stats_mode: StatsMode::Deferred,
         risk: RiskTier::Low,
@@ -185,7 +226,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Data,
         segments: &[dir_name::TOOL_RESULTS],
         coverage: RootCoverage::RecursiveTree,
-        owner: "FileToolResultStorage",
+        owner: Owner::FileToolResultStorage,
         // 递归整树 + `collect_expired` 二次遍历；规模由会话与工具调用量决定。
         stats_mode: StatsMode::Deferred,
         risk: RiskTier::Medium,
@@ -197,7 +238,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Data,
         segments: &[dir_name::TOOL_INDEX],
         coverage: RootCoverage::SelfFilesOnly,
-        owner: "SuperIndex",
+        owner: Owner::SuperIndex,
         // `index_stats` 是**递归**遍历（不是单层枚举）；索引文件数 = 被工具读写过的
         // 源文件数 × 修订数，由用户行为驱动、无结构上界。
         stats_mode: StatsMode::Deferred,
@@ -210,7 +251,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Data,
         segments: &[dir_name::MASCOT_ASSETS],
         coverage: RootCoverage::RecursiveTree,
-        owner: "MascotAssets",
+        owner: Owner::MascotAssets,
         // 素材类型是封闭枚举、单文件有 `MAX_ASSET_BYTES` 上限，递归但结构性有界。
         stats_mode: StatsMode::Inline,
         risk: RiskTier::High,
@@ -222,7 +263,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Data,
         segments: &[dir_name::DATABASE],
         coverage: RootCoverage::SingleFile,
-        owner: "DbState",
+        owner: Owner::DbState,
         // 单文件 `metadata`。
         stats_mode: StatsMode::Inline,
         risk: RiskTier::Forbidden,
@@ -234,7 +275,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Local,
         segments: &[dir_name::LOGS],
         coverage: RootCoverage::RecursiveTree,
-        owner: "tauri-plugin-log",
+        owner: Owner::LogPlugin,
         // 递归整树 + 外部插件持续写入。
         stats_mode: StatsMode::Deferred,
         risk: RiskTier::Forbidden,
@@ -246,7 +287,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Local,
         segments: &[dir_name::CRASHES],
         coverage: RootCoverage::RecursiveTree,
-        owner: "assistant-crash",
+        owner: Owner::CrashPlugin,
         // 递归但条数按崩溃事件增长，量级极小（弱上界；实测超预算即改档，OQ5）。
         stats_mode: StatsMode::Inline,
         risk: RiskTier::Low,
@@ -258,7 +299,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Local,
         segments: &[dir_name::WEBVIEW_PROFILE],
         coverage: RootCoverage::RecursiveTree,
-        owner: "WebView2",
+        owner: Owner::WebView2,
         // 整棵树由 WebView2 接管，规模无上界且持续写入。
         stats_mode: StatsMode::Deferred,
         risk: RiskTier::Medium,
@@ -273,7 +314,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Config,
         segments: &[CONF_SUBDIR, <AppConf as ConfGroup>::FILE_NAME],
         coverage: RootCoverage::SingleFile,
-        owner: "AppConf",
+        owner: Owner::AppConf,
         stats_mode: StatsMode::Inline,
         risk: RiskTier::Forbidden,
         inventory: true,
@@ -284,7 +325,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Config,
         segments: &[CONF_SUBDIR, <OrbConf as ConfGroup>::FILE_NAME],
         coverage: RootCoverage::SingleFile,
-        owner: "OrbConf",
+        owner: Owner::OrbConf,
         stats_mode: StatsMode::Inline,
         risk: RiskTier::Forbidden,
         inventory: true,
@@ -295,7 +336,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Config,
         segments: &[CONF_SUBDIR, <MascotConf as ConfGroup>::FILE_NAME],
         coverage: RootCoverage::SingleFile,
-        owner: "MascotConf",
+        owner: Owner::MascotConf,
         stats_mode: StatsMode::Inline,
         risk: RiskTier::Forbidden,
         inventory: true,
@@ -309,7 +350,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         scope: RootScope::Local,
         segments: &[dir_name::TOOL_SCRATCH],
         coverage: RootCoverage::RecursiveTree,
-        owner: "ToolScratchStore",
+        owner: Owner::ToolScratchStore,
         // 会话段 + `shared` 段整根，规模无上界（I77）。
         stats_mode: StatsMode::Deferred,
         risk: RiskTier::Low,
@@ -568,41 +609,6 @@ mod tests {
         ] {
             let expected = oracle.expect("配置基根可解析");
             assert_eq!(dirs.managed_path_of(entry), expected, "{}", entry.id());
-        }
-    }
-
-    /// V22：`owner` 只是展示标签，不得冒充路由 token（feature 名 / 可选 crate 类型名）。
-    #[test]
-    fn owner_labels_are_not_routing_tokens() {
-        const FEATURE_NAMES: &[&str] = &["vault"];
-        const OPTIONAL_TYPE_MARKERS: &[&str] = &["Probe", "Section", "Vault"];
-        for root in MANAGED_ROOTS {
-            assert!(
-                !root.owner.contains("::"),
-                "{} 的 owner `{}` 不得含路径分隔符",
-                root.entry.id(),
-                root.owner
-            );
-            assert!(
-                !root.owner.contains("assistant_vault"),
-                "{} 的 owner `{}` 不得是可选项 crate 类型名",
-                root.entry.id(),
-                root.owner
-            );
-            assert!(
-                !OPTIONAL_TYPE_MARKERS
-                    .iter()
-                    .any(|marker| root.owner.contains(marker)),
-                "{} 的 owner `{}` 不得是实现类型名形态",
-                root.entry.id(),
-                root.owner
-            );
-            assert!(
-                !FEATURE_NAMES.contains(&root.owner),
-                "{} 的 owner `{}` 不得等于 feature 名",
-                root.entry.id(),
-                root.owner
-            );
         }
     }
 

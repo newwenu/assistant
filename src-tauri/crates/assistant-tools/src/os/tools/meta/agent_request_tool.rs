@@ -2,13 +2,11 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 use crate::context::ToolUseContext;
+use crate::contract::tool_id::ToolId;
 use crate::escalation::{EscalationCandidate, EscalationOutcome, EscalationRejection};
 use crate::os::footer;
 use crate::r#trait::{BehaviorHints, Tool, ToolAudience, ToolTier, ValidationResult};
 use crate::result::{ToolErrorKind, ToolResult};
-
-/// 内部唯一标识（注册表键、白名单匹配、审计）。模型可见名默认与它同名。
-const TOOL_ID: &str = "request_tool";
 
 /// 单个工具手册的字符上限（I58 §3.1 G5）。
 pub const MANUAL_MAX_CHARS: usize = 2000;
@@ -40,7 +38,7 @@ impl Default for AgentRequestTool {
 #[async_trait]
 impl Tool for AgentRequestTool {
     fn id(&self) -> &str {
-        TOOL_ID
+        ToolId::RequestTool.as_str()
     }
 
     async fn description(&self) -> Result<String, String> {

@@ -4,15 +4,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::context::ToolUseContext;
+use crate::contract::tool_id::ToolId;
 use crate::question::{
     format_answers_for_assistant, validate_questions, QuestionOption, QuestionOutcome,
     QuestionPrompter, QuestionRequest, QuestionSpec,
 };
 use crate::r#trait::{BehaviorHints, Tool, ToolAudience, ToolTier, ValidationResult};
 use crate::result::{ToolErrorKind, ToolResult};
-
-/// 内部唯一标识（注册表键、白名单匹配、审计）。模型可见名默认与它同名。
-const TOOL_ID: &str = "ask_user";
 
 /// 等待上限的取值来源：每次执行现读全局配置，改设置后下一次提问立即生效。
 /// `None` → 不设 deadline（配置 `user_question_timeout_secs = 0`）。
@@ -36,7 +34,7 @@ impl AgentAskUserTool {
 #[async_trait]
 impl Tool for AgentAskUserTool {
     fn id(&self) -> &str {
-        TOOL_ID
+        ToolId::AskUser.as_str()
     }
 
     async fn description(&self) -> Result<String, String> {
@@ -165,7 +163,7 @@ impl Tool for AgentAskUserTool {
             tool_call_id: context
                 .tool_call_id
                 .clone()
-                .unwrap_or_else(|| TOOL_ID.to_string()),
+                .unwrap_or_else(|| ToolId::AskUser.to_string()),
             questions: questions.clone(),
             timeout,
         };

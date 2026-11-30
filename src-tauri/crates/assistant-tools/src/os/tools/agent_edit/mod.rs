@@ -10,6 +10,7 @@ use serde_json::Value;
 use std::sync::Arc;
 
 use crate::context::ToolUseContext;
+use crate::contract::tool_id::ToolId;
 use crate::os::path;
 use crate::os::text_encoding::resolve_label;
 use crate::r#trait::{
@@ -18,9 +19,6 @@ use crate::r#trait::{
 };
 use crate::result::ToolResult;
 use crate::storage::{ReadReceipt, ReadReceiptKey, ReadReceiptStore};
-
-/// 内部唯一标识（注册表键、白名单匹配、审计）。模型可见名默认与它同名。
-const TOOL_ID: &str = "edit";
 
 /// 歧义错误里最多展示的上下文段数。
 pub const MAX_MATCH_CONTEXTS: usize = 5;
@@ -47,7 +45,7 @@ impl AgentEditTool {
 #[async_trait]
 impl Tool for AgentEditTool {
     fn id(&self) -> &str {
-        TOOL_ID
+        ToolId::Edit.as_str()
     }
 
     async fn description(&self) -> Result<String, String> {

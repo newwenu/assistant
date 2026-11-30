@@ -21,12 +21,11 @@ const CFG_ALLOWED_IN: &str = "cmd/mod.rs";
 const FEATURE_CFG_LIMIT: usize = 3;
 const LIB_RS_LINE_LIMIT: usize = 40;
 const REGISTRATION_OPEN: &str = "generate_handler![";
-const CONF_APPLIER_OPEN: &str = "register_conf_applier(";
+const CONF_APPLIER_OPEN: &str = "register_conf_applier::<";
+const CONF_GROUP_IMPL: &str = "impl ConfGroup for ";
 const CONFIG_CONF_MODULE_SUFFIX: &str = "_conf";
 const CONF_GROUP_DECL: &str = "GROUP: &'static str = \"";
 const MOUNT_ID_MARKER: &str = "id: \"";
-const MOUNT_TABLE_TYPE: &str = "&[FeatureMount]";
-const MOUNT_ACCESSOR: &str = "fn mounts(";
 const PLUGIN_DIR: &str = "feature_plugins";
 const PLUGIN_FILE_SUFFIX: &str = "_plugin.rs";
 const PLUGIN_DISCOVERY_MARKER: &str = "read_dir";
@@ -182,58 +181,14 @@ fn enabled_block_marker(feature: &str) -> String {
     format!("#[cfg(feature = \"{}\")]", feature)
 }
 
-fn fn_signature(text: &str, file: &str, name: &str) -> String {
-    let needle = format!("fn {}(", name);
-    let start = text
-        .find(&needle)
-        .unwrap_or_else(|| panic!("{} 缺少 {}", file, needle));
-    let body = &text[start + needle.len()..];
-    let mut depth = 1usize;
-    let mut close = None;
-    for (index, ch) in body.char_indices() {
-        match ch {
-            '(' => depth += 1,
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    close = Some(index);
-                    break;
-                }
-            }
-            _ => {}
-        }
-    }
-    let params = &body[..close.unwrap_or_else(|| panic!("{} 的参数表未闭合", file))];
-    let tail = &body[close.unwrap() + 1..];
-
-    let mut normalized = Vec::new();
-    for param in params.split(',') {
-        let param = param.trim();
-        if param.is_empty() {
-            continue;
-        }
-        let (name, ty) = param
-            .split_once(':')
-            .unwrap_or_else(|| panic!("{} 的参数缺少类型: {}", file, param));
-        let name = name.trim().trim_start_matches('_');
-        let ty = shorten_paths(ty).split_whitespace().collect::<String>();
-        normalized.push(format!("{}:{}", name, ty));
-    }
-
-    let ret = match tail.split_once("->") {
-        Some((_, ty)) => shorten_paths(ty.split('{').next().unwrap_or(""))
-            .split_whitespace()
-            .collect::<String>(),
-        None => String::new(),
-    };
-
-    format!("({})->{}", normalized.join(","), ret)
-}
-
-fn conf_applier_groups() -> Vec<String> {
+/// 注册点上的泛型实参：`register_conf_applier::<XxxConf>(…)` 的 `XxxConf`。
+///
+/// 只解析类型名（去掉路径前缀）：泛型上界 `T: ConfGroup` 已把「注册了非配置组类型」
+/// 变成编译错误，故不需要再对账「实际集合是否越界」。
+fn conf_applier_types() -> Vec<String> {
     let mut files = vec![src_root().join("cmd").join("mod.rs")];
     files.extend(plugin_files());
-    let mut groups = Vec::new();
+    let mut types = Vec::new();
     for file in files {
         let text = fs::read_to_string(&file)
             .unwrap_or_else(|e| panic!("{} is readable: {}", file.display(), e));
@@ -241,40 +196,65 @@ fn conf_applier_groups() -> Vec<String> {
         let mut cursor = 0;
         while let Some(offset) = cleaned[cursor..].find(CONF_APPLIER_OPEN) {
             let after = cursor + offset + CONF_APPLIER_OPEN.len();
-            let rest = cleaned[after..].trim_start();
-            cursor = after;
-            let Some(quoted) = rest.strip_prefix('"') else {
-                continue;
-            };
-            let end = quoted.find('"').unwrap_or_else(|| {
-                panic!(
-                    "{} 的 register_conf_applier 分组字面量未闭合",
-                    file.display()
-                )
-            });
-            groups.push(quoted[..end].to_string());
+            let rest = &cleaned[after..];
+            let token: String = rest
+                .chars()
+                .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_' || *ch == ':')
+                .collect();
+            assert!(
+                !token.is_empty(),
+                "{} 的 register_conf_applier 泛型实参为空",
+                file.display()
+            );
+            assert!(
+                rest[token.len()..].starts_with('>'),
+                "{} 的 register_conf_applier 泛型实参 `{}` 未闭合",
+                file.display(),
+                token
+            );
+            types.push(token.rsplit("::").next().unwrap_or(&token).to_string());
+            cursor = after + token.len();
         }
     }
-    groups
+    types
 }
 
-fn config_conf_groups() -> Vec<String> {
-    let path = manifest_dir()
-        .join("crates")
-        .join("assistant-config")
-        .join("src")
-        .join("lib.rs");
-    let text = fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("{} is readable: {}", path.display(), e));
-    text.lines()
-        .filter_map(|line| {
-            let trimmed = line.trim();
-            let module = trimmed.strip_prefix("pub mod ")?.strip_suffix(';')?;
-            module
-                .strip_suffix(CONFIG_CONF_MODULE_SUFFIX)
-                .map(|group| group.to_string())
-        })
-        .collect()
+/// 全部配置组结构体：`impl ConfGroup for XxxConf` 是「有哪些配置组」的唯一真源。
+///
+/// 扫描 `crates/*/src/**`（不含 `tests/`）：core 组在 `assistant-config`、特性组在各自
+/// crate 的 `conf.rs`，两者都是这一条 `impl`，不再按「`lib.rs` 的 `pub mod *_conf`」
+/// 与「`conf.rs` 的 `GROUP` 字面量」各解析一份。
+fn conf_structs() -> Vec<String> {
+    let crates_dir = manifest_dir().join("crates");
+    let mut out = Vec::new();
+    for entry in fs::read_dir(&crates_dir).expect("crates 目录可读") {
+        let src = entry.expect("crates 目录项可读").path().join("src");
+        if !src.is_dir() {
+            continue;
+        }
+        let mut files = Vec::new();
+        collect_rs_files(&src, &mut files);
+        for path in files {
+            let text = fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{} 可读: {}", path.display(), e));
+            let cleaned = strip_rust_comments(&text);
+            let mut cursor = 0;
+            while let Some(offset) = cleaned[cursor..].find(CONF_GROUP_IMPL) {
+                let after = cursor + offset + CONF_GROUP_IMPL.len();
+                let rest = cleaned[after..].trim_start();
+                let token: String = rest
+                    .chars()
+                    .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
+                    .collect();
+                if !token.is_empty() {
+                    out.push(token);
+                }
+                cursor = after;
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 fn conf_group_literal(text: &str) -> Option<String> {
@@ -307,55 +287,6 @@ fn config_conf_file_groups() -> Vec<(String, String)> {
         out.push((module.to_string(), group));
     }
     out.sort();
-    out
-}
-
-fn feature_conf_groups() -> Vec<String> {
-    let crates_dir = manifest_dir().join("crates");
-    let mut out = Vec::new();
-    let entries = fs::read_dir(&crates_dir).expect("crates 目录可读");
-    for entry in entries {
-        let conf = entry
-            .expect("crates 目录项可读")
-            .path()
-            .join("src")
-            .join("conf.rs");
-        if !conf.is_file() {
-            continue;
-        }
-        let text =
-            fs::read_to_string(&conf).unwrap_or_else(|e| panic!("{} 可读: {}", conf.display(), e));
-        let group = conf_group_literal(&text)
-            .unwrap_or_else(|| panic!("{} 缺少 {} 字面量", conf.display(), CONF_GROUP_DECL));
-        out.push(group);
-    }
-    out.sort();
-    out
-}
-
-fn shorten_paths(text: &str) -> String {
-    fn flush(token: &mut String, out: &mut String) {
-        if token.is_empty() {
-            return;
-        }
-        match token.rfind("::") {
-            Some(idx) => out.push_str(&token[idx + 2..]),
-            None => out.push_str(token),
-        }
-        token.clear();
-    }
-
-    let mut out = String::new();
-    let mut token = String::new();
-    for ch in text.chars() {
-        if ch.is_ascii_alphanumeric() || ch == '_' || ch == ':' {
-            token.push(ch);
-        } else {
-            flush(&mut token, &mut out);
-            out.push(ch);
-        }
-    }
-    flush(&mut token, &mut out);
     out
 }
 
@@ -531,61 +462,35 @@ fn a8_conf_applier_groups_match_config_structs() {
         );
     }
 
-    let core = config_conf_groups();
+    let structs = conf_structs();
     assert!(
-        !core.is_empty(),
-        "assistant-config 未解析到任何 *_conf 模块，解析器可能已失效"
-    );
-    let feature = feature_conf_groups();
-    assert!(
-        !feature.is_empty(),
-        "未从 crates/*/src/conf.rs 解析到任何配置组，解析器可能已失效"
+        !structs.is_empty(),
+        "未从 crates/*/src 解析到任何 impl ConfGroup，解析器可能已失效"
     );
 
-    let expected_set: BTreeSet<&str> = core
-        .iter()
-        .chain(feature.iter())
-        .map(String::as_str)
-        .collect();
-
-    let actual = conf_applier_groups();
+    let expected_set: BTreeSet<&str> = structs.iter().map(String::as_str).collect();
+    let actual = conf_applier_types();
     let actual_set: BTreeSet<&str> = actual.iter().map(String::as_str).collect();
 
     let mut duplicates = Vec::new();
-    for group in &actual_set {
-        let count = actual.iter().filter(|item| *item == *group).count();
+    for ty in &actual_set {
+        let count = actual.iter().filter(|item| *item == *ty).count();
         if count > 1 {
-            duplicates.push(format!("{} 注册 {} 次", group, count));
+            duplicates.push(format!("{} 注册 {} 次", ty, count));
         }
     }
 
     let missing_applier: Vec<&&str> = expected_set.difference(&actual_set).collect();
-    let unknown_group: Vec<&&str> = actual_set.difference(&expected_set).collect();
 
     assert!(
         duplicates.is_empty(),
-        "conf applier 分组重复注册: {:?}",
+        "conf applier 配置组重复注册: {:?}",
         duplicates
     );
     assert!(
         missing_applier.is_empty(),
-        "assistant-config 有结构体但无对应 applier: {:?}",
+        "存在 ConfGroup 实现但无对应 applier 注册: {:?}",
         missing_applier
-    );
-    assert!(
-        unknown_group.is_empty(),
-        "存在无对应 assistant-config 结构体的 applier 分组: {:?}",
-        unknown_group
-    );
-}
-
-#[test]
-fn b1_mount_table_has_no_cfg() {
-    let text = read("feature_mounts.rs");
-    assert!(
-        !text.contains(CFG_PREFIX),
-        "feature_mounts.rs 不得出现任何 {}，表内容必须与开关无关",
-        CFG_PREFIX
     );
 }
 
@@ -854,41 +759,6 @@ fn b4_feature_cfg_budget_and_mutual_blocks() {
 }
 
 #[test]
-fn b5_disabled_block_mirrors_enabled_signatures() {
-    let hooks = ["init", "on_setup", "on_exit"];
-    let mut problems = Vec::new();
-
-    for feature in manifest_feature_ids() {
-        let plugin_file = plugin_source(&feature);
-        let text = strip_rust_comments(&read(&plugin_file));
-        let marker = negated_block_marker(&feature);
-        let Some(split) = text.find(&marker) else {
-            problems.push(format!("{} 缺少关闭块 {}", plugin_file, marker));
-            continue;
-        };
-        let enabled = &text[..split];
-        let disabled = &text[split..];
-
-        for hook in hooks {
-            let left = fn_signature(enabled, &plugin_file, hook);
-            let right = fn_signature(disabled, &plugin_file, hook);
-            if left != right {
-                problems.push(format!(
-                    "{} 的 {} 两侧签名不一致: 启用 {} / 关闭 {}",
-                    plugin_file, hook, left, right
-                ));
-            }
-        }
-    }
-
-    assert!(
-        problems.is_empty(),
-        "关闭态实现必须与启用态同签名，否则挂载表函数指针类型失配: {:?}",
-        problems
-    );
-}
-
-#[test]
 fn b6_cmd_mod_cfg_equals_feature_count() {
     let text = read("cmd/mod.rs");
     let features = manifest_feature_ids();
@@ -914,48 +784,33 @@ fn b6_cmd_mod_cfg_equals_feature_count() {
     }
 }
 
+// M26 / M35 / M36 收缩后的唯一生成物自检：`feature_mounts.rs` 与 `capabilities/<id>.json`
+// 均由 `config/features.json` 单源产出——「文件存在」与「权限含自身默认段」由
+// `contract:check` 的哈希比对保证，「权限前缀合法」由 `tauri-build` 校验（引用不存在的
+// permission 即 `cargo build` 失败）。此处只留三者都覆盖不到的部分：挂载表无 `cfg`、
+// 权限项 ⊆ 自身插件前缀、窗口标签 ⊆ `WINDOW_SPECS`。
 #[test]
-fn b7_single_mount_table() {
-    let text = strip_rust_comments(&read("feature_mounts.rs"));
-    assert_eq!(
-        text.matches(MOUNT_TABLE_TYPE).count(),
-        1,
-        "feature_mounts.rs 必须恰有 1 张 {} 表",
-        MOUNT_TABLE_TYPE
-    );
-    assert!(
-        text.contains(MOUNT_ACCESSOR),
-        "feature_mounts.rs 缺少唯一读入口 {}",
-        MOUNT_ACCESSOR
-    );
-    assert_eq!(
-        text.matches("MOUNTS").count(),
-        2,
-        "MOUNTS 只允许「声明 1 次 + 被 mounts() 返回 1 次」，出现第二张表或旁路读取即失败"
-    );
-}
-
-#[test]
-fn b8_capabilities_split_per_feature() {
-    let mut problems = Vec::new();
+fn b8_generated_assembly_is_minimal() {
     let features = manifest_feature_ids();
+    assert!(
+        !features.is_empty(),
+        "config/features.json 未声明任何特性，生成物自检失去基准"
+    );
 
-    let default_text =
-        fs::read_to_string(manifest_dir().join(CAPABILITIES_DIR).join("default.json"))
-            .expect("capabilities/default.json 可读")
-            .replace('\u{feff}', "");
-    let default: serde_json::Value =
-        serde_json::from_str(&default_text).expect("capabilities/default.json 是合法 JSON");
-    let default_permissions: Vec<String> = default
-        .get("permissions")
-        .and_then(|value| value.as_array())
-        .expect("default.json 的 permissions 是数组")
-        .iter()
-        .map(|value| value.as_str().unwrap_or_default().to_string())
-        .collect();
+    let labels = window_labels();
+    assert!(
+        !labels.is_empty(),
+        "assistant_config::window_spec::WINDOW_SPECS 为空，窗口标签断言失去基准"
+    );
 
+    assert!(
+        !read("feature_mounts.rs").contains(CFG_PREFIX),
+        "feature_mounts.rs 不得出现任何 {}，表内容必须与开关无关",
+        CFG_PREFIX
+    );
+
+    let mut problems = Vec::new();
     for feature in &features {
-        let expected = format!("{}:default", acl_plugin_name(feature));
         let path = manifest_dir()
             .join(CAPABILITIES_DIR)
             .join(format!("{}.json", feature));
@@ -963,37 +818,74 @@ fn b8_capabilities_split_per_feature() {
             problems.push(format!("缺少 {}", path.display()));
             continue;
         }
-        let text = fs::read_to_string(&path).expect("capability 文件可读");
+        let text =
+            fs::read_to_string(&path).unwrap_or_else(|e| panic!("{} 可读: {}", path.display(), e));
         let value: serde_json::Value =
             serde_json::from_str(&text).expect("capability 文件是合法 JSON");
-        if value.get("identifier").and_then(|v| v.as_str()) != Some(feature.as_str()) {
-            problems.push(format!("{} 的 identifier 不是 {}", path.display(), feature));
-        }
-        let permissions = value
-            .get("permissions")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
+
+        let own_prefix = format!("{}:", acl_plugin_name(feature));
+        let expected_default = format!("{}:default", acl_plugin_name(feature));
+        let permissions = capability_permissions(&value, &path);
         if !permissions
             .iter()
-            .any(|item| item.as_str() == Some(expected.as_str()))
+            .any(|item| item.as_str() == Some(expected_default.as_str()))
         {
             problems.push(format!(
                 "{} 的 permissions 缺少 {}",
                 path.display(),
-                expected
+                expected_default
             ));
         }
-        if default_permissions.contains(&expected) {
-            problems.push(format!("default.json 仍授予 {}，特性权限未拆分", expected));
+        for item in &permissions {
+            let Some(permission) = item.as_str() else {
+                problems.push(format!(
+                    "{} 含非字符串权限项 {}，不接受内联权限对象",
+                    path.display(),
+                    item
+                ));
+                continue;
+            };
+            if !permission.starts_with(&own_prefix) {
+                problems.push(format!(
+                    "{} 含非自身权限 {}，只允许 {}*",
+                    path.display(),
+                    permission,
+                    own_prefix
+                ));
+            }
+        }
+
+        let windows = value
+            .get("windows")
+            .and_then(|windows| windows.as_array())
+            .cloned()
+            .unwrap_or_default();
+        if windows.is_empty() {
+            problems.push(format!(
+                "{} 的 windows 为空，窗口作用域断言失去基准",
+                path.display()
+            ));
+        }
+        for window in &windows {
+            let Some(label) = window.as_str() else {
+                problems.push(format!(
+                    "{} 的 windows 含非字符串项 {}",
+                    path.display(),
+                    window
+                ));
+                continue;
+            };
+            if !labels.iter().any(|known| known == label) {
+                problems.push(format!(
+                    "{} 的窗口标签 {} 未在 WINDOW_SPECS 声明",
+                    path.display(),
+                    label
+                ));
+            }
         }
     }
 
-    assert!(
-        problems.is_empty(),
-        "capabilities 未按特性拆分: {:?}",
-        problems
-    );
+    assert!(problems.is_empty(), "生成物最小面越界: {:?}", problems);
 }
 
 #[test]
@@ -1102,120 +994,6 @@ fn capability_permissions(value: &serde_json::Value, path: &Path) -> Vec<serde_j
         .and_then(|permissions| permissions.as_array())
         .cloned()
         .unwrap_or_else(|| panic!("{} 的 permissions 是数组", path.display()))
-}
-
-#[test]
-fn b10_feature_capabilities_are_minimal() {
-    let features = manifest_feature_ids();
-    assert!(
-        !features.is_empty(),
-        "config/features.json 未声明任何特性，capability 权限面断言失去基准"
-    );
-
-    let labels = window_labels();
-    assert!(
-        !labels.is_empty(),
-        "{} 未解析到任何窗口标签，解析器可能已失效",
-        TAURI_CONF_FILE
-    );
-
-    let default_path = manifest_dir().join(CAPABILITIES_DIR).join("default.json");
-    let default_text = fs::read_to_string(&default_path)
-        .unwrap_or_else(|e| panic!("{} 可读: {}", default_path.display(), e))
-        .replace('\u{feff}', "");
-    let default: serde_json::Value =
-        serde_json::from_str(&default_text).expect("capabilities/default.json 是合法 JSON");
-    let default_permissions: Vec<String> = capability_permissions(&default, &default_path)
-        .iter()
-        .filter_map(|item| item.as_str().map(|value| value.to_string()))
-        .collect();
-
-    let mut problems = Vec::new();
-    for feature in &features {
-        let path = manifest_dir()
-            .join(CAPABILITIES_DIR)
-            .join(format!("{}.json", feature));
-        if !path.is_file() {
-            problems.push(format!("缺少 {}", path.display()));
-            continue;
-        }
-        let text =
-            fs::read_to_string(&path).unwrap_or_else(|e| panic!("{} 可读: {}", path.display(), e));
-        let value: serde_json::Value =
-            serde_json::from_str(&text).expect("capability 文件是合法 JSON");
-
-        let permissions = capability_permissions(&value, &path);
-        if permissions.is_empty() {
-            problems.push(format!(
-                "{} 的 permissions 为空，权限面断言失去基准",
-                path.display()
-            ));
-        }
-        let own_prefix = format!("{}:", acl_plugin_name(feature));
-        for item in &permissions {
-            let Some(permission) = item.as_str() else {
-                problems.push(format!(
-                    "{} 含非字符串权限项 {}，不接受内联权限对象",
-                    path.display(),
-                    item
-                ));
-                continue;
-            };
-            if !permission.starts_with(&own_prefix) {
-                problems.push(format!(
-                    "{} 含非自身权限 {}，只允许 {}*",
-                    path.display(),
-                    permission,
-                    own_prefix
-                ));
-            }
-        }
-
-        let windows = value
-            .get("windows")
-            .and_then(|windows| windows.as_array())
-            .cloned()
-            .unwrap_or_default();
-        if windows.is_empty() {
-            problems.push(format!(
-                "{} 的 windows 为空，窗口作用域断言失去基准",
-                path.display()
-            ));
-        }
-        for window in &windows {
-            let Some(label) = window.as_str() else {
-                problems.push(format!(
-                    "{} 的 windows 含非字符串项 {}",
-                    path.display(),
-                    window
-                ));
-                continue;
-            };
-            if !labels.iter().any(|known| known == label) {
-                problems.push(format!(
-                    "{} 的窗口标签 {} 未在 {} 声明",
-                    path.display(),
-                    label,
-                    TAURI_CONF_FILE
-                ));
-            }
-        }
-
-        for permission in &default_permissions {
-            if permission.starts_with(&own_prefix) {
-                problems.push(format!(
-                    "default.json 仍授予 {}，特性权限未拆分",
-                    permission
-                ));
-            }
-        }
-    }
-
-    assert!(
-        problems.is_empty(),
-        "特性 capability 权限面越界: {:?}",
-        problems
-    );
 }
 
 #[test]

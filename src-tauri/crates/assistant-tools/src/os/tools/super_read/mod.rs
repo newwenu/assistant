@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use crate::context::ToolUseContext;
 use crate::contract::args::optional_u64;
+use crate::contract::tool_id::ToolId;
 use crate::os::agent_read::file_revision_as;
 use crate::os::footer;
 use crate::os::output::human_bytes;
@@ -35,9 +36,6 @@ pub(crate) mod render;
 
 use cache::IndexState;
 use render::{ColumnUnit, RenderedWindow, WindowSpec};
-
-/// 内部唯一标识（注册表键、白名单匹配、审计）。模型可见名默认与它同名。
-const TOOL_ID: &str = "super_read";
 
 /// `limit` 的取值上限：再大也只是把单次输出撑爆，分页仍由调用方决定。
 const MAX_LIMIT: usize = 20_000;
@@ -72,7 +70,7 @@ impl SuperReadTool {
 #[async_trait]
 impl Tool for SuperReadTool {
     fn id(&self) -> &str {
-        TOOL_ID
+        ToolId::SuperRead.as_str()
     }
 
     async fn description(&self) -> Result<String, String> {

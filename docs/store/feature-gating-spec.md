@@ -58,8 +58,9 @@ D1 的判定标准只有一条：**关闭态下，该特性的代码、文案、
 
 | 事实 | 现状 |
 |---|---|
-| 挂载表 | `src-tauri/src/feature_mounts.rs` 单张 `MOUNTS` + 单入口 `mounts()`，3 个表项，文件内零 `#[cfg]` |
+| 挂载表 | `src-tauri/src/feature_mounts.rs` 单张 `MOUNTS` + 单入口 `mounts()`，3 个表项，文件内零 `#[cfg]`；该文件由 `scripts/gen-feature-assembly.mjs` 从 `config/features.json` 生成（表项按 id 字典序，改清单键序不产生哈希漂移），生成物入库并由 `contract:check` 校验 |
 | 表项字段 | `FeatureMount { id, plugin, on_setup, on_exit }`，四项皆必填 |
+| 特性 capability | `src-tauri/capabilities/<id>.json` 三个，同样由 `scripts/gen-feature-assembly.mjs` 生成（最小面 `permissions: ["<id>:default"]`，`windows` 默认 `["main","orb"]`、`serial_debug` 覆盖 `["main"]`）；`capabilities/default.json` 为 core 权限面，手写不生成 |
 | 插件边界 | `src-tauri/src/feature_plugins/` 三个 `<id>_plugin.rs` + `mod.rs` 三条 `pub(crate) mod <id>_plugin;`，目录内零 `#[cfg]` |
 | 互斥块 | 每个插件文件一对 `#[cfg(feature = "<id>")] mod mounted` / `#[cfg(not(feature = "<id>"))] mod mounted`，块外 `pub(crate) use mounted::{init, on_exit, on_setup}` |
 | cfg 预算 | 每特性后端 cfg 行数 = 3（插件 2 + `cmd/mod.rs` 1），上限 `FEATURE_CFG_LIMIT = 3` |
@@ -74,11 +75,11 @@ D1 的判定标准只有一条：**关闭态下，该特性的代码、文案、
 
 | 事实 | 现状 |
 |---|---|
-| 装配入口 | `src/features/registry.ts`：三条 `if (__<ENV>__) { const { <x>Module } = await import("./<id>/module"); modules.push(...) }` |
+| 装配入口 | `src/features/registry.ts` 保留常驻段（`observation` / `orchestration`），特性条件分支由 `src/features/registry.features.generated.ts` 承接：`scripts/gen-feature-assembly.mjs` 逐条产出 `if (__<ENV>__) { const { <x>Module } = await import("./<id>/module"); modules.push(...) }`，按清单顺序（模块聚合顺序有语义）。生成器**不得**产出 loader map（对象恒构造会使 `import()` 逃过 define 替换后的 DCE） |
 | 非特性模块 | `observation` / `orchestration` 两条无条件 `await import`，不参与特性体系 |
 | 聚合 | `aggregate(modules)` 统一产出 `tools` / `confs` / 其余设置输入；`setFeatureTools` 是**聚合级**回填，不存在按特性手写的装配分支 |
 | 工具真源 | core 工具由 `import.meta.glob<ToolMetaModule>("../*/meta.ts")` 收集，glob 根在 `src/tools/`，特性工具目录在其之外，关闭态零收集 |
-| 类型声明 | `src/vite-env.d.ts` 三条 `declare const __<ENV>__: boolean` |
+| 类型声明 | `src/featureFlags.generated.d.ts` 三条 `declare const __<ENV>__: boolean`（生成物，按 id 字典序）；`src/vite-env.d.ts` 只保留手写面（`__BUILD_DATE__` / `Window`） |
 | 探针前缀 | `FEATURE_PROBE_PREFIX` 只登记工具型：`timekeeper` / `serial_debug` → `tools`；未登记的特性走缺省 `settings` |
 | 足迹豁免 | `FEATURE_FOOTPRINT_ALLOWLIST` 共 6 条、落在 4 个文件：`vault` 4 条（`cmd/mod.rs`、`protocol/events.rs`、`app_dirs/registry.rs`、`settings/pages/storage/lexicon.ts`），`timekeeper` 1 条、`serial_debug` 1 条（均 `cmd/mod.rs`）；豁免粒度是行，每条必须带非空 `reason` |
 
@@ -88,7 +89,7 @@ D1 的判定标准只有一条：**关闭态下，该特性的代码、文案、
 |---|---|---|---|
 | 后端静态装配 | `assembly_contract.rs` `a1`–`a8` | 8 | `ipc.rs` 无 cfg；cfg 只允许在边界文件；`lib.rs` 装配层；插件注册与 ACL 双向一致；解析地板；命令注册分区；命令表与 build ACL 一致；conf applier 分组 |
 | 后端规则 | 同上 `b1`–`b12`（`b2` 拆成漂移与 schema 两条） | 13 | 挂载表无 cfg；清单漂移 + 清单 schema；调用方不点名特性；cfg 预算与互斥块；关闭块镜像签名；`cmd/mod.rs` 行数；单表单入口；capability 拆分；单 handler 块；capability 最小权限；单 package 单产物；命令前缀 |
-| 前端 | `coreBoundary.test.ts` | 12 条 `it` | 扫描产物非空；清单 schema v2；装配点齐备；装配点双向一致；core 足迹冻结；CI lane 集合覆盖；三张手工表键集合闭包；`registry.ts` 只允许守卫 + 动态 import；`vite-env` 声明齐备；调用方不点名特性；特性契约不回流主契约；关闭态产物无特性专有字符串 |
+| 前端 | `coreBoundary.test.ts` | 12 条 `it` | 扫描产物非空；清单 schema v2；装配点齐备；装配点双向一致；core 足迹冻结；CI lane 集合覆盖；三张手工表键集合闭包；`registry.features.generated.ts` 只允许守卫 + 动态 import；`featureFlags.generated.d.ts` 声明齐备；调用方不点名特性；特性契约不回流主契约；关闭态产物无特性专有字符串 |
 | 脚本 | `scripts/` | 4 + 1 自测 | `feature-bundle-guard.mjs`（Vite `generateBundle` 产物图断言，含负向自测）；`assert-feature-absent.mjs`（字符串探针）；`assert-feature-shed.mjs`（normal-edge 依赖图，含负向自测）；`check-tool-registry.mjs`（core 工具目录与清单 id 不相交）；`feature-manifest.mjs` 的 `presetProblems()` 由 `feature-manifest.test.mjs` 常驻断言（正向 + 6 条负向） |
 | CI | `.github/workflows/ci.yml` | 4 类 lane | 前端（typecheck / format / eslint / test + full 构建 + slim 构建 + 三条探针）；Rust matrix（ubuntu + macos 的 fmt、沙箱用例、workspace 用例）；Linux 额外（`contract:check`、slim `cargo check`、slim `assembly_contract`、`assert-feature-shed`）；三条单特性 lane（各 `check` + `assembly_contract` + `assert-feature-shed`） |
 | 平台策略 | 同上文件头 | — | Windows 不进 CI（开发机覆盖）；关闭态硬证据只在 Linux 产出 |
@@ -164,6 +165,7 @@ D1 的判定标准只有一条：**关闭态下，该特性的代码、文案、
 | R20 | `capabilities/default.json` 不得出现 `<id>:*`；每特性 `<id>.json` 的 `permissions` 只允许 `<id>:*`（白名单为空） | 特性权限被授予核心窗口 |
 | R21 | 特性 capability 的 `windows` ⊆ `WINDOW_SPECS` 的标签集合 | 引用了不存在的窗口标签 |
 | R22 | 关闭态保留 `<id>.json` 与 ACL 惰性声明（`build.rs` 无条件声明 `<id>:default`） | **这是有意残余**：删掉会让 slim 产物因缺 ACL 启动失败；不是遗漏，不得作为「清理项」删除 |
+| R22a | `<id>.json` 由 `scripts/gen-feature-assembly.mjs` 无条件覆盖全部特性生成（`permissions` 只含 `<id>:*`，`windows` 取「默认 `["main","orb"]` + 逐特性覆盖表」，`serial_debug` 覆盖为 `["main"]`）；`default.json` 不生成；生成物入库并由 `contract:check` 校验 | 手写漂移；窗口作用域的语义层无静态门禁（`b10` 只校验标签 ⊆ `WINDOW_SPECS`） |
 
 ### 3.5 变体与预置（R23–R25）
 

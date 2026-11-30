@@ -5,7 +5,9 @@ pub mod mcp;
 pub mod os;
 pub mod sandbox;
 
-pub use contract::{args, catalog, context, definition, escalation, r#trait, result, scratch};
+pub use contract::{
+    args, catalog, context, definition, escalation, r#trait, result, scratch, tool_id,
+};
 pub use runtime::{compact, exec, gateway, pipeline, policy, question, registry, storage};
 
 pub use catalog::*;
@@ -23,4 +25,5 @@ pub use result::*;
 pub use sandbox::*;
 pub use scratch::*;
 pub use storage::*;
+pub use tool_id::*;
 mod dto_bridge;

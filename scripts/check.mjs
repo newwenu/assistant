@@ -10,6 +10,7 @@ const full = process.argv.includes("--full");
 const bin = (name) => path.join(BIN, IS_WIN ? `${name}.cmd` : name);
 
 const CONTRACT_INPUTS = [
+  "config/features.json",
   "src-tauri/",
   "src/types/protocol.contract.ts",
   "src/types/shortcutDefaults.generated.ts",

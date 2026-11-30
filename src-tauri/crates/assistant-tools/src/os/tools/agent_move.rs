@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::context::ToolUseContext;
+use crate::contract::tool_id::ToolId;
 use crate::os::fs_util;
 use crate::os::path;
 use crate::r#trait::{
@@ -12,9 +13,6 @@ use crate::r#trait::{
 };
 use crate::result::ToolResult;
 use crate::storage::ReadReceiptStore;
-
-/// 内部唯一标识（注册表键、白名单匹配、审计）。模型可见名默认与它同名。
-const TOOL_ID: &str = "move";
 
 pub struct AgentMoveTool {
     receipts: Arc<dyn ReadReceiptStore>,
@@ -29,7 +27,7 @@ impl AgentMoveTool {
 #[async_trait]
 impl Tool for AgentMoveTool {
     fn id(&self) -> &str {
-        TOOL_ID
+        ToolId::Move.as_str()
     }
 
     async fn description(&self) -> Result<String, String> {

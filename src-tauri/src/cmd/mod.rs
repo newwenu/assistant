@@ -50,6 +50,8 @@ pub use storage::*;
 pub use tool::*;
 pub use workspace::*;
 
+use assistant_config::{app_conf::AppConf, mascot_conf::MascotConf, orb_conf::OrbConf, ConfGroup};
+
 pub(crate) type ConfApplier = fn(&tauri::AppHandle, serde_json::Value) -> Result<(), String>;
 
 static CONF_APPLIERS: std::sync::Mutex<Vec<(&'static str, ConfApplier)>> =
@@ -57,7 +59,8 @@ static CONF_APPLIERS: std::sync::Mutex<Vec<(&'static str, ConfApplier)>> =
 
 static CORE_CONF_APPLIERS_SEEDED: std::sync::Once = std::sync::Once::new();
 
-pub(crate) fn register_conf_applier(group: &'static str, applier: ConfApplier) {
+pub(crate) fn register_conf_applier<T: ConfGroup>(applier: ConfApplier) {
+    let group = T::GROUP;
     let mut registry = CONF_APPLIERS.lock().unwrap_or_else(|e| e.into_inner());
     if registry.iter().any(|(existing, _)| *existing == group) {
         log::error!("conf applier group {} 被重复注册，已忽略后一次", group);
@@ -68,9 +71,9 @@ pub(crate) fn register_conf_applier(group: &'static str, applier: ConfApplier) {
 
 pub(crate) fn conf_side_effects() -> Vec<(&'static str, ConfApplier)> {
     CORE_CONF_APPLIERS_SEEDED.call_once(|| {
-        register_conf_applier("app", config::apply_app_conf as ConfApplier);
-        register_conf_applier("orb", config::apply_orb_conf as ConfApplier);
-        register_conf_applier("mascot", config::apply_mascot_conf as ConfApplier);
+        register_conf_applier::<AppConf>(config::apply_app_conf as ConfApplier);
+        register_conf_applier::<OrbConf>(config::apply_orb_conf as ConfApplier);
+        register_conf_applier::<MascotConf>(config::apply_mascot_conf as ConfApplier);
     });
     let registry = CONF_APPLIERS.lock().unwrap_or_else(|e| e.into_inner());
     registry.clone()

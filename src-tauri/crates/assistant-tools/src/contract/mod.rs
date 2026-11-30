@@ -10,6 +10,7 @@ pub mod result;
 pub mod sandbox;
 pub mod scratch;
 pub mod storage;
+pub mod tool_id;
 pub mod r#trait;
 
 // 测试夹具：`cargo test` 编 lib 时（cfg(test)）以及其它 package 的集成测试

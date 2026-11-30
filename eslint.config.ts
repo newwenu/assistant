@@ -55,6 +55,24 @@ const INDEX_FILE_GUARD: Linter.Config = {
   },
 };
 
+const MODULE_BUILDER_SELECTOR =
+  "TSTypeReference[typeName.name='FeatureModule']";
+
+const MODULE_BUILDER_MESSAGE =
+  "特性模块必须经 defineFeatureModule() 构造：跨槽位引用校验在构造期完成，禁止用对象字面量直接标注 FeatureModule。";
+
+const FEATURE_MODULE_GUARD: Linter.Config = {
+  files: ["src/features/*/module.ts"],
+  rules: {
+    "no-restricted-syntax": [
+      "error",
+      { selector: EXPLICIT_INDEX_SELECTOR, message: EXPLICIT_INDEX_MESSAGE },
+      ...SWALLOW_SELECTORS,
+      { selector: MODULE_BUILDER_SELECTOR, message: MODULE_BUILDER_MESSAGE },
+    ],
+  },
+};
+
 export default defineConfig(
   {
     ignores: [
@@ -65,6 +83,10 @@ export default defineConfig(
       "src/types/shortcutDefaults.generated.ts",
       "src/types/commands.contract.ts",
       "src/types/storage.contract.ts",
+      "src/types/tools.contract.ts",
+      "src/types/features.contract.ts",
+      "src/featureFlags.generated.d.ts",
+      "src/features/registry.features.generated.ts",
       "references",
       "temp-backup",
       "for_generate",
@@ -137,6 +159,7 @@ export default defineConfig(
     },
   })),
   INDEX_FILE_GUARD,
+  FEATURE_MODULE_GUARD,
   {
     files: ["src/**/*.ts", "src/**/*.tsx"],
     rules: {

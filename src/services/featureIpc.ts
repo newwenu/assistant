@@ -1,7 +1,8 @@
 import { tauriInvoke } from "./system/tauriInvoke";
 import type { FeatureModule } from "@/features/types";
+import type { FeatureId } from "@/types/features.contract";
 
-export function pluginCommand(namespace: string, command: string): string {
+export function pluginCommand(namespace: FeatureId, command: string): string {
   return `plugin:${namespace}|${command}`;
 }
 

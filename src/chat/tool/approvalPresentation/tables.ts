@@ -1,19 +1,23 @@
+import type { ToolId } from "@/types/tools.contract";
 import type {
   ApprovalExtensionSeverity,
   ApprovalReason,
 } from "../../core/chatTypes";
 
+/** agent 工具面 = 工具 id 全集扣除 `TOOLBOX_ONLY_IDS`（`fs_link` 不产生审批卡片）。 */
+export type AgentToolId = Exclude<ToolId, "fs_link">;
+
 /** 四张纯表与阈值（I72 §3.1 / §5.2 / §5.5 / §8.2）。 */
 
 /** `TOOLBOX_ONLY` 工具：不产生审批卡片（§2.5），不进入 `TOOL_PROFILES`。 */
-export const TOOLBOX_ONLY_IDS: ReadonlySet<string> = new Set(["fs_link"]);
+export const TOOLBOX_ONLY_IDS: ReadonlySet<ToolId> = new Set(["fs_link"]);
 
 /**
  * 恒定字段声明（I72 §5.5）：只回答「该 `behavior` 字段对本工具是否恒定」，
  * 不声明显示哪些行。`readOnly=true` 不进表——只读工具被要求审批是异常诊断。
  */
 export const TOOL_PROFILES: Record<
-  string,
+  AgentToolId,
   Readonly<{ destructive?: true; openWorld?: true }>
 > = {
   delete: { destructive: true },

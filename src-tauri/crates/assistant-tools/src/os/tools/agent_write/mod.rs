@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::context::ToolUseContext;
+use crate::contract::tool_id::ToolId;
 use crate::os::agent_read::file_revision;
 use crate::os::path;
 use crate::os::text_encoding::{parse_optional_encoding, resolve_label};
@@ -25,9 +26,6 @@ use crate::storage::{
 use atomic::{write_atomically, WriteOutcome};
 use encoding::{resolve_target_encoding, TargetEncoding};
 use preview::build_preview;
-
-/// 内部唯一标识（注册表键、白名单匹配、审计）。模型可见名默认与它同名。
-const TOOL_ID: &str = "write";
 
 /// 单次写入上限：按落盘后的完整文件大小计算（`append` 含追加前的内容）。
 pub const MAX_WRITE_BYTES: usize = 10 * 1024 * 1024;
@@ -50,7 +48,7 @@ impl AgentWriteTool {
 #[async_trait]
 impl Tool for AgentWriteTool {
     fn id(&self) -> &str {
-        TOOL_ID
+        ToolId::Write.as_str()
     }
 
     async fn description(&self) -> Result<String, String> {

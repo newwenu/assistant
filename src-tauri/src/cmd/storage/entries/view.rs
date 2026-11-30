@@ -59,7 +59,7 @@ fn core_view(root: &ManagedRoot) -> EntryView {
         scope: root.scope,
         coverage: root.coverage,
         open_dir: registry::openable(root),
-        owner: root.owner,
+        owner: root.owner.label(),
         inventory: root.inventory,
         stats_mode: root.stats_mode,
         action: static_part.action,

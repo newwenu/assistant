@@ -18,6 +18,7 @@ use std::time::Instant;
 
 use crate::context::ToolUseContext;
 use crate::contract::args::{optional_bool, optional_u64, required_u64};
+use crate::contract::tool_id::ToolId;
 use crate::os::agent_read::{file_revision, LINE_NUMBER_SEPARATOR, LINE_NUMBER_WIDTH};
 use crate::os::footer;
 use crate::os::path;
@@ -38,9 +39,6 @@ mod locate;
 
 use cache::IndexState;
 use locate::{Address, LocateError, Located};
-
-/// 内部唯一标识（注册表键、白名单匹配、审计）。模型可见名默认与它同名。
-const TOOL_ID: &str = "super_edit";
 
 /// 猜编码时的采样上限：与 `super_read` 同量级，不为判定把大文件整个再读一遍。
 const GUESS_SAMPLE_BYTES: usize = 1024 * 1024;
@@ -66,7 +64,7 @@ impl SuperEditTool {
 #[async_trait]
 impl Tool for SuperEditTool {
     fn id(&self) -> &str {
-        TOOL_ID
+        ToolId::SuperEdit.as_str()
     }
 
     async fn description(&self) -> Result<String, String> {

@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use crate::context::ToolUseContext;
 use crate::contract::scratch::ToolScratchStore;
+use crate::contract::tool_id::ToolId;
 use crate::r#trait::{
     ApprovalPreview, BehaviorHints, PermissionIntent, Tool, ToolAudience, ToolTier,
     ValidationResult,
@@ -28,9 +29,6 @@ use crate::sandbox::{SandboxEnforcement, SandboxProbe};
 use crate::storage::ToolResultStorage;
 
 use schema::ShellInput;
-
-/// 内部标识与模型可见调用名同源：白名单、审计、报错前缀都用这一个串。
-const TOOL_ID: &str = "shell";
 
 /// `shell` 工具的身份声明与协议适配。
 ///
@@ -68,7 +66,7 @@ impl ShellTool {
 #[async_trait]
 impl Tool for ShellTool {
     fn id(&self) -> &str {
-        TOOL_ID
+        ToolId::Shell.as_str()
     }
 
     async fn description(&self) -> Result<String, String> {

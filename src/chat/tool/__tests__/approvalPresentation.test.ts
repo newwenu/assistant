@@ -1,8 +1,6 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { zhCN } from "@/i18n/locales/index.generated";
-import { repoPath } from "@/test-utils/paths";
+import { TOOL_IDS } from "@/types/tools.contract";
 import type { ToolApprovalRequest } from "@/chat/core/chatTypes";
 import {
   buildApprovalView,
@@ -110,22 +108,6 @@ function deleteView(
     intents: [{ action: "delete", resources: [ABS] }],
     preview,
   });
-}
-
-function rustToolIds(): string[] {
-  const root = repoPath("src-tauri/crates/assistant-tools/src/os/tools");
-  const files = fs
-    .readdirSync(root, { recursive: true })
-    .map((entry) => String(entry))
-    .filter((entry) => entry.endsWith(".rs"));
-  const ids: string[] = [];
-  for (const file of files) {
-    const text = fs.readFileSync(path.join(root, file), "utf8");
-    for (const match of text.matchAll(/const TOOL_ID: &str = "([^"]+)";/g)) {
-      ids.push(match[1]);
-    }
-  }
-  return ids;
 }
 
 describe("审批视图模型：决策要素（I72 A1–A10f）", () => {
@@ -590,12 +572,11 @@ describe("审批视图模型：折叠区与字典（I72 A12–A13f）", () => {
     expect(superEdit.segments.join("")).not.toContain(destructiveText);
   });
 
-  it("A13b TOOL_PROFILES 键集合 = Rust TOOL_ID 扣除 TOOLBOX_ONLY_IDS", () => {
+  it("A13b TOOL_PROFILES 键集合 = 生成物 TOOL_IDS 扣除 TOOLBOX_ONLY_IDS", () => {
     expect(new Set(TOOLBOX_ONLY_IDS)).toEqual(new Set(["fs_link"]));
     const agentTools = new Set(
-      rustToolIds().filter((id) => !TOOLBOX_ONLY_IDS.has(id)),
+      TOOL_IDS.filter((id) => !TOOLBOX_ONLY_IDS.has(id)),
     );
-    expect(agentTools.size).toBe(14);
     expect(new Set(Object.keys(TOOL_PROFILES))).toEqual(agentTools);
   });
 

@@ -287,8 +287,8 @@ mod mounted {
     }
 
     pub(crate) fn init() -> TauriPlugin<tauri::Wry> {
-        crate::cmd::register_conf_applier(
-            "vault",
+        // 该调用形态被 `assembly_contract.rs` 的 a8 解析，勿改写为其它形式。
+        crate::cmd::register_conf_applier::<assistant_vault::conf::VaultConf>(
             crate::cmd::vault::apply_conf as crate::cmd::ConfApplier,
         );
         tauri::plugin::Builder::<tauri::Wry>::new("vault")
