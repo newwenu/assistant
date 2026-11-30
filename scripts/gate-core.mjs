@@ -383,10 +383,6 @@ export function canonicalize(item, ctx = {}) {
       ...item,
       cmd: cmd.replace(/^cargo test/, "cargo test -p assistant-app"),
     });
-  } else if (cmd === "npm run lint") {
-    // 清单里写 lint 表示「先修再验」：直接指向修复脚本，让 eslint 自行尝试修掉，
-    // 修不掉的仍由退出码判定为失败。
-    out.push({ ...item, id: "lint:fix", cmd: "npm run lint:fix" });
   } else if (cmd === "npm test" || cmd === "npm run test") {
     out.push({ ...item, cmd: "vitest run" });
   } else {
@@ -425,7 +421,7 @@ export function inferKind(cmd) {
   // `npx vitest` 是清单里手写测试的常见写法，kind 认成 node 会让摘要与合并都失效
   if (/^(?:npx )?vitest\b|^npm (?:run )?test\b/.test(cmd)) return "vitest";
   if (/^npm run format:check\b|^prettier\b/.test(cmd)) return "format";
-  if (/^eslint\b|^npm run lint:fix\b/.test(cmd)) return "eslint";
+  if (/^eslint\b|^npm run lint\b/.test(cmd)) return "eslint";
   if (/^tsc\b|^npm run typecheck\b/.test(cmd)) return "typecheck";
   return "node";
 }
@@ -805,9 +801,9 @@ export function unitLane(unit, scripts = {}) {
 }
 
 // ---- 会改写源码的项：必须独占执行，不能和编译 / 用例并发 ----
-// `npm run lint` 在清单里会被规范化成 `npm run lint:fix`（先修再验），
-// 它是写文件而不是只读校验。若与 cargo / vitest 并发，对方可能读到写了一半的
-// 文件，门禁结果就会偶发飘。这里只认确定会写源码的写法，`--check` 一律不算。
+// 修复类命令（eslint --fix / prettier --write / cargo fmt）是写文件而不是只读校验。
+// 若与 cargo / vitest 并发，对方可能读到写了一半的文件，门禁结果就会偶发飘。
+// 这里只认确定会写源码的写法，`--check` 一律不算。
 function writesSourceCmd(cmd) {
   const text = String(cmd ?? "").trim();
   if (/\beslint\b/.test(text) && /\s--fix\b/.test(text)) return true;

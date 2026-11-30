@@ -383,7 +383,7 @@ describe("guardCommand", () => {
 });
 
 describe("canonicalize", () => {
-  it("npm run lint 指向修复脚本 lint:fix", () => {
+  it("npm run lint 原样执行，不改写为 lint:fix", () => {
     const [item] = canonicalize({
       id: "external",
       source: "external",
@@ -394,8 +394,8 @@ describe("canonicalize", () => {
       runnable: true,
     });
     expect(item).toMatchObject({
-      id: "lint:fix",
-      cmd: "npm run lint:fix",
+      id: "external",
+      cmd: "npm run lint",
       kind: "eslint",
       runnable: true,
     });
