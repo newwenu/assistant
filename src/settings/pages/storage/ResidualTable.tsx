@@ -28,23 +28,32 @@ const RESIDUAL_COLUMN_ORDER = [
   "residual",
 ] as const;
 
+type ResidualColumn = (typeof RESIDUAL_COLUMN_ORDER)[number];
+
+type FixedResidualColumn = Exclude<ResidualColumn, "name">;
+
 const RESIDUAL_COLUMN_MIN_PX = {
-  name: 220,
+  name: 120,
+  class: 92,
+  scope: 56,
+  scan: 60,
+  declared: 60,
+  residual: 72,
+} as const satisfies Record<ResidualColumn, number>;
+
+const RESIDUAL_COLUMN_MAX_PX = {
   class: 132,
   scope: 104,
   scan: 104,
   declared: 104,
   residual: 112,
-} as const satisfies Record<(typeof RESIDUAL_COLUMN_ORDER)[number], number>;
+} as const satisfies Record<FixedResidualColumn, number>;
 
-const RESIDUAL_GRID_TEMPLATE = [
-  "minmax(0, 1.6fr)",
-  `minmax(0, ${RESIDUAL_COLUMN_MIN_PX.class}px)`,
-  `minmax(0, ${RESIDUAL_COLUMN_MIN_PX.scope}px)`,
-  `minmax(0, ${RESIDUAL_COLUMN_MIN_PX.scan}px)`,
-  `minmax(0, ${RESIDUAL_COLUMN_MIN_PX.declared}px)`,
-  `minmax(0, ${RESIDUAL_COLUMN_MIN_PX.residual}px)`,
-].join(" ");
+const RESIDUAL_GRID_TEMPLATE = RESIDUAL_COLUMN_ORDER.map((key) =>
+  key === "name"
+    ? `minmax(${RESIDUAL_COLUMN_MIN_PX.name}px, 1.6fr)`
+    : `minmax(${RESIDUAL_COLUMN_MIN_PX[key]}px, ${RESIDUAL_COLUMN_MAX_PX[key]}px)`,
+).join(" ");
 
 const RESIDUAL_ROW_GAP_PX = 12;
 
