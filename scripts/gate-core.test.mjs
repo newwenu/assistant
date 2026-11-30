@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   GATE_CATALOG,
@@ -321,7 +322,9 @@ describe("selectAcceptItems", () => {
 });
 
 describe("guardCommand", () => {
-  const root = "G:\\repo";
+  // 基准必须是绝对路径：写成 Windows 字面量（如 G:\repo）在 POSIX 上会被
+  // `path.resolve` 当成相对路径拼到 cwd 下，护栏就会把合法 cwd 误判成「越出仓库」。
+  const root = path.resolve("repo-fixture");
 
   it("正常验收命令放行", () => {
     expect(
