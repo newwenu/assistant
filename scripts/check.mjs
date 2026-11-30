@@ -69,10 +69,20 @@ const PHASE1 = [
     id: "format",
     label: "格式",
     commands: [
-      `"${bin("prettier")}" --check src scripts vite.config.ts vitest.config.ts eslint.config.ts`,
+      `"${bin("prettier")}" --check src scripts vite.config.ts vitest.config.ts eslint.config.ts stylelint.config.mjs`,
     ],
     fix: [
-      `"${bin("prettier")}" --write src scripts vite.config.ts vitest.config.ts eslint.config.ts`,
+      `"${bin("prettier")}" --write src scripts vite.config.ts vitest.config.ts eslint.config.ts stylelint.config.mjs`,
+    ],
+  },
+  {
+    id: "style",
+    label: "样式",
+    commands: [
+      `"${bin("stylelint")}" "src/features/orchestration/**/*.css" "src/features/canvas/**/*.css"`,
+    ],
+    fix: [
+      `"${bin("stylelint")}" --fix "src/features/orchestration/**/*.css" "src/features/canvas/**/*.css"`,
     ],
   },
   {

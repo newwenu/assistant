@@ -16,11 +16,11 @@ import {
   TOOL_TIERS,
   countEnabledSelectableTools,
   groupToolsByTier,
-  isMetaTool,
   selectedIdsInTier,
   setTierSelection,
   stripCompanionIds,
 } from "@/chat/core/toolConfig";
+import { toolRowOf } from "@/chat/tool/panelStructure";
 import css from "./ToolAssemblySection.module.css";
 import { ApprovalRulesEditor } from "@/chat/tool/ApprovalRulesEditor";
 
@@ -187,8 +187,9 @@ export const ToolAssemblySection: React.FC<ToolAssemblySectionProps> = ({
                 ) : (
                   <div className={css.toolList}>
                     {items.map((tool) => {
-                      const baseId = tool.companionOf;
-                      if (baseId !== null) {
+                      const row = toolRowOf(tool);
+                      if (row.kind === "companion") {
+                        const baseId = row.baseId;
                         const baseEnabled =
                           config.enabledTools.includes(baseId);
                         const baseName =
@@ -221,7 +222,7 @@ export const ToolAssemblySection: React.FC<ToolAssemblySectionProps> = ({
                           </div>
                         );
                       }
-                      if (isMetaTool(tool)) {
+                      if (row.kind === "meta") {
                         return (
                           <Checkbox
                             key={tool.id}

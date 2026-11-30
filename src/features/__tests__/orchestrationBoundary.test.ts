@@ -10,28 +10,7 @@ const CANVAS_CSS = readRepoFile("src/features/canvas/canvas.module.css");
 const OBSERVATION_CONTENT = readRepoFile(
   "src/features/observation/canvasContent.ts",
 );
-const ORCH_CSS = readRepoFile(
-  "src/features/orchestration/orchestration.module.css",
-);
 const ORCH_CARD_KINDS = readRepoFile("src/features/orchestration/cardKinds.ts");
-
-const FORBIDDEN_IMPORTS = [
-  "features/observation",
-  "presets/cardKinds",
-  "presets/builtinAgentPreset",
-  "presets/phaseAggregate",
-  "presets/stagePhases",
-];
-
-const FORBIDDEN_CALLS = [
-  "cardViewOf",
-  "exampleCardOf",
-  "paletteItemsOf",
-  "canvasContentOf",
-  "stageTrailOf",
-];
-
-const COLOR_LITERAL = /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/;
 
 /** 递归列出目录下的源码文件（不含 `__tests__`）。 */
 function sourceFilesOf(dir: string): string[] {
@@ -56,51 +35,10 @@ function codeOf(source: string): string {
     .replace(/\s\/\/\s.*$/gm, "");
 }
 
-function importsOf(source: string): string[] {
-  return [...source.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
-}
-
 const ORCH_SOURCES = sourceFilesOf(ORCH_DIR).map((file) => ({
   name: path.relative(ORCH_DIR, file),
   code: codeOf(fs.readFileSync(file, "utf8")),
 }));
-
-describe("OC1 — 编排侧不依赖观测侧示例构造器", () => {
-  it("扫描口径未退化：编排目录能扫到源码", () => {
-    expect(ORCH_SOURCES.length).toBeGreaterThan(0);
-    for (const { name, code } of ORCH_SOURCES) {
-      expect(code.trim().length, `${name} 剥离注释后为空`).toBeGreaterThan(0);
-    }
-  });
-
-  it("does not import the observation content layer or the example tables", () => {
-    for (const { name, code } of ORCH_SOURCES) {
-      for (const spec of importsOf(code)) {
-        expect(
-          FORBIDDEN_IMPORTS.some((bad) => spec.includes(bad)),
-          `${name} imports ${spec}`,
-        ).toBe(false);
-      }
-    }
-  });
-
-  it("never calls the example constructors anywhere in orchestration", () => {
-    for (const { name, code } of ORCH_SOURCES) {
-      for (const call of FORBIDDEN_CALLS) {
-        expect(code.includes(call), `${name} calls ${call}`).toBe(false);
-      }
-    }
-  });
-
-  it("keeps the example table free of orchestration imports", () => {
-    const exampleTable = readRepoFile(
-      "src/features/canvas/presets/cardKinds.ts",
-    );
-    for (const spec of importsOf(codeOf(exampleTable))) {
-      expect(spec.includes("orchestration"), spec).toBe(false);
-    }
-  });
-});
 
 describe("OC12 — 三处增量默认关闭，观测侧零回归", () => {
   it("keeps the observation projection free of the new shapes", () => {
@@ -219,12 +157,7 @@ describe("UI10 — run 事件只有一个订阅入口", () => {
   });
 });
 
-describe("OC14 — 颜色只来自 CSS 变量", () => {
-  it("writes no color literal in orchestration styles", () => {
-    expect(COLOR_LITERAL.test(ORCH_CSS)).toBe(false);
-    expect(COLOR_LITERAL.test(CANVAS_CSS)).toBe(false);
-  });
-
+describe("OC14 — tone 只传 token", () => {
   it("passes tone as a token, never as a raw color", () => {
     expect(ORCH_CARD_KINDS).not.toMatch(/tone:\s*"[#rgb]/);
     expect(CANVAS_CARD).not.toMatch(/color:\s*"[#rgb]/);

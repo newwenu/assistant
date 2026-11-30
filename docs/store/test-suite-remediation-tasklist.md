@@ -60,10 +60,10 @@ Rust 侧本批次不改，不跑 `cargo test`。
 
 ## 5 批次 R2 — 文本解析型门禁的非空自检
 
-动机：`commandNames.test.ts` 用正则扫前端 `invoke("...")` 字面量，再与 `src/test-utils/rustCommands.ts` 解析的 `generate_handler![` 清单做双向差集。两侧任一退化为空集时，「空集 vs 空集」照样通过。
+动机：`commandNames.test.ts` 用正则扫前端 `invoke("...")` 字面量，再与生成物 `src/types/commands.contract.ts` 的 `commandGroups` 做双向差集。两侧任一退化为空集时，「空集 vs 空集」照样通过。
 
 - [x] `src/services/__tests__/commandNames.test.ts`：补两条前置断言——前端字面量扫描结果非空、后端声明清单非空；扫描口径不变
-- [ ] `src/test-utils/rustCommands.ts`：不改（`handlerBody()` 对缺失 / 未闭合的注册块已抛错，属显式失败）
+- [x] `src/test-utils/rustCommands.ts`：**随 `P1b-5` 删除（2026-11-30 改判）**。原「`handlerBody()` 对缺失 / 未闭合的注册块已抛错」的显式失败，现由生成器承担（`contract:gen` 读不到 `generate_handler![` 注册块即失败）；后端清单改由生成物 `src/types/commands.contract.ts` 的 `commandGroups` 提供，非空自检已由上一行断言覆盖 `Object.keys(groups)` 与 `declared.length` 两侧，本条不再需要独立载体。
 
 ## 6 批次 R3 — 「不许出现某符号」门禁的正向锚点
 
@@ -71,7 +71,8 @@ Rust 侧本批次不改，不跑 `cargo test`。
 
 - [x] `src/chat/message/__tests__/nodeLayoutGates.test.ts`：`code()` 内补「剥离注释后非空」断言；新增 1 条锚点用例，断言 5 个被门禁文件各自仍能解析到预期导出（`groupNodeRows` / `ToolCallRenderer` / `TurnGroup` / `TurnTail` / `MessageList`）
 - [x] `src/features/__tests__/orchestrationBoundary.test.ts`：目录扫描结果补「非空」断言，避免 `ORCH_DIR` 扫不到文件时整组断言空跑
-- [ ] 其余门禁已带正向断言，不动作：`src/__tests__/startupBoundary.test.ts`（含 `toContain`）、`src/stores/agent/observation/__tests__/dependencyDirection.test.ts`（含接口存在性断言）、`src/chat/tool/__tests__/panelStructure.test.ts`（`slice()` 对起点 / 终点做 `>=0` 断言）、`src/chat/tool/__tests__/approvalRulesUi.test.ts`（文案存在性断言）
+- [x] 其余门禁已带正向断言，不动作：`src/__tests__/startupBoundary.test.ts`（含 `toContain`）、`src/chat/tool/__tests__/approvalRulesUi.test.ts`（文案存在性断言）
+  > 2026-11-30 改判（`I83` `P5` 收口）：本条原列 4 个文件，其中两个已随 P5 变动，改判如下——`dependencyDirection.test.ts` 7 条 → 2 条（5 条交 eslint 依赖方向 zone），保留的 2 条仍带正向锚点（组合层「**必须** import observation / store」、三投影互不引用）；`panelStructure.test.ts` 12 条 → 8 条（4 条 JSX 切片交纯函数 `toolRowKind`），保留的用例中 `slice()` 仍对起点 / 终点做 `>=0` 断言。`orchestrationBoundary.test.ts` 20 条 → 15 条（OC1 的 4 条交 lint ⑥⑦、OC14 的 CSS 颜色字面量交 stylelint），其目录扫描的非空断言已在上一节保留。三者均**保留正向锚点、未整文件删除**。
 
 ## 7 批次 R4 — 文案校验的单一来源
 
@@ -115,6 +116,7 @@ Rust 侧本批次不改，不跑 `cargo test`。
 - [x] `I76-process-resource-monitor-spec.md`（已归档）V4：`三份 golden fixture` 改为两份 + 显式差集断言
 - [x] `src/test-utils/paths.ts`：增加 `expectNonEmpty(value, label)`
 - [x] 扫描型门禁接入 `expectNonEmpty()`：`coreBoundary`、`confSlotContract`、`dependencyDirection`，`chat/attachment/__tests__/structure.test.ts` 两处循环内联自检；`approvalPresentation` 已以 `agentTools.size === 14` fail-safe，`startupBoundary` / `panelStructure` 只读固定文件，无需补
+  > 2026-11-30 补注（`I83` `P5` 收口）：`dependencyDirection` 的观测扫描用例已随 `P5-5` 删除（扫描对象交 eslint 依赖方向 zone），该文件不再调用 `expectNonEmpty()`；`coreBoundary` / `confSlotContract` / `chat/attachment` 的接入不变。
 
 > 结果：前端测试文件 98 → 98（删 1 增 1）；用例 1222 → 1212（删 14、迁 2、增 2 个非空自检）。`npm run test` 100 文件 / 1212 通过 / 1 跳过，`tsc --noEmit` 与 `eslint --max-warnings 0` 通过。
 >

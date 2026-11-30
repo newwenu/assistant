@@ -17,10 +17,10 @@ import {
   countEnabledSelectableTools,
   groupToolsByTier,
   groupToolUnits,
-  isMetaTool,
   selectedIdsInTier,
   setTierSelection,
 } from "../core/toolConfig";
+import { toolRowOf } from "./panelStructure";
 import css from "./ToolConfigPanel.module.css";
 import { ApprovalRulesSummary } from "./ApprovalRulesSummary";
 
@@ -136,8 +136,9 @@ export const ToolConfigPanel: React.FC<ToolConfigPanelProps> = ({
     selected: string[],
     beyondCeiling: boolean,
   ) => {
-    const baseId = tool.companionOf;
-    if (baseId !== null) {
+    const row = toolRowOf(tool);
+    if (row.kind === "companion") {
+      const baseId = row.baseId;
       const baseEnabled = config.enabledTools.includes(baseId);
       const baseName = tools.find((item) => item.id === baseId)?.name ?? baseId;
       const status = baseEnabled
@@ -163,7 +164,7 @@ export const ToolConfigPanel: React.FC<ToolConfigPanelProps> = ({
         </Tooltip>
       );
     }
-    if (isMetaTool(tool)) {
+    if (row.kind === "meta") {
       return (
         <Tooltip
           key={tool.id}

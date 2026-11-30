@@ -38,6 +38,26 @@ fn is_comment_line(line: &str) -> bool {
     line.trim_start().starts_with("//")
 }
 
+/// 判断某行是否真的引用了 `assistant_*` crate 路径。
+///
+/// 只按子串找 `assistant_` 会把字段名（如 `assistant_message_id`）误判成 crate 路径，
+/// 故要求命中项满足其一：后面紧跟 `::`（路径写法），或该行是 `use` / `extern crate`
+/// 语句（`use assistant_x as y` 这类无 `::` 的写法）。`assistant_protocol` 是本 crate 自身。
+fn references_foreign_crate(line: &str, start: usize, ident_end: usize) -> bool {
+    let ident = &line[start + FOREIGN_PREFIX.len()..ident_end];
+    if ident == "protocol" {
+        return false;
+    }
+    let rest = &line[ident_end..];
+    if rest.starts_with("::") {
+        return true;
+    }
+    let trimmed = line.trim_start();
+    trimmed.starts_with("use ")
+        || trimmed.starts_with("pub use ")
+        || trimmed.starts_with("extern crate ")
+}
+
 /// G1：源码零 `assistant_*` 路径（唯一例外是本 crate 自身 `assistant_protocol`）。
 #[test]
 fn g1_no_internal_crate_paths() {
@@ -55,8 +75,12 @@ fn g1_no_internal_crate_paths() {
             let mut cursor = 0usize;
             while let Some(offset) = line[cursor..].find(FOREIGN_PREFIX) {
                 let start = cursor + offset;
-                let tail = &line[start + FOREIGN_PREFIX.len()..];
-                if !tail.starts_with("protocol") {
+                let prev = line[..start].chars().next_back();
+                let ident_end = line[start..]
+                    .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .map_or(line.len(), |len| start + len);
+                let boundary_ok = !matches!(prev, Some(c) if c.is_alphanumeric() || c == '_');
+                if boundary_ok && references_foreign_crate(line, start, ident_end) {
                     problems.push(format!("{}:{} {}", relative(&file), index + 1, line.trim()));
                 }
                 cursor = start + FOREIGN_PREFIX.len();
@@ -70,36 +94,58 @@ fn g1_no_internal_crate_paths() {
     );
 }
 
-/// G2：`Cargo.toml` 依赖白名单（`serde` / `serde_json` / `ts-rs`）。
+/// G2：依赖白名单（`serde` / `serde_json` / `ts-rs`），读 Cargo 自身的解析结果。
+///
+/// 手写 `Cargo.toml` 段落解析会漏 `[dependencies.foo]` 表形式与重命名依赖，故改用
+/// `cargo metadata --no-deps`（只列 workspace 成员、不拉依赖图），再按包名取本 crate：
+/// 精度同为 Cargo 解析，作用域仍限本 crate。
 #[test]
 fn g2_dependency_whitelist() {
-    let path = manifest_dir().join("Cargo.toml");
-    let text =
-        fs::read_to_string(&path).unwrap_or_else(|e| panic!("{} 可读: {}", path.display(), e));
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+    let output = std::process::Command::new(&cargo)
+        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .current_dir(manifest_dir())
+        .output()
+        .unwrap_or_else(|e| panic!("`{cargo} metadata` 可执行: {e}"));
+
+    assert!(
+        output.status.success(),
+        "`{cargo} metadata` 失败: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let metadata: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|e| panic!("cargo metadata 输出可解析: {e}"));
+
+    let packages = metadata["packages"]
+        .as_array()
+        .expect("cargo metadata 输出含 packages");
+    let package = packages
+        .iter()
+        .find(|p| p["name"].as_str() == Some("assistant-protocol"))
+        .expect("cargo metadata 含 assistant-protocol");
+
+    let dependencies = package["dependencies"]
+        .as_array()
+        .expect("cargo metadata 含 dependencies");
+
+    // 非空自检：解析口径漂移（如 cargo 改字段）时立即暴露，避免空集合静默通过。
+    assert!(
+        !dependencies.is_empty(),
+        "cargo metadata 未返回 assistant-protocol 的依赖，解析口径可能已漂移"
+    );
 
     let mut problems = Vec::new();
-    let mut section = String::new();
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('[') {
-            section = trimmed.trim_matches(|c| c == '[' || c == ']').to_string();
+    for dependency in dependencies {
+        let name = dependency["name"]
+            .as_str()
+            .expect("cargo metadata 依赖含 name");
+        if ALLOWED_DEPENDENCIES.contains(&name) {
             continue;
         }
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if !section.ends_with("dependencies") {
-            continue;
-        }
-        let Some(name) = trimmed.split(['=', '.']).next().map(str::trim) else {
-            continue;
-        };
-        if name.is_empty() {
-            continue;
-        }
-        if !ALLOWED_DEPENDENCIES.contains(&name) {
-            problems.push(format!("[{section}] {name}"));
-        }
+        let rename = dependency["rename"].as_str().unwrap_or(name);
+        let kind = dependency["kind"].as_str().unwrap_or("normal");
+        problems.push(format!("[{kind}] {rename} (package = {name})"));
     }
 
     assert!(

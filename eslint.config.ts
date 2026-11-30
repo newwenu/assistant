@@ -73,6 +73,109 @@ const FEATURE_MODULE_GUARD: Linter.Config = {
   },
 };
 
+type Ban = [pattern: string, message: string];
+
+const dependencyDirectionZone = (
+  files: string[],
+  ignores: string[],
+  patterns: string[],
+  message: string,
+  callBans: Ban[] = [],
+): Linter.Config => ({
+  files,
+  ignores,
+  rules: {
+    "no-restricted-imports": [
+      "error",
+      { patterns: patterns.map((regex) => ({ regex, message })) },
+    ],
+    "no-restricted-syntax": [
+      "error",
+      { selector: EXPLICIT_INDEX_SELECTOR, message: EXPLICIT_INDEX_MESSAGE },
+      ...SWALLOW_SELECTORS,
+      ...callBans.map(([selector, text]) => ({ selector, message: text })),
+    ],
+  },
+});
+
+const TESTS = ["**/__tests__/**"];
+
+const CONTROL_PATH_FILES = [
+  "src/services/stream/**",
+  "src/services/chat/chatStreamEvents.ts",
+  "src/stores/chat/**",
+];
+
+const OBSERVATION_PATTERNS = [
+  "(^|/)(stores/chat|services/stream|services/chat|features)(/|$)",
+  "(?:\\.\\./)+chat(/|$)",
+  "^(react|react-dom|antd)(/|$)",
+  "(^|/)i18n(/|$)",
+];
+
+const DEPENDENCY_DIRECTION_ZONES: Linter.Config[] = [
+  dependencyDirectionZone(
+    CONTROL_PATH_FILES,
+    [...TESTS, "src/stores/chat/chatStorePorts.ts"],
+    ["(^|/)agent/observation(/|$)"],
+    "控制路径禁 import 观测层：只经 chatStorePorts 端口消费。",
+    [
+      [
+        "CallExpression[callee.name='useObservationStore']",
+        "控制路径禁直接调用观测 store。",
+      ],
+    ],
+  ),
+  dependencyDirectionZone(
+    ["src/stores/agent/observation/**"],
+    TESTS,
+    OBSERVATION_PATTERNS,
+    "观测层禁 import 控制 / 渲染层与 React / i18n：只依赖协议与自身纯函数。",
+  ),
+  dependencyDirectionZone(
+    ["src/stores/chat/chatStorePorts.ts"],
+    TESTS,
+    ["(^|/)observation/(projections|schedule)(/|$)"],
+    "组合层禁 import 投影 / 调度：接线只到 observation/store。",
+  ),
+  dependencyDirectionZone(
+    ["src/features/observation/**"],
+    TESTS,
+    [
+      "^@tauri-apps/api/(event|core)(/|$)",
+      "(^|/)services/stream/transport(/|$)",
+    ],
+    "观测页面禁直连传输层：订阅走 schedule，命令走 service。",
+    [
+      [
+        "CallExpression[callee.name=/^(invoke|listen)$/]",
+        "观测页面禁直接调用传输层函数。",
+      ],
+    ],
+  ),
+  dependencyDirectionZone(
+    ["src/stores/agent/observation/projections/**"],
+    TESTS,
+    [...OBSERVATION_PATTERNS, "(^|/)(store|schedule)(/|$)"],
+    "投影禁读 store / schedule：只消费事实数据，不反向依赖。",
+  ),
+  dependencyDirectionZone(
+    ["src/features/orchestration/**"],
+    TESTS,
+    [
+      "(^|/)features/observation(/|$)",
+      "(^|/)presets/(cardKinds|builtinAgentPreset|phaseAggregate|stagePhases)",
+    ],
+    "编排禁 import 观测内容层与画布示例表。",
+  ),
+  dependencyDirectionZone(
+    ["src/features/canvas/**"],
+    TESTS,
+    ["(^|/)features/orchestration(/|$)"],
+    "画布禁 import 编排：画布是底层，不得反向依赖。",
+  ),
+];
+
 export default defineConfig(
   {
     ignores: [
@@ -90,6 +193,7 @@ export default defineConfig(
       "references",
       "temp-backup",
       "for_generate",
+      "stylelint.config.mjs",
     ],
   },
   js.configs.recommended,
@@ -160,6 +264,7 @@ export default defineConfig(
   })),
   INDEX_FILE_GUARD,
   FEATURE_MODULE_GUARD,
+  ...DEPENDENCY_DIRECTION_ZONES,
   {
     files: ["src/**/*.ts", "src/**/*.tsx"],
     rules: {

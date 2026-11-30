@@ -51,38 +51,6 @@ function pick(root: unknown, keys: string[]): unknown {
 describe("聊天面板：伴随条目与元工具（G20）", () => {
   const source = readRepoFile(PANEL_FILE);
 
-  it("伴随条目并入基工具的渲染单元，不会在横向流里被拆成独立条目", () => {
-    expect(source).toMatch(
-      /groupToolUnits\(items\)\.map\(\(unit\) => \(\s*<div key=\{unit\.head\.id\} className=\{css\.toolUnit\}>[\s\S]*?unit\.companions\.map[\s\S]*?<\/div>/,
-    );
-  });
-
-  it("伴随条目没有勾选框，也不写 enabledTools / disabledTools", () => {
-    const branch = slice(
-      source,
-      "const baseId = tool.companionOf;",
-      "if (isMetaTool(tool)) {",
-    );
-    expect(branch).not.toContain("Checkbox");
-    expect(branch).not.toContain("onChange");
-    expect(branch).not.toContain("setTierSelection");
-    expect(branch).toContain("css.companion");
-    expect(branch).toContain("chat.tool.panel.companion_of");
-    expect(branch).toContain("chat.tool.panel.companion_blocked");
-  });
-
-  it("元工具是可勾选条目，带「申请入口」标签并写回勾选集合", () => {
-    const branch = slice(
-      source,
-      "if (isMetaTool(tool)) {",
-      "\n    }\n    return (",
-    );
-    expect(branch).toContain("<Checkbox");
-    expect(branch).toContain("css.metaBadge");
-    expect(branch).toContain("chat.tool.panel.meta_badge");
-    expect(branch).toContain("setTierSelection");
-  });
-
   it("已启用计数走可勾选口径，伴随项不撑大分子分母", () => {
     expect(source).toContain(
       "const enabledCount = countEnabledSelectableTools(config, tools);",
@@ -112,23 +80,6 @@ describe("聊天面板：伴随条目与元工具（G20）", () => {
 describe("设置页面板：语义同口径（G20）", () => {
   const source = readRepoFile(ASSEMBLY_FILE);
 
-  it("伴随条目是缩进的只读从属行，没有勾选框", () => {
-    const branch = slice(
-      source,
-      "const baseId = tool.companionOf;",
-      "if (isMetaTool(tool)) {",
-    );
-    expect(branch).not.toContain("Checkbox");
-    expect(branch).not.toContain("onChange");
-    expect(branch).not.toContain("setTierSelection");
-    expect(branch).toContain("css.companionRow");
-    expect(branch).toContain("css.statusDot");
-    expect(branch).toContain("settings.agent_mode.tool_assembly.companion_of");
-    expect(branch).toContain(
-      "settings.agent_mode.tool_assembly.companion_blocked",
-    );
-  });
-
   it("CSS：从属行相对基工具缩进一级", () => {
     const row = cssBlock(readRepoFile(ASSEMBLY_CSS), ".companionRow");
     expect(row).toContain("margin-inline-start: 22px");
@@ -137,7 +88,7 @@ describe("设置页面板：语义同口径（G20）", () => {
   it("元工具是可勾选条目，带「申请入口」标签与一句话说明", () => {
     const branch = slice(
       source,
-      "if (isMetaTool(tool)) {",
+      'if (row.kind === "meta") {',
       "\n                      }\n                      return (",
     );
     expect(branch).toContain("<Checkbox");
