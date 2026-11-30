@@ -257,18 +257,22 @@ mod tests {
         );
     }
 
-    /// V4：两参构造令 `config == data`，配置条目落在数据基根（Windows / macOS 生产语义）。
+    /// V4：两参构造令 `config == data`，配置条目落在数据基根的 `config/` 子目录（同基根平台生产语义）。
     #[test]
     fn with_bases_places_config_entries_on_data_base() {
         let dirs = injected();
         assert_eq!(dirs.config(), dirs.data());
-        for entry in [
-            CoreEntry::Config,
-            CoreEntry::OrbConfig,
-            CoreEntry::MascotConfig,
+        for (entry, name) in [
+            (CoreEntry::Config, "config.json"),
+            (CoreEntry::OrbConfig, "orb-config.json"),
+            (CoreEntry::MascotConfig, "mascot-config.json"),
         ] {
-            let path = dirs.managed_path_of(entry);
-            assert!(path.starts_with(dirs.data()), "{}", entry.id());
+            assert_eq!(
+                dirs.managed_path_of(entry),
+                PathBuf::from("/data/root/config").join(name),
+                "{}",
+                entry.id()
+            );
         }
     }
 
@@ -280,20 +284,21 @@ mod tests {
             PathBuf::from("/local/root"),
             PathBuf::from("/config/root"),
         );
-        for entry in [
-            CoreEntry::Config,
-            CoreEntry::OrbConfig,
-            CoreEntry::MascotConfig,
+        for (entry, name) in [
+            (CoreEntry::Config, "config.json"),
+            (CoreEntry::OrbConfig, "orb-config.json"),
+            (CoreEntry::MascotConfig, "mascot-config.json"),
         ] {
-            let path = dirs.managed_path_of(entry);
-            assert!(
-                path.starts_with(Path::new("/config/root")),
+            assert_eq!(
+                dirs.managed_path_of(entry),
+                PathBuf::from("/config/root/config").join(name),
                 "{}",
                 entry.id()
             );
         }
-        let data_path = dirs.managed_path_of(CoreEntry::Attachments);
-        assert!(data_path.starts_with(Path::new("/data/root")));
-        assert!(!data_path.starts_with(Path::new("/config/root")));
+        assert_eq!(
+            dirs.managed_path_of(CoreEntry::Attachments),
+            PathBuf::from("/data/root/attachments")
+        );
     }
 }

@@ -16,22 +16,6 @@ import {
 } from "../lexicon";
 import { makePolicy } from "./fixtures";
 
-const ENTRY_KEYS = [
-  "attachments",
-  "attachments/derived",
-  "tool-results",
-  "tool-index",
-  "tool-scratch",
-  "mascot-assets",
-  "assistant.db",
-  "logs",
-  "crashes",
-  "EBWebView",
-  "config.json",
-  "orb-config.json",
-  "mascot-config.json",
-] as const;
-
 function localeHas(locale: unknown, key: string): boolean {
   let node: unknown = locale;
   for (const segment of key.split(".")) {
@@ -58,14 +42,6 @@ afterEach(() => {
 });
 
 describe("存储词表", () => {
-  it("12 个核心条目 key 全部有本地化名称", () => {
-    for (const key of ENTRY_KEYS) {
-      const name = entryNameText(key);
-      expect(name.length).toBeGreaterThan(0);
-      expect(name).not.toBe(key);
-    }
-  });
-
   it("分组名命中覆盖表时本地化，未命中静默回退原文", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(groupNameText("security")).not.toBe("security");

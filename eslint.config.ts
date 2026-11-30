@@ -64,6 +64,7 @@ export default defineConfig(
       "src/types/protocol.contract.ts",
       "src/types/shortcutDefaults.generated.ts",
       "src/types/commands.contract.ts",
+      "src/types/storage.contract.ts",
       "references",
       "temp-backup",
       "for_generate",

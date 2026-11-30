@@ -1,22 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { STORAGE_ENTRY_IDS } from "@/types/storage.contract";
 import { COLLAPSIBLE_GROUPS, buildBlocks } from "../entryColumns";
 import { entryRowView, type EntryRowView } from "../entryView";
 import { makeEntry } from "./fixtures";
 
-const CORE_KEYS = [
-  "attachments",
-  "attachments/derived",
-  "tool-results",
-  "tool-index",
-  "mascot-assets",
-  "assistant.db",
-  "logs",
-  "crashes",
-  "EBWebView",
-  "config.json",
-  "orb-config.json",
-  "mascot-config.json",
-];
+const CORE_KEYS: readonly string[] = STORAGE_ENTRY_IDS;
 
 const GROUP = COLLAPSIBLE_GROUPS[0];
 
@@ -27,7 +15,7 @@ function rowsOf(keys: string[]): EntryRowView[] {
 }
 
 describe("条目区块：行数与分组完全来自 entries 夹具", () => {
-  it("18 条（全挂载）：core 12 条平铺 + 分区 6 条并入可折叠组", () => {
+  it("全挂载：core 条目平铺 + 分区 6 条并入可折叠组", () => {
     const keys = [...CORE_KEYS, ...SECTION_KEYS];
     const rows = rowsOf(keys);
     const blocks = buildBlocks(rows);
@@ -45,7 +33,7 @@ describe("条目区块：行数与分组完全来自 entries 夹具", () => {
     expect(grouped[0].rows.map((row) => row.key)).toEqual(SECTION_KEYS);
   });
 
-  it("12 条（未挂载）：整组不出现，也不补占位行", () => {
+  it("未挂载：整组不出现，也不补占位行", () => {
     const keys = [...CORE_KEYS];
     const rows = rowsOf(keys);
     const blocks = buildBlocks(rows);

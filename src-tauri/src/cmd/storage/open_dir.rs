@@ -62,7 +62,7 @@ pub async fn open_storage_entry_dir(key: String) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_dirs::{registry::RootScope, AppDirs};
+    use crate::app_dirs::AppDirs;
     use std::path::PathBuf;
 
     fn dirs() -> AppDirs {
@@ -92,40 +92,36 @@ mod tests {
     fn single_file_entries_have_no_target() {
         for key in [
             "assistant.db",
-            "config.json",
-            "orb-config.json",
-            "mascot-config.json",
+            "config/config.json",
+            "config/orb-config.json",
+            "config/mascot-config.json",
         ] {
             assert!(open_target(key).is_none(), "{key} 不该有打开入口");
         }
     }
 
-    /// V9：可开 key 有落点，且落点等于 `segments` 在对应基根下的展开。
+    /// V9：可开 key 有落点，落点与登记段序列在对应基根下展开一致（显式期望，不由实现自证）。
     #[test]
     fn openable_keys_resolve_to_segment_paths() {
         let dirs = dirs();
-        for key in [
-            "attachments",
-            "attachments/derived",
-            "tool-results",
-            "tool-index",
-            "mascot-assets",
-            "logs",
-            "crashes",
-            "EBWebView",
-            "tool-scratch",
-        ] {
+        let expected: &[(&str, &str)] = &[
+            ("attachments", "/data/root/attachments"),
+            ("attachments/derived", "/data/root/attachments/derived"),
+            ("tool-results", "/data/root/tool-results"),
+            ("tool-index", "/data/root/tool-index"),
+            ("mascot-assets", "/data/root/mascot-assets"),
+            ("logs", "/local/root/logs"),
+            ("crashes", "/local/root/crashes"),
+            ("EBWebView", "/local/root/EBWebView"),
+            ("tool-scratch", "/local/root/tool-scratch"),
+        ];
+        for (key, path) in expected {
             let root = open_target(key).expect("可开 key 必须有落点");
-            let mut expected = match root.scope {
-                RootScope::Data => PathBuf::from("/data/root"),
-                RootScope::Local => PathBuf::from("/local/root"),
-                // 本单测注入 `with_bases`，`config == data`（I84 §3.4 第 5 项）。
-                RootScope::Config => PathBuf::from("/data/root"),
-            };
-            for segment in root.segments {
-                expected.push(segment);
-            }
-            assert_eq!(dirs.managed_path_of(root.entry), expected, "{key}");
+            assert_eq!(
+                dirs.managed_path_of(root.entry),
+                PathBuf::from(*path),
+                "{key}"
+            );
         }
     }
 

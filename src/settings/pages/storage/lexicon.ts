@@ -1,5 +1,9 @@
 import { translateKey, type I18nPath } from "@/i18n";
 import type { ReclaimPolicyDto } from "@/types/protocol.contract";
+import {
+  STORAGE_ENTRY_IDS,
+  type StorageEntryId,
+} from "@/types/storage.contract";
 import { formatBytes } from "@/utils/formatBytes";
 import { createLogger } from "@/services/system/logger";
 
@@ -83,7 +87,9 @@ const ERROR_CODE_KEYS = {
   unknown: "settings.storage.cleanup.error_code.unknown",
 } as const satisfies Record<string, I18nPath>;
 
-const ENTRY_NAME_KEYS: Readonly<Record<string, I18nPath>> = {
+// core 条目名称：键集由生成物 `StorageEntryId`（`MANAGED_ROOTS.key`）守，
+// path 存在性由 `I18nPath` 守；漏登记 / 多登记由 `tsc` 点名。
+const ENTRY_NAME_KEYS = {
   attachments: "settings.storage.entries.names.attachments",
   "attachments/derived": "settings.storage.entries.names.attachments_derived",
   "tool-results": "settings.storage.entries.names.tool_results",
@@ -91,25 +97,31 @@ const ENTRY_NAME_KEYS: Readonly<Record<string, I18nPath>> = {
   "tool-scratch": "settings.storage.entries.names.tool_scratch",
   "mascot-assets": "settings.storage.entries.names.mascot_assets",
   "assistant.db": "settings.storage.entries.names.assistant_db",
-  "security/security.db": "settings.storage.entries.names.security_security_db",
-  "security/backups": "settings.storage.entries.names.security_backups",
-  "security/vault": "settings.storage.entries.names.security_vault",
-  "security/recovery": "settings.storage.entries.names.security_recovery",
   logs: "settings.storage.entries.names.logs",
   crashes: "settings.storage.entries.names.crashes",
   EBWebView: "settings.storage.entries.names.EBWebView",
-  "config.json": "settings.storage.entries.names.config_json",
-  "orb-config.json": "settings.storage.entries.names.orb_config_json",
-  "mascot-config.json": "settings.storage.entries.names.mascot_config_json",
-};
+  "config/config.json": "settings.storage.entries.names.config_json",
+  "config/orb-config.json": "settings.storage.entries.names.orb_config_json",
+  "config/mascot-config.json":
+    "settings.storage.entries.names.mascot_config_json",
+} as const satisfies Record<StorageEntryId, I18nPath>;
 
 // 可选特性条目名称的自注册表：核心词表只认核心条目，
 // 分区条目由 feature 在自己的模块里调用 `registerEntryNames` 登记（机制在核心、知识在特性）。
 const FEATURE_ENTRY_NAME_KEYS: Record<string, I18nPath> = {};
 
+const CORE_ENTRY_IDS: ReadonlySet<string> = new Set<string>(STORAGE_ENTRY_IDS);
+
 export function registerEntryNames(
   keys: Readonly<Record<string, I18nPath>>,
 ): void {
+  for (const key of Object.keys(keys)) {
+    if (CORE_ENTRY_IDS.has(key)) {
+      throw new Error(
+        `特性不得登记 core 条目名称: "${key}"（该条目名称已由核心词表持有）`,
+      );
+    }
+  }
   Object.assign(FEATURE_ENTRY_NAME_KEYS, keys);
 }
 

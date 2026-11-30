@@ -1,5 +1,9 @@
 pub const APP_IDENTIFIER: &str = "com.assistant";
 
+/// 配置基根下统一收拢的子目录名（I91）：所有 `ConfGroup` 的默认落点为
+/// `<配置基根>/config/<FILE_NAME>`。放在 owner crate，登记表与默认实现都引用它。
+pub const CONF_SUBDIR: &str = "config";
+
 pub const WINDOW_MAIN: &str = "main";
 pub const WINDOW_ORB: &str = "orb";
 

@@ -615,8 +615,8 @@ fn foreign_section_is_rejected_and_absent_from_views() {
     assert!(!entry_views.iter().any(|view| view.key == "elsewhere"));
 }
 
-/// V13（T6）：core 侧三个配置文件登记后从 `unregistered` 移入 `declared`，
-/// 且 `declaredBytes == scanBytes`、`residualBytes == 0`。
+/// V13（T6 / I91）：配置子目录整体被认领——首层只有 `config` 一个 `declared` 节点，
+/// 三条登记视图的声明值累加等于扫描值，余量为 0。
 ///
 /// 首段名一律从登记表取（`registry::find_by_entry`），测试里不写文件名/条目字面量。
 /// `E16` 不在此列：它是可选特性（vault）分区自注册的条目，核心侧不持有其知识。
@@ -629,13 +629,22 @@ fn config_files_are_declared_and_reconciled() {
     fs::create_dir_all(&local).expect("建 local");
 
     let mut written = Vec::new();
+    let mut subdir: Option<&str> = None;
     for (offset, id) in ["E15", "E17", "E18"].into_iter().enumerate() {
         let root = registry::find_by_entry(id).expect("配置条目必须已登记");
         assert_eq!(root.scope, RootScope::Config, "{id} 落在配置基根");
+        if let Some(previous) = subdir {
+            assert_eq!(previous, root.segments[0], "三条配置条目共享同一子目录首段");
+        } else {
+            subdir = Some(root.segments[0]);
+        }
         let len = 11 + offset * 2;
-        write_file(&data.join(root.key), len);
+        let path = data.join(root.key);
+        fs::create_dir_all(path.parent().expect("配置父目录")).expect("建配置子目录");
+        write_file(&path, len);
         written.push((root.key, u64::try_from(len).expect("len fits u64")));
     }
+    let dir_name = subdir.expect("至少一条配置条目");
 
     let dirs = AppDirs::with_bases(data, local);
     let views = core_views();
@@ -646,14 +655,11 @@ fn config_files_are_declared_and_reconciled() {
         .iter()
         .filter(|node| node.class == StorageInventoryClassDto::Declared)
         .collect();
-    assert_eq!(declared.len(), 3, "三个配置文件全部归 declared");
-    for (key, _) in &written {
-        let node = declared
-            .iter()
-            .find(|node| node.name == *key)
-            .expect("每个配置文件名都必须有观测项");
-        assert!(node.entry.is_some(), "declared 节点必须挂条目编号");
-    }
+    assert_eq!(declared.len(), 1, "配置子目录整体归一个 declared 节点");
+    let observed = declared[0];
+    assert_eq!(observed.name, dir_name, "首层节点名就是配置子目录名");
+    assert!(observed.entry.is_some(), "declared 节点必须挂条目编号");
+    assert_eq!(observed.scan_count, Some(3), "目录内三个配置文件");
     assert!(
         !result
             .nodes
@@ -665,7 +671,7 @@ fn config_files_are_declared_and_reconciled() {
     assert_eq!(
         result.totals.data.scan_bytes,
         Some(total),
-        "扫描分母只含这三个已登记文件"
+        "扫描分母只含配置子目录"
     );
 
     let mut samples = missing(&views);
@@ -681,18 +687,17 @@ fn config_files_are_declared_and_reconciled() {
     cache.finish(result, 1);
     let (dto, _) = cache.read(1, &views, &samples);
 
-    assert_eq!(dto.nodes.len(), 3, "三个配置节点");
-    for node in &dto.nodes {
-        assert_eq!(
-            node.declared_bytes, node.scan_bytes,
-            "{} 的登记值必须等于扫描值（R1）",
-            node.name
-        );
-        assert_eq!(node.residual_bytes, Some(0), "{} 余量为 0", node.name);
-        assert!(
-            !node.over_registered,
-            "{} 不得出现登记值大于扫描值",
-            node.name
-        );
-    }
+    assert_eq!(dto.nodes.len(), 1, "首层只有配置子目录一个节点");
+    let node = &dto.nodes[0];
+    assert_eq!(
+        node.declared_bytes, node.scan_bytes,
+        "{} 的登记值必须等于扫描值（R1）",
+        node.name
+    );
+    assert_eq!(node.residual_bytes, Some(0), "{} 余量为 0", node.name);
+    assert!(
+        !node.over_registered,
+        "{} 不得出现登记值大于扫描值",
+        node.name
+    );
 }

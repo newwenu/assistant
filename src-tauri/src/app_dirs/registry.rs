@@ -8,6 +8,7 @@
 // `cmd::storage::section`），core 只保留首段事实 [`OPTIONAL_SEGMENTS`]（G16 / G19）。
 
 use assistant_config::conf_group::ConfGroup;
+use assistant_config::constant::CONF_SUBDIR;
 use assistant_config::{app_conf::AppConf, mascot_conf::MascotConf, orb_conf::OrbConf};
 
 use super::dir_name;
@@ -263,13 +264,14 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         risk: RiskTier::Medium,
         inventory: true,
     },
-    // 配置文件（T6）：`E15` / `E17` / `E18` 的首段直接写 owner 常量（零字面量复制）。
+    // 配置文件（T6 / I91）：`E15` / `E17` / `E18` 统一落配置基根下的 `config/` 子目录，
+    // 首段是 owner 子目录常量、次段是 owner 文件常量（零字面量复制）。
     // 三条都是单文件 `metadata`，故恒 `Inline`。
     ManagedRoot {
         entry: CoreEntry::Config,
-        key: "config.json",
+        key: "config/config.json",
         scope: RootScope::Config,
-        segments: &[<AppConf as ConfGroup>::FILE_NAME],
+        segments: &[CONF_SUBDIR, <AppConf as ConfGroup>::FILE_NAME],
         coverage: RootCoverage::SingleFile,
         owner: "AppConf",
         stats_mode: StatsMode::Inline,
@@ -278,9 +280,9 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
     },
     ManagedRoot {
         entry: CoreEntry::OrbConfig,
-        key: "orb-config.json",
+        key: "config/orb-config.json",
         scope: RootScope::Config,
-        segments: &[<OrbConf as ConfGroup>::FILE_NAME],
+        segments: &[CONF_SUBDIR, <OrbConf as ConfGroup>::FILE_NAME],
         coverage: RootCoverage::SingleFile,
         owner: "OrbConf",
         stats_mode: StatsMode::Inline,
@@ -289,9 +291,9 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
     },
     ManagedRoot {
         entry: CoreEntry::MascotConfig,
-        key: "mascot-config.json",
+        key: "config/mascot-config.json",
         scope: RootScope::Config,
-        segments: &[<MascotConf as ConfGroup>::FILE_NAME],
+        segments: &[CONF_SUBDIR, <MascotConf as ConfGroup>::FILE_NAME],
         coverage: RootCoverage::SingleFile,
         owner: "MascotConf",
         stats_mode: StatsMode::Inline,
@@ -324,14 +326,11 @@ pub const IGNORED_NAMES: &[&str] = &[".DS_Store", "Thumbs.db", "desktop.ini"];
 /// `cmd::storage::section::SectionRegistry` 里有没有对应分区，不看 `#[cfg]`。
 pub const OPTIONAL_SEGMENTS: &[&str] = &["security"];
 
-/// 首段不由 `dir_name` 提供的条目（`E15` / `E17` / `E18`）：文件命名归各 owner crate。
+/// 首段不由 `dir_name` 提供的条目（`E15` / `E17` / `E18`）：配置子目录名归 `assistant-config`。
 ///
-/// 三条都直接引用 owner 常量（字面量只有一份）。V19 只放行这三条，其它字面量首段仍判红。
-pub const OWNER_DECLARED_SEGMENTS: &[&str] = &[
-    <AppConf as ConfGroup>::FILE_NAME,
-    <OrbConf as ConfGroup>::FILE_NAME,
-    <MascotConf as ConfGroup>::FILE_NAME,
-];
+/// 三条的首段都是 owner crate 的 `CONF_SUBDIR`（字面量只有一份）。V19 只放行这一项，
+/// 其它字面量首段仍判红。
+pub const OWNER_DECLARED_SEGMENTS: &[&str] = &[CONF_SUBDIR];
 
 const EXPECTED_ENTRY_COUNT: usize = 13;
 
@@ -371,7 +370,7 @@ pub fn find_by_first_segment(segment: &str) -> Option<&'static ManagedRoot> {
 /// 1. core 13 条 `entry` 集合完整且 `key == segments.join("/")`，`key` 不重复；
 /// 2. `dir_name` 每个常量都必须有对应登记（首段命中）；
 /// 3. 每条登记首段必须来自 `dir_name` 常量，或由 owner crate 自述
-///    （`OWNER_DECLARED_SEGMENTS` 只放行 `E15` / `E17` / `E18`）。
+///    （`OWNER_DECLARED_SEGMENTS` 只放行配置子目录首段）。
 ///
 /// 可选条目的 `key` / `entry` 校验归 `SectionRegistry::register`，这里不重复。
 pub fn validate_registry(roots: &[ManagedRoot], dir_names: &[&str]) -> Result<(), String> {
@@ -509,6 +508,18 @@ mod tests {
             ("crashes", Path::new("/local/root/crashes")),
             ("EBWebView", Path::new("/local/root/EBWebView")),
             ("tool-scratch", Path::new("/local/root/tool-scratch")),
+            (
+                "config/config.json",
+                Path::new("/data/root/config/config.json"),
+            ),
+            (
+                "config/orb-config.json",
+                Path::new("/data/root/config/orb-config.json"),
+            ),
+            (
+                "config/mascot-config.json",
+                Path::new("/data/root/config/mascot-config.json"),
+            ),
         ];
 
         for (key, path) in expected.iter().copied() {
@@ -524,6 +535,9 @@ mod tests {
                 "crashes" => dirs.crashes(),
                 "EBWebView" => dirs.webview_profile(),
                 "tool-scratch" => dirs.tool_scratch(),
+                "config/config.json" => dirs.managed_path_of(CoreEntry::Config),
+                "config/orb-config.json" => dirs.managed_path_of(CoreEntry::OrbConfig),
+                "config/mascot-config.json" => dirs.managed_path_of(CoreEntry::MascotConfig),
                 other => panic!("unexpected key {other}"),
             };
             assert_eq!(actual, path);
@@ -655,9 +669,9 @@ mod tests {
         ];
         const NOT_OPENABLE: &[&str] = &[
             "assistant.db",
-            "config.json",
-            "orb-config.json",
-            "mascot-config.json",
+            "config/config.json",
+            "config/orb-config.json",
+            "config/mascot-config.json",
         ];
 
         for key in OPENABLE {

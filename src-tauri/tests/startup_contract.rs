@@ -491,27 +491,34 @@ fn g5_command_layer_uses_accessors() {
     );
 }
 
-/// G4 后半：生成物新鲜度由 `contract:verify` 的 `git diff --exit-code` 保证。
+/// G4 后半：生成物新鲜度由 `contract:check` 重生成后比对哈希保证
+/// （`contract:verify` 已由 `contract:check` 覆盖，见 `scripts/contract-check.mjs`）。
 #[test]
 fn g4_window_requirements_generated_is_verified() {
     let package_path = manifest_dir().join("..").join("package.json");
     let text = fs::read_to_string(&package_path)
         .unwrap_or_else(|e| panic!("{} 可读: {}", package_path.display(), e));
     let value: serde_json::Value = serde_json::from_str(&text).expect("package.json 是合法 JSON");
-    let verify = value
+    let check = value
         .get("scripts")
-        .and_then(|scripts| scripts.get("contract:verify"))
-        .and_then(|verify| verify.as_str())
-        .unwrap_or_else(|| panic!("package.json 缺少 scripts.contract:verify"));
+        .and_then(|scripts| scripts.get("contract:check"))
+        .and_then(|check| check.as_str())
+        .unwrap_or_else(|| panic!("package.json 缺少 scripts.contract:check"));
+    assert!(
+        check.contains("contract-check.mjs"),
+        "contract:check 必须走 contract-check.mjs：{check}"
+    );
 
-    for needle in [
-        "windowRequirements.generated.ts",
-        "git ls-files --error-unmatch",
-        "git diff --exit-code",
-    ] {
+    let script_path = manifest_dir()
+        .join("..")
+        .join("scripts")
+        .join("contract-check.mjs");
+    let script = fs::read_to_string(&script_path)
+        .unwrap_or_else(|e| panic!("{} 可读: {}", script_path.display(), e));
+    for needle in ["windowRequirements.generated.ts", "contract:gen"] {
         assert!(
-            verify.contains(needle),
-            "contract:verify 缺少 {needle}：{verify}"
+            script.contains(needle),
+            "contract-check.mjs 缺少 {needle}（生成物新鲜度门禁失效）"
         );
     }
 }

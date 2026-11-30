@@ -352,9 +352,10 @@ CREATE TABLE token_usage_records (
     └── recovery/         # 恢复用产物
 
 <config_dir>/             # Win: %APPDATA%\com.assistant / macOS: ~/Library/Application Support/com.assistant / Linux: ~/.config/com.assistant
-├── config.json           # AppConf
-├── orb-config.json       # OrbConf
-└── mascot-config.json    # MascotConf
+└── config/               # 配置子目录（`CONF_SUBDIR`）：Win/macOS 上即 <app_data_dir>/config/
+    ├── config.json       # AppConf
+    ├── orb-config.json   # OrbConf
+    └── mascot-config.json # MascotConf
 ```
 
 > 第一层目录名与 `assistant.db` 文件名只在 `src-tauri/src/app_dirs/dir_name.rs` 出现一次；基根拼接只在 `app_dirs/roots.rs`。`tauri.conf.json` 的 `assetProtocol.scope.allow` 与 `AppDirs::asset_scopes()` 由测试比对，前端不重复这些字符串。

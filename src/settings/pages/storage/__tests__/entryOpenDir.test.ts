@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { I18nPath } from "@/i18n";
 import { readRepoFile } from "@/test-utils/paths";
+import { STORAGE_ENTRY_IDS } from "@/types/storage.contract";
 
 const ENTRY_TABLE_FILE = "src/settings/pages/storage/EntryTable.tsx";
 const DIALOG_FILE = "src/settings/pages/storage/EntryManageDialog.tsx";
@@ -13,20 +14,7 @@ const OPEN_DIR_KEYS = [
   "settings.storage.entries.open_dir_failed_generic",
 ] as const satisfies readonly I18nPath[];
 
-const CORE_KEYS = [
-  "attachments",
-  "attachments/derived",
-  "tool-results",
-  "tool-index",
-  "mascot-assets",
-  "assistant.db",
-  "logs",
-  "crashes",
-  "EBWebView",
-  "config.json",
-  "orb-config.json",
-  "mascot-config.json",
-];
+const CORE_KEYS: readonly string[] = STORAGE_ENTRY_IDS;
 
 /** 取 `from` 起点到 `to` 标记之间的源码片段，用来把单个分支体单独拿出来断言。 */
 function slice(text: string, from: string, to: string): string {

@@ -125,6 +125,10 @@ const VAULT_SECTIONS: SettingSectionDef[] = [
 
 // 安全域分区条目（含 vault 配置文件）的名称归本特性登记：核心词表不持有可选条目知识。
 registerEntryNames({
+  "security/security.db": "settings.storage.entries.names.security_security_db",
+  "security/backups": "settings.storage.entries.names.security_backups",
+  "security/vault": "settings.storage.entries.names.security_vault",
+  "security/recovery": "settings.storage.entries.names.security_recovery",
   "security/vault-config.json":
     "settings.storage.entries.names.vault_config_json",
 });

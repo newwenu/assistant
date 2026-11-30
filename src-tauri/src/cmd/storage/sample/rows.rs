@@ -170,7 +170,7 @@ pub(super) fn sample_webview(profile: &Path) -> EntrySample {
 ///
 /// 文件不存在 → `file_stats` 返回全零 → [`from_io`] 折成 `missing` / `0 B`（`missing` 是
 /// 合法状态：仅 Linux 上 config 基根与数据基根分离，这些条目恒 `missing`；Windows / macOS
-/// 上两基根同值，文件在数据基根下被读到，§13.4.4）；
+/// 上两基根同值，文件在数据基根的 `config/` 子目录下被读到，§13.4.4）；
 /// 其余 IO 失败降级 `unreadable`，绝不把「不知道」写成 `0`。
 pub(super) fn sample_config_file(path: &Path) -> EntrySample {
     from_io(crate::app_dirs::fs_stats::file_stats(path))
@@ -245,7 +245,10 @@ mod tests {
         let path = dirs.managed_path_of(CoreEntry::Config);
 
         let key = find_by_entry(CoreEntry::Config.id()).expect("已登记").key;
-        std::fs::write(data.join(key), b"xxxx").expect("写数据基根同名文件");
+        let decoy = data.join(key);
+        std::fs::create_dir_all(decoy.parent().expect("陷阱父目录")).expect("建陷阱父目录");
+        std::fs::write(&decoy, b"xxxx").expect("写数据基根同名文件");
+        std::fs::create_dir_all(path.parent().expect("配置父目录")).expect("建配置父目录");
         std::fs::write(&path, b"yy").expect("写配置基根文件");
 
         let sample = sample_config_file(&path);

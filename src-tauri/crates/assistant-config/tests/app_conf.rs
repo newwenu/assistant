@@ -1,6 +1,7 @@
 mod common;
 
 use assistant_config::app_conf::{AppConf, ThemeMode, DEFAULT_SHORTCUT_PATTERNS};
+use assistant_config::constant::CONF_SUBDIR;
 use common::conf_path;
 
 #[test]
@@ -99,6 +100,7 @@ fn get_conf_path_under_app_dir() {
     let dir = AppConf::get_conf_dir().unwrap();
     let path = AppConf::get_conf_path().unwrap();
     assert!(dir.to_string_lossy().contains("com.assistant"));
+    assert!(dir.ends_with(CONF_SUBDIR), "配置目录以 config/ 收尾（I91）");
     assert!(path.starts_with(&dir));
     assert!(path.to_string_lossy().ends_with("config.json"));
 }

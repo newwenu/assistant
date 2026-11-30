@@ -4,12 +4,13 @@ use std::{collections::BTreeMap, fs::File, io::Read, path::Path};
 
 use super::atomic_write::{atomic_write, recover_temp};
 use super::conf_group::{ConfGroup, LoadPolicy};
-use super::constant::APP_IDENTIFIER;
+use super::constant::{APP_IDENTIFIER, CONF_SUBDIR};
 
 pub fn get_conf_dir() -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     let config_dir = dirs::config_dir()
         .ok_or("Cannot determine config directory")?
-        .join(APP_IDENTIFIER);
+        .join(APP_IDENTIFIER)
+        .join(CONF_SUBDIR);
     Ok(config_dir)
 }
 
