@@ -65,6 +65,9 @@ pub struct AppConf {
     pub main_window_width: Option<u32>,
     #[serde(default)]
     pub main_window_height: Option<u32>,
+    /// 上次退出时主窗口是否最大化；为真时 `main_window_*` 保留上一次 normal 几何
+    #[serde(default)]
+    pub main_window_maximized: Option<bool>,
     /// mini 形态的窗口位置（物理像素）；mini 尺寸固定，不存宽高
     #[serde(default)]
     pub mini_window_x: Option<i32>,
@@ -136,6 +139,7 @@ impl AppConf {
             main_window_y: None,
             main_window_width: None,
             main_window_height: None,
+            main_window_maximized: None,
             mini_window_x: None,
             mini_window_y: None,
             approval_timeout_secs: None,

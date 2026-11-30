@@ -56,6 +56,8 @@ pub(super) fn snap_position(
 }
 
 fn apply_mini(window: &tauri::WebviewWindow, conf: &AppConf) -> Result<(), String> {
+    // 最大化状态下系统的 `set_size` 不生效，先还原再切 mini。
+    window.unmaximize().map_err(|e| e.to_string())?;
     window.set_resizable(false).map_err(|e| e.to_string())?;
     window
         .set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
@@ -80,6 +82,7 @@ fn apply_mini(window: &tauri::WebviewWindow, conf: &AppConf) -> Result<(), Strin
 }
 
 fn apply_normal(window: &tauri::WebviewWindow, conf: &AppConf) -> Result<(), String> {
+    window.unmaximize().map_err(|e| e.to_string())?;
     let (width, height) = saved_normal_size(conf);
     window
         .set_size(tauri::LogicalSize::new(width, height))
@@ -100,30 +103,44 @@ fn apply_normal(window: &tauri::WebviewWindow, conf: &AppConf) -> Result<(), Str
     snap_position(window.app_handle(), window, x, y)?;
     window
         .set_always_on_top(conf.stay_on_top)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+
+    if conf.main_window_maximized == Some(true) {
+        window.maximize().map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
-/// 把当前形态的几何写入 AppConf。normal 存物理位置 + 逻辑尺寸，mini 只存物理位置。
+/// 把当前形态的几何写入 AppConf。normal 存物理位置 + 逻辑尺寸（最大化时只记标记，
+/// 保留上一次 normal 几何），mini 只存物理位置。
 pub fn persist_main_geometry(app: &AppHandle) -> Result<(), String> {
     let window = get_or_error(app, WINDOW_MAIN)?;
-    let position = window.outer_position().map_err(|e| e.to_string())?;
 
     let patch = match current_mode() {
-        MainWindowMode::Mini => serde_json::json!({
-            "mini_window_x": position.x,
-            "mini_window_y": position.y,
-        }),
-        MainWindowMode::Normal => {
-            let size = window.inner_size().map_err(|e| e.to_string())?;
-            let scale = logical_scale(&window)?;
-            let logical_width = (f64::from(size.width) / scale).round().max(0.0) as u32;
-            let logical_height = (f64::from(size.height) / scale).round().max(0.0) as u32;
+        MainWindowMode::Mini => {
+            let position = window.outer_position().map_err(|e| e.to_string())?;
             serde_json::json!({
-                "main_window_x": position.x,
-                "main_window_y": position.y,
-                "main_window_width": logical_width,
-                "main_window_height": logical_height,
+                "mini_window_x": position.x,
+                "mini_window_y": position.y,
             })
+        }
+        MainWindowMode::Normal => {
+            if window.is_maximized().map_err(|e| e.to_string())? {
+                serde_json::json!({ "main_window_maximized": true })
+            } else {
+                let position = window.outer_position().map_err(|e| e.to_string())?;
+                let size = window.inner_size().map_err(|e| e.to_string())?;
+                let scale = logical_scale(&window)?;
+                let logical_width = (f64::from(size.width) / scale).round().max(0.0) as u32;
+                let logical_height = (f64::from(size.height) / scale).round().max(0.0) as u32;
+                serde_json::json!({
+                    "main_window_x": position.x,
+                    "main_window_y": position.y,
+                    "main_window_width": logical_width,
+                    "main_window_height": logical_height,
+                    "main_window_maximized": false,
+                })
+            }
         }
     };
 

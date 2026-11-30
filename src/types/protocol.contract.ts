@@ -40,7 +40,7 @@ export type AgentNodeEventDto = { turnId: string, conversationId: string, seq: n
  * `true` = 状态迁移（重置 `sinceMs`）；`false` = 过程事实（只进时间线）。
  */
 transition: boolean, atMs: number, agentId: string, parentTurnId: string | null, detail: AgentNodeDetailDto | null, };
-export type AppConfDto = { theme: ThemeModeDto, language: string, hotkey: string, stayOnTop: boolean, launchAtLogin: boolean, closeToTray: boolean, keybindings: { [key in string]: string }, autoCompact: boolean, compactThresholdPercentOfBudget: number, compactSummaryPrompt: string | null, compactSummaryMaxTokens: number, mainWindowX: number | null, mainWindowY: number | null, mainWindowWidth: number | null, mainWindowHeight: number | null, miniWindowX: number | null, miniWindowY: number | null, approvalTimeoutSecs: number | null, userQuestionTimeoutSecs: number | null, 
+export type AppConfDto = { theme: ThemeModeDto, language: string, hotkey: string, stayOnTop: boolean, launchAtLogin: boolean, closeToTray: boolean, keybindings: { [key in string]: string }, autoCompact: boolean, compactThresholdPercentOfBudget: number, compactSummaryPrompt: string | null, compactSummaryMaxTokens: number, mainWindowX: number | null, mainWindowY: number | null, mainWindowWidth: number | null, mainWindowHeight: number | null, mainWindowMaximized: boolean | null, miniWindowX: number | null, miniWindowY: number | null, approvalTimeoutSecs: number | null, userQuestionTimeoutSecs: number | null, 
 /**
  * 工具结果落盘文件保留天数；`0` 表示禁用清理（I46 compact §2.9 D9）。
  */

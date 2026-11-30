@@ -118,7 +118,7 @@ pub(crate) fn create_window(app: &AppHandle, label: &str, dirs: &AppDirs) -> Res
     Ok(())
 }
 
-/// 主窗口启动期只恢复 normal 几何；形态本身是运行时状态、不落盘。
+/// 主窗口启动期恢复 normal 几何与最大化标记；形态本身是运行时状态、不落盘。
 fn apply_main_geometry(app: &AppHandle, window: &tauri::WebviewWindow) -> Result<(), String> {
     let conf = match crate::boot::boot_conf(app) {
         Ok(conf) => conf,
@@ -135,6 +135,10 @@ fn apply_main_geometry(app: &AppHandle, window: &tauri::WebviewWindow) -> Result
 
     if let (Some(x), Some(y)) = (conf.app.main_window_x, conf.app.main_window_y) {
         snap_position(app, window, x, y)?;
+    }
+
+    if conf.app.main_window_maximized == Some(true) {
+        window.maximize().map_err(|e| e.to_string())?;
     }
 
     set_mode(MainWindowMode::Normal);

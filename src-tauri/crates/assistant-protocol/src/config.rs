@@ -28,6 +28,7 @@ pub struct AppConfDto {
     pub main_window_y: Option<i32>,
     pub main_window_width: Option<u32>,
     pub main_window_height: Option<u32>,
+    pub main_window_maximized: Option<bool>,
     pub mini_window_x: Option<i32>,
     pub mini_window_y: Option<i32>,
     pub approval_timeout_secs: Option<u32>,

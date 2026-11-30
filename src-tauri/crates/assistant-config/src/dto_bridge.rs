@@ -30,6 +30,7 @@ impl From<crate::app_conf::AppConf> for AppConfDto {
             main_window_y: c.main_window_y,
             main_window_width: c.main_window_width,
             main_window_height: c.main_window_height,
+            main_window_maximized: c.main_window_maximized,
             mini_window_x: c.mini_window_x,
             mini_window_y: c.mini_window_y,
             approval_timeout_secs: c.approval_timeout_secs,
