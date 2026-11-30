@@ -11,6 +11,7 @@ import type {
 import type { ConversationToolConfig } from "@/chat/core/chatTypes";
 import {
   APPROVAL_LEVELS,
+  APPROVAL_OPTIONS,
   TIER_RANK,
   TOOL_TIERS,
   countEnabledSelectableTools,
@@ -142,9 +143,7 @@ export const ToolAssemblySection: React.FC<ToolAssemblySectionProps> = ({
           disabled={disabled}
           options={APPROVAL_LEVELS.map((level) => ({
             value: level,
-            label: t(
-              `settings.agent_mode.field.approval_level.options.${level}`,
-            ),
+            label: t(APPROVAL_OPTIONS[level].settings.label),
           }))}
           className={css.select}
         />

@@ -6,6 +6,7 @@ import type {
   ToolDescriptorDto,
   ToolTierDto,
 } from "../../types/protocol.contract";
+import type { I18nPath } from "../../i18n";
 
 /** 工具层级的完整取值集合（顺序即 UI 展示顺序）。 */
 export const TOOL_TIERS: ToolTierDto[] = ["sandbox", "os", "external"];
@@ -17,13 +18,62 @@ export const TIER_RANK: Record<ToolTierDto, number> = {
   external: 2,
 };
 
-/** 审批级别的完整取值集合（顺序即 UI 展示顺序，按由宽到严排列）。 */
-export const APPROVAL_LEVELS: ApprovalLevelDto[] = [
-  "none",
-  "workspace_write",
-  "dangerous_only",
-  "all_os_tools",
-];
+/**
+ * 审批级别的闭集声明：键集由 `ApprovalLevelDto` 守（漏键 / 多键即 `tsc` 报错），
+ * 文案键存在性由 `I18nPath` 守。声明顺序即 UI 展示顺序（由宽到严）。
+ *
+ * 文案分属两个 locale 根：会话面板用 `chat.*`（档位名 + 档位说明），
+ * 设置页用 `settings.*`（只有档位名）；两处措辞不同，不能合并成一份。
+ */
+export const APPROVAL_OPTIONS: Record<
+  ApprovalLevelDto,
+  {
+    chat: { label: I18nPath; hint: I18nPath };
+    settings: { label: I18nPath };
+  }
+> = {
+  none: {
+    chat: {
+      label: "chat.tool.approval.level.none",
+      hint: "chat.tool.approval.level_hint.none",
+    },
+    settings: {
+      label: "settings.agent_mode.field.approval_level.options.none",
+    },
+  },
+  workspace_write: {
+    chat: {
+      label: "chat.tool.approval.level.workspace_write",
+      hint: "chat.tool.approval.level_hint.workspace_write",
+    },
+    settings: {
+      label: "settings.agent_mode.field.approval_level.options.workspace_write",
+    },
+  },
+  dangerous_only: {
+    chat: {
+      label: "chat.tool.approval.level.dangerous_only",
+      hint: "chat.tool.approval.level_hint.dangerous_only",
+    },
+    settings: {
+      label: "settings.agent_mode.field.approval_level.options.dangerous_only",
+    },
+  },
+  all_os_tools: {
+    chat: {
+      label: "chat.tool.approval.level.all_os_tools",
+      hint: "chat.tool.approval.level_hint.all_os_tools",
+    },
+    settings: {
+      label: "settings.agent_mode.field.approval_level.options.all_os_tools",
+    },
+  },
+};
+
+/** 审批级别的完整取值集合（顺序由 `APPROVAL_OPTIONS` 的声明顺序派生）。 */
+export const APPROVAL_LEVELS = Object.keys(
+  APPROVAL_OPTIONS,
+) as ApprovalLevelDto[];
 
 /**
  * 前端「未设置」兜底：与 Rust `ConversationToolConfigDto::default()` 同义。

@@ -7,6 +7,8 @@
 | 复核 | 2026-11-28 二次核对（I82 P1 / P2b 与 I84 落地后）：新增 J14、§1.4、§3.8（M34–M38）、R11、A10–A11、P5；修正 M13 / M14 改判保留、M19 / M20 / M26 / M28 的现状与门禁落点、S1 的 locale 与条目名落点、S2 的解析器与落盘约束、S3 / S6 的不做项；修正档 1 的示例与 R10 的口径 |
 | 复核 | 2026-11-28 三次核对（P1 已落地、`build.rs` 实测 112 行）：判据层 J1–J14 经实测确认无需改动；落点层改判 M19 为**保留**、M33 改「枚举 + ts-rs」、M7 前置改 AST、S5 的 Cargo 断言改只读 `CARGO_FEATURE_*`、S2 改「消费 ACL 派生产物 + 测试侧生成」并删 S6 的恒真断言、新鲜度登记点由「三处」更正为「每生成物 5 处」；新增 J15、R12、A12–A13 |
 | 复核 | 2026-11-28 四次核对（`build.rs` 逐行复核）：确认其现有职责全部落在 §1.2 允许范围（`read_dir` 发现插件、`generate_handler!` 解析、`InlinedPlugin::commands()` + `try_build` 必需；3 处解析自检属 R10 允许的 0/1 阈值自检）；新增 `P0` 就地精简切片（删 `rerun-if-changed=src`、删循环内重复声明、合并 `Box::leak`），不改 ACL 产物与解析面 |
+| 复核 | 2026-11-29 五次核对（`M20` 裁决）：实测 `I18nPath = DeepKeys<typeof zhCN>`（`src/i18n/index.ts:49`）已是 zh-CN 全键闭集、`check-i18n.mjs --only parity` 覆盖双语键集对称，判 `M20` **消除**（撤销「暂停待裁决」），`P2-1`～`P2-3` 恢复执行；裁决记入 §1.4 |
+| 复核 | 2026-11-29 六次核对（`M21`–`M38` 逐条定档）：`M15` 加前置条件（`owner` 须为无 `&'static str` 变体的封闭枚举，否则 V22 的两条 marker 断言必须留）；`M21` 修正为「两个 locale 根各一套 Record」（`chat` / `settings` 不可合并）；`M22` 修正删测试理由为「测试恒真（`tsc` 已捕获 `TS2366`）」，`never` 仅为定位收益；`M23` 定档「5 项换 lint + 2 条语义必留」；`M24` 定档「import 禁令 + stylelint 可换，`"detail"` / `frame` 与 JSX 守卫必留」；`M32` 逐条定档为「b7 消除、b1 / b8 / b10 改造、b4 / b6 / b9 / b12 保留」；`M33` 确认 15 处 `TOOL_ID` 基线成立。保留清单补 `M32 残留`、`M23 / M24 残留` 两行 |
 | 类型 | 设计（判定矩阵与方案） |
 | 关联 | 执行台账：[I83-consistency-gate-elimination-tasklist](./I83-consistency-gate-elimination-tasklist.md)；[test-lifecycle-spec](./test-lifecycle-spec.md)（C2 自我印证、C10 回收触发、C14 golden）、[CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md)（D2 契约单一来源、D5 重复块收敛、D13 测试策略、D14 构建与质量门禁）、[I82-slicability-optimization-spec](./I82-slicability-optimization-spec.md)（同批生成链与门禁范式）、[feature-gating-spec](./feature-gating-spec.md)（关闭态门禁不得放宽）、I75-startup-layering-spec（已归档）（启动门禁口径）、[doc-naming-spec](./doc-naming-spec.md) |
 | 一句话 | 用「独立真源数减一」作为唯一判据，把每条非生成类一致性门禁判成**消除 / 改造 / 保留**，并要求删除必须带替代门禁与反向验证；宏展开**不是**收敛手段，找不到合适手段的条目一律不做 |
@@ -68,6 +70,7 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 | 前端 DTO 字面量断言（M27） | [test-suite-remediation-tasklist](./test-suite-remediation-tasklist.md) §8：前端 `protocolContract.test.ts` 与后端 `protocol_contract.rs` 合并需「连续 3 个版本无独立捕获」 | **直接删前端文件**（P1）；后端 `protocol_contract.rs` / `protocol_dto_roundtrip.rs` 与 `contract-check` 原样保留 | 前端断言的对象是本地构造的字面量自身，无第二真源可对账；等待期没有可观察的完成条件（J14、J2「恒真」）。后端 serde 往返与生成物哈希分属运行期事实与新鲜度，不在本文消除范围（§5） |
 | 审批四档键集断言（M21） | 同清单 §3：`approvalRulesUi.test.ts` 的 `LEVELS` 硬编码 4 档属「事实副本」，判保留 | **键集部分直接删**（P2），文案值断言保留 | 下游的保留理由是「改成 `import APPROVAL_LEVELS` 会退化为自我印证」；S1 改走 `Record<ApprovalLevelDto, …>` 且值为 `I18nPath`，键与文案两侧都由 `tsc` 断言，不存在自我印证，也不依赖该测试 |
 | `reasonText` 源码扫描（M22） | 无下游清单条目；断言来自 I72 A11（已归档），归档文档不改 | **直接删**（P2） | 穷尽性由 `never` 兜底在 `tsc` 层表达，测试扫描 `case` 文本是同一事实的第三份载体（J5、§2.2 编译期化） |
+| 存储条目名闭集化（M20） | 本文 `P2-1` 试做后按「暂停待裁决」撤回（台账 2026-11-28 回写块），未进下游清单 | **判消除**（P2-1～P2-3 恢复执行） | 实测 `I18nPath = DeepKeys<typeof zhCN>`（`src/i18n/index.ts:49`），即 zh-CN 全键闭集，故 `Record<StorageEntryId, I18nPath>` 同时表达「13 条 core 键齐备」与「每个 path 在 zh-CN 存在」；en-US 存在性由保留的 `check-i18n.mjs --only parity` 键集对称覆盖（M19）。现状用例只遍历手写 13 项并断言 `entryNameText(key) !== key`，判据被上述两层完全包含（J4 替代门禁完整）；4 条 `security/*` 由 `src/features/vault/module.ts` 运行时 `registerEntryNames` 登记、从未被该用例覆盖，闭集化不缩窄覆盖面。`key → path` 的**单射性**与「语义对应」两侧都未守，属既存缺口而非删除造成的净损失 |
 
 冲突消解原则：下游的时间窗判据只对本文判「保留」的条目生效（J14）。下游清单若与新裁决不一致，按本文修订下游清单，而不是让本文迁就下游。
 
@@ -177,7 +180,7 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 | M12 | 模块名 ↔ `GROUP` 常量逐字相等 | `assembly_contract.rs` a8 前半 | `*_conf` 模块名 | `GROUP: &str` 字面量 | 对账 | 保留 | 不做（J12：`GROUP` 来自 crate 语义而非模块名——`vault` 定义在 `assistant-vault/src/conf.rs`，`orb` 定义在 `orb_conf.rs`；`macro_rules!` 无法切分 `"orb_conf"` 后缀，proc-macro 成本超过收益。约定本身无独立价值，若日后真要收敛，只允许档 0「删约定」） |
 | M13 | `tauri.conf.json` 的 `identifier` ↔ `APP_IDENTIFIER`；`assetProtocol.scope.allow` ↔ `AppDirs::asset_scopes()` | `src-tauri/tests/app_dirs_contract.rs` | 手写 JSON | Rust 常量 / 函数 | 对账 | **保留**（改判） | 不做（J12；见 §5。`build.rs` 不能链接本 crate 的 lib，前移只能靠新增 build-dependency 或重写一份资产作用域计算，两者都增加真源或依赖） |
 | M14 | `MANAGED_ROOTS` ↔ `dir_name::ALL`；`key` ↔ `segments.first()` ↔ 各 getter | `src-tauri/src/app_dirs/registry.rs` 内联单测 | 登记表 | 常量数组 + getter 实现 | 对账 | **保留**（改判） | 不做（J12；见 §5。`key` 是 `&'static str`、`segments` 是 `&'static [&'static str]`，二者都在 `const` 表里；由其一算出另一个需要编译期字符串拼接（不稳定）或 `concat!` 宏（J11 排除），运行期派生又会打破 `'static` 键假设。getter 与 `dir_name::ALL` 本就不同构） |
-| M15 | `owner` 标签不得冒充路由 token（feature 名 / 可选 crate 类型名） | `registry.rs` 内联单测 V22 | `owner: &str` 字面量 | 手写 feature 名 / 类型名清单 | 结构 | 消除 | S3（枚举） |
+| M15 | `owner` 标签不得冒充路由 token（feature 名 / 可选 crate 类型名） | `registry.rs` 内联单测 V22 | `owner: &str` 字面量 | 手写 feature 名 / 类型名清单 | 结构 | 消除（**带前置条件**，2026-11-29 判定） | S3（枚举）：**前置条件**是 `owner` 收敛为**无 `&'static str` 变体**的封闭枚举（13 条各一枚举值）。只要保留 `External(&'static str)`，V22 的「不得含 `assistant_vault`」「不得是 `Probe` / `Section` / `Vault` 形态」两条断言就无法被类型消除（任意字符串仍可写入），必须留 1 条；仅 `contains("::")` 那条可删。另注：V10 `config_entries_match_owner_conf_paths` 比对的是 `get_conf_path()` 独立 oracle，与 owner 标签无关，不受本改造影响 |
 | M16 | vault 命令里的 `.vault_*` 访问 ↔ `VaultConf` 的 `pub` 字段（含字段数下限） | `src-tauri/crates/assistant-vault/tests/conf_keys.rs` | 源码文本 | 结构体字段 | 对账 | 消除 | 删除 |
 | M17 | `assistant-config` 无特性 schema / 无按特性分叉 | `src-tauri/crates/assistant-config/tests/structure.rs` | 源码文本 | 特性 id 清单 | 结构 | 改造 | S7 |
 | M18 | `assistant-protocol` 零内部依赖 / 依赖白名单 / 不导出 TS | `src-tauri/crates/assistant-protocol/tests/no_internal_deps.rs` | 源码 + `Cargo.toml` | 白名单 | 结构 | 改造 | S7 |
@@ -187,16 +190,16 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 | 编号 | 一致性内容 | 门禁 | 载体 A | 载体 B | 形态 | 处置 | 方案 |
 |---|---|---|---|---|---|---|---|
 | M19 | 各 locale 键集完全对称 | `scripts/check-i18n.mjs --only parity`（键集部分） | `src/i18n/locales/zh-CN/` 下 13 个域文件（实测 107,535 字符、约 2083 个叶子键） | `src/i18n/locales/en-US/` 同构域文件 | 对账 | **保留**（改判） | 不做（J12 / J15）：两份 locale 是「译文不同的两份必需载体」，无法合并成一份，只剩编译期化一条通道；而 `SameShape<typeof zhCN>` 在 2083 键规模上虽能实例化（深度 2–3 层，不会「实例化过深」），失配时 `tsc` 会把整份对象类型打印出来，几千行噪声里找不到缺的那一个键，脚本却直接给出 `missing key: <path>`。编译期化的报错可读性随闭集规模递减，越过阈值后脚本是该事实的唯一可用判据 |
-| M20 | 存储条目 key ↔ `entries.names.*` 文案路径（两语言都存在） | `src/settings/pages/storage/__tests__/lexicon.test.ts` | 测试内手写 `ENTRY_KEYS`（13 项，与 `MANAGED_ROOTS` 的 `key` 逐字重复） | `lexicon.ts` 的 `ENTRY_NAME_KEYS`（17 项，`Readonly<Record<string, I18nPath>>`）+ 特性运行时登记的 `FEATURE_ENTRY_NAME_KEYS` | 对账（**缺 key ↔ path 一一对应**：三处可各自漂移而不报错，且用例只断言「文案 ≠ key」，不查第二语言） | 消除 | S1 + S2；**前置**：先建 `Record<StorageEntryId, I18nPath>` 并补 key ↔ path 一一对应与双语存在性，再删 `ENTRY_KEYS` 与用例（顺序颠倒会留下「key 与 path 各自漂移」的真实漏洞；特性动态条目须由登记函数校验而非闭集强约束） |
-| M21 | 审批四档 `LEVELS` ↔ locale 选项键集（三处选项对象） | `src/chat/tool/__tests__/approvalRulesUi.test.ts` | 手写 `LEVELS` 数组 | locale 选项对象 | 对账 | 消除（键集部分） | S1 |
-| M22 | `reasonText` 覆盖六种原因且无 `default` 兜底 | `approvalRulesUi.test.ts` | 手写原因清单 | 源码 `case` 分支 | 结构 | 消除 | S1 |
+| M20 | 存储条目 key ↔ `entries.names.*` 文案路径（两语言都存在） | `src/settings/pages/storage/__tests__/lexicon.test.ts` | 测试内手写 `ENTRY_KEYS`（13 项，与 `MANAGED_ROOTS` 的 `key` 逐字重复） | `lexicon.ts` 的 `ENTRY_NAME_KEYS`（17 项，`Readonly<Record<string, I18nPath>>`）+ 特性运行时登记的 `FEATURE_ENTRY_NAME_KEYS` | 对账（**缺 key ↔ path 一一对应**：三处可各自漂移而不报错，且用例只断言「文案 ≠ key」，不查第二语言） | S1 + S2；**前置**：先建 `Record<StorageEntryId, I18nPath>` 并补 key ↔ path 一一对应与双语存在性，再删 `ENTRY_KEYS` 与用例（顺序颠倒会留下「key 与 path 各自漂移」的真实漏洞；特性动态条目须由登记函数校验而非闭集强约束）。**2026-11-29 裁决确认消除**：`I18nPath` 实为 zh-CN 全键闭集（`src/i18n/index.ts:49`），故 `Record<StorageEntryId, I18nPath>` 已同时表达「键齐备」与「path 在 zh-CN 存在」；「双语存在性」由保留的 `check-i18n.mjs --only parity` 键集对称覆盖（M19），无需另补；现状「不查第二语言」的缺口因此不是删除造成的净损失。`key → path` 单射性与语义对应两侧都未守（既存缺口），若要守由登记校验顺带加一条「值集合大小 == 键集合大小」的纯函数断言，不在本批强制 |
+| M21 | 审批四档 `LEVELS` ↔ locale 选项键集（三处选项对象） | `src/chat/tool/__tests__/approvalRulesUi.test.ts` | 手写 `LEVELS` 数组 | locale 选项对象 | 对账 | 消除（键集部分） | S1（**2026-11-29 修正**）：四档文案分属**两个 locale 根**（`chat` 与 `settings` 各一套 `{ label, desc }`），不能合并成一个 `Record`；落为 `Record<ApprovalLevelDto, { chat: { label: I18nPath; desc: I18nPath }; settings: { label: I18nPath; desc: I18nPath } }>`（或两张平行 Record），键集由 `ApprovalLevelDto` 闭集守、path 存在由 `I18nPath` 守。文案**值**断言（M21 残留）不动 |
+| M22 | `reasonText` 覆盖六种原因且无 `default` 兜底 | `approvalRulesUi.test.ts` | 手写原因清单 | 源码 `case` 分支 | 结构 | 消除 | S1（**2026-11-29 修正**）：删测试的真实理由不是「第三条载体」——`tsconfig` 已开 `strict`，六分支漏一分支时 `reasonText` 返回值类型不完整即 `TS2366`，该测试属**恒真**（源码扫描只验证 `case` 文本存在，与类型无关）。补 `never` 兜底的价值是**把报错定位到 switch 处**（否则错误出现在调用方返回值使用点），属可读性收益；因此按「删恒真测试 + 加 `never`」执行，不宣称新增门禁 |
 
 ### 3.5 结构与分层面
 
 | 编号 | 一致性内容 | 门禁 | 载体 A | 载体 B | 形态 | 处置 | 方案 |
 |---|---|---|---|---|---|---|---|
-| M23 | 控制路径不依赖观测模块；观测不依赖控制 / 渲染层；组合层唯一接线；投影纯函数 | `src/stores/agent/observation/__tests__/dependencyDirection.test.ts` | 源码 import 语句 | 方向规则 | 结构 | 改造 | S7 |
-| M24 | 编排侧与观测侧隔离（禁止 import / 调用）、CSS 无颜色字面量、卡片内控件数量 | `src/features/__tests__/orchestrationBoundary.test.ts` | 源码文本 | 规则清单 | 结构 | 改造 | S7 + S8 |
+| M23 | 控制路径不依赖观测模块；观测不依赖控制 / 渲染层；组合层唯一接线；投影纯函数 | `src/stores/agent/observation/__tests__/dependencyDirection.test.ts` | 源码 import 语句 | 方向规则 | 结构 | 改造 | S7（**2026-11-29 定档**）：可换 lint 的 5 项——控制路径禁 import 观测、观测禁 import 控制 / React / 渲染、组合层禁 import projections / schedule、页面禁直连传输层、投影禁读 store；**必须保留 2 条**：组合层「**必须** import observation / store」的正向接线（`no-restricted-imports` 只能表达「禁」，表达不了「必须」）、三投影互不引用（同目录互斥需 boundaries 插件且易碎）。另 1 条「编排骨架只声明结构型端口」是类型声明存在性断言、非一致性门禁，直接删 |
+| M24 | 编排侧与观测侧隔离（禁止 import / 调用）、CSS 无颜色字面量、卡片内控件数量 | `src/features/__tests__/orchestrationBoundary.test.ts` | 源码文本 | 规则清单 | 结构 | 改造 | S7 + S8（**2026-11-29 定档**）：import / 调用禁令换 `no-restricted-imports`（禁 import 即禁调用，命名空间用法一并拦下）；CSS 颜色字面量换 stylelint；**必须保留 2 条**——`OBSERVATION_CONTENT` 不含 `"detail"` / `"frame"`（语义：投影不得预知新卡片形状）、渲染带仅在状态守卫后出现（JSX 结构），lint 与 stylelint 均不可表达 |
 | M25 | 聊天面板与设置页面板语义同口径（JSX 分支无 `Checkbox`、CSS 声明值） | `src/chat/tool/__tests__/panelStructure.test.ts` | JSX 文本切片 | 规则 | 结构 | 改造 | S8 |
 | M26 | `ipc.rs` 无 `#[cfg]`（a1）；特性 `#[cfg]` 只许出现在边界文件（a2）；`lib.rs` 行数上限且不内联注册表（a3）；挂载表无 `cfg`（b1） | `assembly_contract.rs` a1 / a2 / a3 / b1 | 源码文本 | 规则 | 结构 | 改造（a1 / a2 / a3 保留，b1 随生成物消除） | S5；b1 在 `feature_mounts.rs` 变成生成物后由「生成器不产出 `cfg`」保证，只留 1 条生成器自检。同文件其余结构型断言（b4 / b6 / b7 / b9 / b12）见 M32，关闭态同签名（b5）见 M30 |
 
@@ -216,7 +219,7 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 |---|---|---|---|---|---|---|---|
 | M30 | 关闭态 `mod mounted` 与启用态同签名（`init` / `on_setup` / `on_exit`） | `assembly_contract.rs` b5（`fn_signature()` 把两侧签名文本归一化后逐字比对） | 启用态函数签名文本 | 关闭态函数签名文本 | 结构（文本比对，参数顺序 / 换行 / `where` 一变即误报） | **消除** | S9：`feature_mounts.rs` 的 `MOUNTS` 已用显式 fn 指针类型（`PluginFactory` / `SetupHook` / `ExitHook`），关闭态签名不匹配**赋值即编译错误**；CI 已有 `cargo check --no-default-features [--features <id>]` 全 lane（I78 三件套），替代门禁已存在，只缺一次反向验证 |
 | M31 | `generate_handler!` 真源的解析规则（§2.5） | `src-tauri/build.rs`、`assembly_contract.rs` a4 / a5 / a7、`src/test-utils/rustCommands.ts`、`assistant-vault/tests/command_registry.rs` | 真源文本（**1 份**）+ 插件组已有的派生产物 `acl-manifests.json` | 手写解析规则（**4 套**，规则各不相同） | 对账（派生规则重复） | 改造（收敛为 1 份实现） | S2（**P1b**）：`assembly_contract.rs`（a6 的 `ipc.rs` 侧）与 `command_contract.rs` 共用 `src-tauri/tests/support/command_source.rs`（注释剥离 + 深度配对 + 条目校验 + `#[command]` 声明扫描），`build.rs` 保持零改动、其 `body.find(']')` 只服务 ACL 输入（§1.2）；插件组改为读 `acl-manifests.json`（不再解析 `*_plugin.rs`，§2.5）；`command_registry.rs` 的 `#[command]` 扫描并入共享实现并把覆盖范围从 vault 扩到 core + 每个插件组；收敛后按独立规则数留向量（J13） |
-| M32 | 装配契约其余结构型断言：b4（cfg 预算与互斥块）、b6（`cmd/mod.rs` cfg 恒 1 条）、b7（`MOUNTS` 恰好出现 2 次）、b9（每插件单 handler 块）、b12（插件命令前缀） | `assembly_contract.rs` | 源码文本 | 规则常量 | 结构 | 改造 | S5：装配面生成后多数变成「生成器产出即正确」，只留 1 条生成器自检；b7 的「出现 2 次」属数量魔法数，随生成物一并删除（R10）。b9 / b12 保留：`build.rs` 现存实现已按插件 id 推导 `crate::cmd::{id}::` 前缀，删掉它会让 `vault_plugin.rs` 注册别的插件的命令并通过、ACL 随即错误授权（权限面泄漏），属安全边界而非冗余 |
+| M32 | 装配契约其余结构型断言：b4（cfg 预算与互斥块）、b6（`cmd/mod.rs` cfg 恒 1 条）、b7（`MOUNTS` 恰好出现 2 次）、b9（每插件单 handler 块）、b12（插件命令前缀） | `assembly_contract.rs` | 源码文本 | 规则常量 | 结构 | 改造（**逐条定档，2026-11-29 判定**） | **消除**：b7（`feature_mounts.rs` 生成后「出现 2 次」是生成内容的形状，数量魔法数随生成物消失，R10）。**改造**：b1 / b8 / b10（装配面生成后留 1 条生成器自检）。**保留**：b4 / b6 / b9 / b12——四者的载体都是**手写源文件**，生成器不覆盖：b4 的「一对互斥块」与 cfg 预算读 `crates/*_plugin.rs` 与全 `src_root`，b6 读 `cmd/mod.rs`（P3-4 泛型化后仍是手写文件），b9 读各插件文件的 `generate_handler!` 块数，b12 读插件注册命令的前缀——删掉 b12 会让 `vault_plugin.rs` 注册别的插件的命令并通过、ACL 随即错误授权（权限面泄漏），属安全边界而非冗余 |
 | M33 | 审批工具 id ↔ 前端 `TOOL_PROFILES` 键集（含 `agentTools.size === 14`） | `src/chat/tool/__tests__/approvalPresentation.test.ts` 的 `rustToolIds()` | `assistant-tools` 15 个文件里的 `const TOOL_ID: &str = "…";`（单行正则） | 前端 `TOOL_PROFILES` | 对账 | 消除 | S3 档 2（**P4**）：把 15 个 `const TOOL_ID` 收敛为 `ToolId` 枚举，各工具取 `ToolId::X.as_str()`，再按既有 `assistant-vault --lib export_bindings` 同款模式用 `ts-rs` 导出前端类型——真源从 15 处变 1 处，`rustToolIds()` 的正则解析器随之消失（不为它造第 4 套手写解析器，R12）。残留 `TOOLBOX_ONLY_IDS` 的差集语义保留 1 条，魔法数 14 删除（R10） |
 
 ### 3.8 二次复核补充（2026-11-28 代码核对新增）
@@ -275,7 +278,7 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 
 **成本**：中（1 个生成目标 + 共享解析模块 + 调用点类型化改造）。**风险**：类型化 `invoke` 会牵出大量调用点签名改动，需与 P4 一并做，避免中间态既有类型化又有裸字符串。
 
-**2026-11-28 复核（`StorageEntryId` 真源与暂缓）**：该生成物已按本节机制试做并撤回——测试侧读类型级常量 `MANAGED_ROOTS` 派生 13 项闭集、落 `src/types/storage.contract.ts`、凑满 5 处登记，`cargo test --test storage_entry_bindings` 通过；因「前端是否应因后端新增条目而编译失败」尚未裁决，生成器与生成物连同 4 处登记一并回退，`M20` 处置待定。判「消除」则按本节落地；判「保留」则按 `J12` 记入不做项，`P2` 只剩 `M21` / `M22`。撤回前已逐项排除的替代路径：① 走 `protocol_bindings` 不可行（条目集合开放、wire 上 `key` 必须保持 `String`、`assistant-protocol` 零内部依赖见 `M18`）；② 在 `assistant-protocol` 另立 core key 枚举等于把 `MANAGED_ROOTS` 抄成第二份清单（`J5`）；③ 前端手写联合类型与 `M20` 现状等价。细节与实测记在任务清单 `P2` 的回写块。
+**2026-11-29 裁决（`StorageEntryId` 判消除）**：2026-11-28 曾按本节机制试做并撤回（测试侧读类型级常量 `MANAGED_ROOTS` 派生 13 项闭集、落 `src/types/storage.contract.ts`、凑满 5 处登记，`cargo test --test storage_entry_bindings` 通过），撤回原因是「前端是否应因后端新增 core 条目而编译失败」未裁决。现裁决**消除**，理由见 §1.4：`I18nPath = DeepKeys<typeof zhCN>` 是 zh-CN 全键闭集，`Record<StorageEntryId, I18nPath>` 已同时表达「13 条 core 键齐备」与「每个 path 在 zh-CN 存在」，双语存在性由保留的 `check-i18n.mjs --only parity` 覆盖，现状用例的判据被完全包含（J4）。落地顺序按 §3.4 的**前置**执行：先建映射与登记校验，再删 `ENTRY_KEYS`。撤回前已逐项排除的替代路径仍成立：① 走 `protocol_bindings` 不可行（条目集合开放、wire 上 `key` 必须保持 `String`、`assistant-protocol` 零内部依赖见 `M18`）；② 在 `assistant-protocol` 另立 core key 枚举等于把 `MANAGED_ROOTS` 抄成第二份清单（`J5`）；③ 前端手写联合类型与 `M20` 现状等价。撤回时的四处登记回退（`package.json` 的 `contract:gen` / `contract:gen:storage` / `contract:verify`、`scripts/contract-check.mjs` 的 `TARGETS`、`.prettierignore`、`eslint.config.ts`）按原口径重新加回，不恢复旧文件。细节与实测记在任务清单 `P2` 的回写块。
 
 ### S3 泛型与枚举化（Rust 侧类型层收敛）
 
@@ -337,8 +340,8 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 
 | 门禁 | 工具 | 保留部分 |
 |---|---|---|
-| 依赖方向（M23） | `eslint-plugin-boundaries` 或 `dependency-cruiser` | 「组合层唯一接线」是运行期事实，保留 1 条测试 |
-| 禁 import / 禁调用（M24） | ESLint `no-restricted-imports` / `no-restricted-syntax` | CSS 颜色字面量交 `stylelint` |
+| 依赖方向（M23） | `eslint-plugin-boundaries` 或 `dependency-cruiser` | 5 项换规则（控制路径禁 import 观测、观测禁 import 控制 / React / 渲染、组合层禁 import projections / schedule、页面禁直连传输层、投影禁读 store）；保留 2 条——组合层「**必须** import observation / store」的正向接线（lint 只能表达「禁」）、三投影互不引用（同目录互斥） |
+| 禁 import / 禁调用（M24） | ESLint `no-restricted-imports` / `no-restricted-syntax` | CSS 颜色字面量交 `stylelint`；保留 2 条——`OBSERVATION_CONTENT` 不含 `"detail"` / `"frame"`（语义）、渲染带仅在状态守卫后出现（JSX 结构） |
 | 内部依赖白名单（M18） | `cargo-deny` 的 `bans` | 「不导出 TS」保留 1 条（或用 clippy 自定义 lint） |
 | 无特性 schema（M17） | `cargo tree` / `cargo-deny` 断言依赖面 | 「按特性分叉」是语义判断，保留人工审查或最小门禁 |
 
@@ -384,6 +387,8 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 | M34 | 调用方不得写特性名字面量（b3） | `FeatureId` 类型化后字面量仍可合法赋值，类型层拦不住「用字面量写死特性名」；`CALLER_FILES` 是手写固定清单（8 个），新增调用方需手工加入——属已知残留，不做自动发现 |
 | M37 | 每 package 至多一份 `tauri.conf.json`（b11） | 断言的是仓库布局事实，无第二载体可合并；`tauri_build` 不校验这一条 |
 | M38 | `// precondition:` 注释 ↔ 函数体 gate 调用 | 注释是给人工审查看的声明，无法由类型或生成物替代；该文件的条目数下限属 R10 |
+| M32 残留 | b4（cfg 预算与「一对互斥块」）、b6（`cmd/mod.rs` 无 `#[cfg]`）、b9（每插件单 handler 块）、b12（插件命令前缀） | 四条都读**手写**源文件（`crates/*_plugin.rs`、`cmd/mod.rs`），生成器不产出这些文件，生成物自检不覆盖；b4 的「互斥」是设计事实，b9 / b12 是权限面边界（ACL 授权随之正确），删掉即失去判据 |
+| M23 / M24 残留 | M23：组合层「**必须** import observation / store 且不得 import projections / schedule」的正向接线断言、三投影互不引用；M24：`OBSERVATION_CONTENT` 不含 `"detail"` / `frame`、渲染带仅在状态守卫后出现 | `no-restricted-imports` 只能表达「禁」，不能表达「必须」；`"detail"` / `frame` 是语义（投影不得预知新卡片形状），JSX 守卫是结构，lint 与 stylelint 均不可表达 |
 | 其余 | 启动顺序、工具分类、统计口径 | 期望值来自规格 / 缺陷单，删掉即失去判据（C2 例外） |
 
 ---
@@ -414,14 +419,14 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 | P0 | `build.rs` 职责内精简（§1.2）：删除与读取面不匹配的 `rerun-if-changed=src`、删除循环内重复的逐文件声明、合并 `Box::leak`；不改 ACL 产物、不新增解析面或断言 | 无（删的是冗余声明与转换层，不是门禁） | 无（`cargo:rerun-if-changed` 行为由构建产物时间戳反向验证） | A1、A5 |
 | P1 | 删除恒真冗余：前端 `protocolContract.test.ts`、`assistant-vault/tests/conf_keys.rs` | M27、M16 | 无（编译期已覆盖）；`protocol_contract.rs` / `protocol_dto_roundtrip.rs` 保持不动 | A1、A5 |
 | P1b | 命令真源单源化（J13 / §2.5）：新增测试侧生成目标 `src-tauri/tests/command_contract.rs`（`cargo test -p assistant-app --test command_contract`）——插件组读 `acl-manifests.json`（零解析），core 组解析 `ipc.rs`（全仓唯一 1 条，与 `assembly_contract.rs` 共用 `tests/support/command_source.rs` 的深度配对规则），落 `src/types/commands.contract.ts`（含分组导出）；删 `assembly_contract.rs` 的插件侧解析（a4 整条删除并移出跨特性重名、a5 改为「ACL 产物非空」、a7 收缩为命名往返 + 派生标记、a6 保留）、删 `src/test-utils/rustCommands.ts`、`command_registry.rs` 的 `#[command]` 扫描并入共享实现并扩到 core + 每个插件组；跨特性重名在 `command_contract.rs`、命名往返在 `a7` 各留 1 条；新鲜度登记 5 处。**`build.rs` 零改动**（§1.2） | M1 的解析器重复部分、M31、M3、a5 | ACL 产物非空、`contract:verify` 新鲜度、2 条派生规则向量（`generate_handler!` 解析、`#[command]` 声明）、跨特性重名 | A1、A8、A11 |
-| P2 | 闭集类型化：审批四档 / 原因、存储条目名 | M20、M21、M22 | `tsc` 键检查 + `never` 兜底；`check-i18n.mjs --only parity` 整条保留（M19 改判保留，J15）；M20 的 key ↔ path 一一对应与双语存在性先行落地 | A2、A5 |
+| P2 | 闭集类型化：审批四档 / 原因、存储条目名 | M20、M21、M22 | `tsc` 键检查 + `never` 兜底；`check-i18n.mjs --only parity` 整条保留（M19 改判保留，J15）；M20 已裁决消除（§1.4），`key ↔ path` 一一对应由 `Record<StorageEntryId, I18nPath>` 覆盖、双语存在性由 parity 覆盖 | A2、A5 |
 | P3 | 构造期与编译期前移（**无宏、无新增依赖**）：`defineFeatureModule()`、conf applier 泛型化、`Owner` 枚举、关闭态同签名交编译期 | M2 的恒真部分（S6）、M8、M11、M15、M30 | builder 单测（3 条）、泛型化后「漏注册」对账、关闭态编译 lane 全绿；命名往返 / 跨特性重名已在 P1b 保留，不重复建门禁 | A3、A5、A9 |
-| P4 | 装配面单源生成 + 命令 / 特性 / 条目 / 工具 id 类型化（M33 走 `ToolId` 枚举 + `ts-rs` 导出，不为工具 id 造第 4 套解析器，R12） | M1、M3、M4、M5、M6、M7 大部分、M26 的 b1、M32、M33、M35、M36 | 生成器非空断言、`contract:verify`、命令名抽样向量 | A4、A5、A6 |
-| P5 | 结构型门禁换 AST 工具与逻辑下沉（S7 / S8；新增 lint 依赖，非 build-dependency） | M17、M18、M23、M24、M25 的大部分 | ESLint / `stylelint` / `cargo-deny` 规则；组合层唯一接线与语义判断各留 1 条测试 | A5、A6 |
+| P4 | 装配面单源生成 + 命令 / 特性 / 条目 / 工具 id 类型化（M33 走 `ToolId` 枚举 + `ts-rs` 导出，不为工具 id 造第 4 套解析器，R12） | M1、M3、M4、M5、M6、M7 大部分、M26 的 b1、M32 的 b1 / b7 / b8 / b10、M33、M35、M36 | 生成器非空断言、`contract:verify`、命令名抽样向量；b4 / b6 / b9 / b12 保留（读手写源文件，见 §5） | A4、A5、A6 |
+| P5 | 结构型门禁换 AST 工具与逻辑下沉（S7 / S8；新增 lint 依赖，非 build-dependency） | M17、M18、M23、M24、M25 的大部分 | ESLint / `stylelint` / `cargo-deny` 规则；M23 留 2 条（正向接线、三投影互斥）、M24 留 2 条（`"detail"` / `frame` 语义、JSX 守卫）、M17 / M18 各留 1 条 | A5、A6 |
 
 依赖关系：P1b 只新增 1 个测试侧生成目标，复用既有 `contract:gen` 链（J6），`build.rs` 零改动；必须先于 P4 落地——否则 P4 会再写一套解析器，M31 的收益作废。M33 **不**与 M1 共用生成链：它走「`ToolId` 枚举 + `ts-rs` 导出」，枚举化在 P3 档 2、导出随 P4 收口。P4 依赖 P2 的 `Record` 化（条目名映射要接 `StorageEntryId`）；P3 与 P4 可并行，但 P4 的 `FeatureId` 落地后才能删 M5。P1 与其余切片无依赖，可先行落地；与下游清单的处置冲突已由 §1.4 裁决，P1 / P2 不设等待窗口。P5 只改 lint 配置与测试，与 P1–P4 无依赖，但必须同批删旧测试，避免双门禁长期共存（S7 风险）。
 
-**不做项**（J12，已判保留，不进任何切片）：M9、M10 整条（`RESOURCES` 表）、M12（模块名 ↔ `GROUP`）、M13（`tauri.conf.json` ↔ Rust 常量）、M14 整条（受管目录登记表）、**M19 整条（locale 键集，J15）**、M28、M29、M31 残留的派生规则向量、M34（特性名字面量扫描）、M37（每 package 单 `tauri.conf.json`）、M38（`precondition` 注释对账）。这些条目一旦尝试「清零」，唯一能走的就是宏、新增 build-dependency 或运行期兜底，按 J11 / J12 一律驳回。
+**不做项**（J12，已判保留，不进任何切片）：M9、M10 整条（`RESOURCES` 表）、M12（模块名 ↔ `GROUP`）、M13（`tauri.conf.json` ↔ Rust 常量）、M14 整条（受管目录登记表）、**M19 整条（locale 键集，J15）**、M28、M29、M31 残留的派生规则向量、M32 残留（b4 / b6 / b9 / b12，读手写源文件）、M34（特性名字面量扫描）、M37（每 package 单 `tauri.conf.json`）、M38（`precondition` 注释对账）。这些条目一旦尝试「清零」，唯一能走的就是宏、新增 build-dependency 或运行期兜底，按 J11 / J12 一律驳回。
 
 ---
 
@@ -448,7 +453,7 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 | 编号 | 判据 |
 |---|---|
 | A1 | P1 删除后，`npm run typecheck` 与 `cargo test` 全绿；`protocol_contract.rs` 仍覆盖 camelCase / `Option` 键恒在 / 往返 |
-| A2 | P2 的每个 `Record<Union, …>` 删掉一个键后 `tsc` 必须报错；`reasonText` 删掉一个 `case` 后 `tsc` 必须报错 |
+| A2 | P2 的每个 `Record<Union, …>` 删掉一个键后 `tsc` 必须报错；`reasonText` 删掉一个 `case` 后 `tsc` 必须报错；`MANAGED_ROOTS` 新增一条 core 条目并跑 `npm run contract:gen` 后，`lexicon.ts` 静态表缺键必须让 `tsc` 报错（`M20` 的反向判据） |
 | A3 | P3 的 builder 对坏引用 / 孤儿 sidebar 必须抛错；conf applier 泛型化后「结构体存在但没注册」仍有门禁拦住；`Owner` 枚举使 `owner` 与路由 token 的跨类型比较无法构造 |
 | A4 | P4 生成器在 `features.json` 增删一个 id 后，挂载表 / `vite-env` / registry / `FeatureId` 同步变化；漏改任何一侧 `contract:verify` 或编译必须失败 |
 | A5 | 每条被删门禁都在提交说明里给出替代门禁与「反向验证」记录（改错后门禁变红的输出） |

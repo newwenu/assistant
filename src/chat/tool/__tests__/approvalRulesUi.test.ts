@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { APPROVAL_LEVELS } from "@/chat/core/toolConfig";
 import { enUS, zhCN } from "@/i18n/locales/index.generated";
 import { readRepoFile } from "@/test-utils/paths";
 
@@ -6,8 +7,6 @@ const CARD_FILE = "src/chat/tool/ApprovalCard.tsx";
 const EDITOR_FILE = "src/chat/tool/ApprovalRulesEditor.tsx";
 const PANEL_FILE = "src/chat/tool/ToolConfigPanel.tsx";
 const ASSEMBLY_FILE = "src/settings/shared/sections/ToolAssemblySection.tsx";
-
-const LEVELS = ["none", "workspace_write", "dangerous_only", "all_os_tools"];
 
 function pick(root: unknown, keys: string[]): unknown {
   let node = root;
@@ -44,23 +43,6 @@ function placeholders(value: string): string[] {
 describe("审批原因分支（I70 §7.1 / A8）", () => {
   const source = readRepoFile(CARD_FILE);
 
-  it("reasonText 覆盖全部六种原因且没有 default 兜底", () => {
-    const start = source.indexOf("const reasonText = ");
-    expect(start).toBeGreaterThanOrEqual(0);
-    const body = source.slice(start, source.indexOf("\n  };", start));
-    for (const kind of [
-      "defaultPolicy",
-      "approvalLevel",
-      "projectRule",
-      "userRule",
-      "tierCeiling",
-      "advisor",
-    ]) {
-      expect(body, `缺少分支：${kind}`).toContain(`case "${kind}"`);
-    }
-    expect(body).not.toContain("default:");
-  });
-
   it("用户规则走独立的 user_rule 文案，不伪装成项目规则", () => {
     const start = source.indexOf('case "userRule"');
     expect(start).toBeGreaterThanOrEqual(0);
@@ -90,40 +72,6 @@ describe("审批原因分支（I70 §7.1 / A8）", () => {
 });
 
 describe("四档文案（I70 §7.4 / A16）", () => {
-  it("设置页模式编辑与工具装配两处选项名齐备", () => {
-    for (const [name, locale] of [
-      ["zh-CN", zhCN],
-      ["en-US", enUS],
-    ] as const) {
-      expect(
-        stringKeys(locale, [
-          "settings",
-          "agent_mode",
-          "field",
-          "approval_level",
-          "options",
-        ]),
-        name,
-      ).toEqual([...LEVELS].sort());
-    }
-  });
-
-  it("会话内审批级别与说明两处齐备", () => {
-    for (const [name, locale] of [
-      ["zh-CN", zhCN],
-      ["en-US", enUS],
-    ] as const) {
-      expect(
-        stringKeys(locale, ["chat", "tool", "approval", "level"]),
-        name,
-      ).toEqual([...LEVELS].sort());
-      expect(
-        stringKeys(locale, ["chat", "tool", "approval", "level_hint"]),
-        name,
-      ).toEqual([...LEVELS].sort());
-    }
-  });
-
   it("dangerous_only 不再叫「默认 / Default」", () => {
     expect(
       text(zhCN, ["chat", "tool", "approval", "level", "dangerous_only"]),
@@ -135,12 +83,7 @@ describe("四档文案（I70 §7.4 / A16）", () => {
       ["zh-CN", zhCN],
       ["en-US", enUS],
     ] as const) {
-      for (const key of [
-        "dangerous_only",
-        "none",
-        "workspace_write",
-        "all_os_tools",
-      ]) {
+      for (const key of APPROVAL_LEVELS) {
         const option = text(locale, ["chat", "tool", "approval", "level", key]);
         expect(option, `${name}.${key}`).not.toMatch(/默认|Default/i);
       }

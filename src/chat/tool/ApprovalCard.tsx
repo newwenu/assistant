@@ -143,6 +143,10 @@ export const ApprovalCard: React.FC<ApprovalCardProps> = ({
         return t("chat.tool.approval.reason.advisor", {
           rationale: reason.rationale,
         });
+      default: {
+        const exhaustive: never = reason;
+        return exhaustive;
+      }
     }
   };
 

@@ -11,6 +11,7 @@ import type { I18nPath } from "@/i18n";
 import type { ConversationToolConfig } from "../core/chatTypes";
 import {
   APPROVAL_LEVELS,
+  APPROVAL_OPTIONS,
   TIER_RANK,
   TOOL_TIERS,
   countEnabledSelectableTools,
@@ -108,11 +109,10 @@ export const ToolConfigPanel: React.FC<ToolConfigPanelProps> = ({
 
   const levelOptions = useMemo<ApprovalLevelOption[]>(
     () =>
-      APPROVAL_LEVELS.map((level) => ({
-        value: level,
-        label: t(`chat.tool.approval.level.${level}`),
-        hint: t(`chat.tool.approval.level_hint.${level}`),
-      })),
+      APPROVAL_LEVELS.map((level) => {
+        const { label, hint } = APPROVAL_OPTIONS[level].chat;
+        return { value: level, label: t(label), hint: t(hint) };
+      }),
     [t],
   );
 
