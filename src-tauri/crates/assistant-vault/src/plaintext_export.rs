@@ -92,7 +92,9 @@ pub fn write_private_file(target: &Path, content: &[u8]) -> Result<(), VaultErro
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0_600);
+            // 八进制字面量必须写 `0o600`：`0_600` 是十进制 600（= 0o1130），
+            // 落地后属主只有执行位，写能靠已打开的 fd 通过，事后读取会 EACCES。
+            options.mode(0o600);
         }
         let mut file = options.open(&tmp)?;
         file.write_all(content)?;
