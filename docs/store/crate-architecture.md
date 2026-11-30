@@ -508,7 +508,7 @@ storage 与 vault 的 build.rs 内容一致，都服务于 `rusqlite`（SQLCiphe
 
 ### 4.5 `assistant-orb` 依赖 `tauri`
 
-16 个子 crate 中只有 orb 直接依赖 `tauri`，但耦合面仅 `placement.rs` 的一个取屏幕函数；纯计算部分已有测试覆盖，因此"可脱 tauri 测试"这一判据实际是**满足**的，不属于阻塞项。
+17 个子 crate 中只有 orb 直接依赖 `tauri`，但耦合面仅 `placement.rs` 的一个取屏幕函数；纯计算部分已有测试覆盖，因此"可脱 tauri 测试"这一判据实际是**满足**的，不属于阻塞项。
 
 ### 4.6 `windows` feature 面存在 9 个无引用项
 

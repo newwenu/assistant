@@ -14,7 +14,7 @@
 |---|---|---|
 | `src/` | 前端 | React Webview 侧全部代码（领域目录 + `main.tsx` / `App.tsx`） |
 | `src-tauri/src/` | 应用层 | 窗口、菜单、托盘、IPC 注册、DTO、宿主适配 |
-| `src-tauri/crates/` | 业务能力层 | 16 个独立 crate（见 §4.5） |
+| `src-tauri/crates/` | 业务能力层 | 17 个独立 crate（见 §4.5） |
 | `src-tauri/tests/` | 契约与集成测试 | 协议绑定、装配契约、MCP 端到端、审批时序、权限策略、工具解析、应用目录、时钟运行时 |
 | `src-tauri/capabilities/` | 权限清单 | 插件与窗口能力声明（vault 命令权限在 `vault.json`） |
 | `src-tauri/tauri.conf.json` / `Cargo.toml` | 应用配置 | 窗口定义、打包、feature 声明（`default = ["vault", "timekeeper", "serial_debug"]`） |
@@ -42,7 +42,7 @@
         │ crate 调用
 ┌───────▼─────────────────────────────────────┐
 │ 业务能力层              src-tauri/crates/     │
-│  16 个子 crate（存储、Provider、Agent、工具等）│
+│  17 个子 crate（存储、Provider、Agent、工具等）│
 └─────────────────────────────────────────────┘
 ```
 
@@ -50,7 +50,7 @@
 |---|---|---|---|
 | Webview 前端 | `src/` | React 19、Zustand、antd、i18next | 只经 `src/services/` 调后端；组件不直接 `invoke` |
 | Tauri 应用层 | `src-tauri/src/` | 窗口 / 菜单 / 托盘、IPC、DTO、宿主适配 | 只做参数校验、状态取用与错误翻译；业务规则下沉 crate |
-| 业务能力层 | `src-tauri/crates/` | 16 个 crate（见 §4.5） | 不回指 `assistant-app` |
+| 业务能力层 | `src-tauri/crates/` | 17 个 crate（见 §4.5） | 不回指 `assistant-app` |
 
 | 通道 | 载体 | 说明 |
 |---|---|---|
@@ -140,9 +140,9 @@ DTO 按域拆成 `dto/` 下的子模块，由 `dto/mod.rs` 汇总并承载 ts-rs
 
 Agent kernel 只定义端口，宿主实现全部集中在 `adapters/`，一类端口对应一组文件：轮次装配、事件与压缩输出、消息持久化、用户输入、审批、提问、权限策略与授权存取、工具执行与解析、工具层级、系统时钟。
 
-### 4.5 Rust workspace（`src-tauri/crates/`，16 个）
+### 4.5 Rust workspace（`src-tauri/crates/`，17 个）
 
-**依赖图**（仅 workspace 内部边，共 14 条，无环、无跨层回指）：
+**依赖图**（仅 workspace 内部边，共 15 条，无环、无跨层回指）：
 
 ```
 assistant-app (根包, src-tauri/src)
@@ -161,10 +161,11 @@ assistant-app (根包, src-tauri/src)
 ├── assistant-resource-probe → assistant-protocol
 ├── assistant-security  → assistant-crypto
 ├── assistant-agent     → assistant-providers, assistant-storage, assistant-protocol
+├── assistant-orchestrator → assistant-storage
 └── assistant-vault     → assistant-crypto, assistant-sync, assistant-config
 ```
 
-**分层**：契约 `protocol`；基础设施 `config` / `i18n` / `crypto` / `storage` / `crash` / `tools`；能力 `providers` / `orb` / `sync` / `clock` / `serial` / `resource-probe`；领域 `agent` / `security` / `vault`；应用 `assistant-app`（只做 IPC、编排、状态装配）。
+**分层**：契约 `protocol`；基础设施 `config` / `i18n` / `crypto` / `storage` / `crash` / `tools`；能力 `providers` / `orb` / `sync` / `clock` / `serial` / `resource-probe`；领域 `agent` / `orchestrator` / `security` / `vault`；应用 `assistant-app`（只做 IPC、编排、状态装配）。
 
 | crate | 层 | 职责 |
 |---|---|---|
@@ -182,6 +183,7 @@ assistant-app (根包, src-tauri/src)
 | `assistant-serial` | 能力 | 串口调试能力；由 `serial_debug` feature 门控 |
 | `assistant-resource-probe` | 能力 | 资源采样（`sysinfo`）：CPU / 内存 / 进程分类，可脱 tauri 独立测试 |
 | `assistant-agent` | 领域 | Agent 运行时与对话编排：kernel 抽象 + 循环执行 + 请求组装 |
+| `assistant-orchestrator` | 领域 | 工具调用编排：run / 节点台账、驱动与调度、事件 tap 与对账；只依赖 `assistant-storage` |
 | `assistant-security` | 领域 | 剪贴板 / 揭示守卫、SSH Agent、屏幕锁定、HIBP、原生解锁对话框 |
 | `assistant-vault` | 领域 | 保险库领域实现：加密库、文件格式、同步引擎、生物识别、恢复密钥、审计 |
 

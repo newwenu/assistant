@@ -6,7 +6,7 @@
 | 类型 | 执行台账 |
 | 口径 | [I87-crate-boundary-optimization-spec](./I87-crate-boundary-optimization-spec.md)（冲突时以规格为准） |
 | 用法 | 每阶段结束勾选并把实测数据写回本清单；未勾选项不得视为已完成 |
-| 状态 | 2026-11-29 复核：P1 整批（引入新的编译门控）、P2 下沉部分、P3 整批标【暂缓】，理由与恢复条件见文末「暂缓清单」 |
+| 状态 | 2026-11-29 复核：P1 整批（引入新的编译门控）、P2 下沉部分、P3 整批标【暂缓】，理由与恢复条件见文末「暂缓清单」；2026-11-30 收尾：P2 消环保留项已落地、P0 基线结论与 P4 文档/验证条目已勾选，暂缓 37 条维持冻结 |
 
 阶段顺序、门禁编号、验收编号一律沿用规格的编号体系（`P` / `G` / `A` / `R`）。本清单只记录「改哪个文件、做什么动作、何时算完成」，不复述取值与判定理由。
 
@@ -18,14 +18,14 @@
 
 依赖：无。合入：不单独合入，结论随 P1 首批提交；产出只落 `temp-backup/` 与本清单末尾。
 
-- [ ] P0-1 复测 G1 基线：读 `src-tauri/crates/assistant-crypto/Cargo.toml`，按 N2 / N3 口径记录现状依赖与 `[features]` 计数
-- [ ] P0-2 复测 G2 基线：跑 `cargo metadata --no-deps`，按 N4 口径记录 `assistant-crypto` 的声明消费者集合
-- [ ] P0-3 导出 `app_dirs` 引用清单（文件 + 行号）到 `temp-backup/`，按 N10 的两个口径分别计数；**另列 `dir_name` 专项核查**（它是 `pub(crate) mod`、垫片 glob 不带出，须确认 app 侧除 `app_dirs` 内部外无引用，否则 M5 的「可见面不变」假设不成立）
-- [ ] P0-4 导出 `RiskTier` 引用清单（文件 + 行号）到 `temp-backup/`，与 N9 逐条核对
+- [x] P0-1 复测 G1 基线：`assistant-crypto` 源码 6 文件（`lib.rs` / `error.rs` / `api_key.rs` / `vault_crypto/{mod,totp,types}.rs`）、直接依赖 16 个、`[features]` 仅 `slow-tests`（2026-11-30 复测，与 N2 一致）
+- [x] P0-2 复测 G2 基线：声明消费者 3 个——主 app、`assistant-vault`、`assistant-security`（与 N4 一致）
+- [x] P0-3 复核 `app_dirs` 引用面：复核记录 85 处 / 46 文件（生产 70 / 40、集成测试 15 / 6、注释 2）；2026-11-30 消环落地后按 grep 行计 96 行 / 49 文件（`src-tauri/src` 75 / 40、`src-tauri/tests` 19 / 7、`crates` 1 / 1、`Cargo.toml` 1），增量来自 5 个文件新增 `crate::app_dirs::registry::RiskTier` 引用；与规格 N10 的 87 / 48（2026-11-28 快照）不一致，已在规格 §13 六稿记录。**`dir_name` 专项：app 侧除 `app_dirs` 内部（`roots.rs` / `registry.rs`）外零引用**（`cmd/mascot_asset.rs` 的同名项是本地结构体字段，非 `app_dirs::dir_name`），M5 的「可见面不变」假设成立
+- [x] P0-4 复核 `RiskTier` 引用面：9 文件 = 生产 7 文件 / 38 处 + 集成测试 2 文件 / 10 处，与 N9 的 9 文件逐条一致；消环后定义落点改为 `src-tauri/src/app_dirs/registry.rs`（P2-1 改目标）
 - [ ] P0-5【暂缓】导出 `insert.rs` 错误构造逐站点对照表（原行号 + 现 `code` + 现文案键）到 `temp-backup/`，作为 K3 的机械改写依据（仅服务 P3，随 P3 一并冻结）
 - [ ] P0-6【暂缓】实测 G3 可行性：在 slim 态下对 N3 的 vault-only 纯密码学包逐个跑 `cargo tree -p assistant-app --no-default-features -e normal -i`，记录是否受 N13 影响（**已实测完成，随 P1 暂缓归档**：默认态 442 → 442 包，收益 0；slim 态 395 → 384 包，消失 11 个 = `argon2` / `base64ct` / `blake2` / `chacha20poly1305` / `data-encoding` / `hkdf` / `hmac` / `password-hash` / `poly1305` / `sha1` / `zeroize_derive`；`subtle` / `zeroize` 因 `aes-gcm` / `cipher` / `rustls-pki-types` 仍可达而不消失，N3 的 vault-only 分类为声明级、非可达级）
-- [ ] P0-7 复核 N19：读 `src-tauri/crates/assistant-config/tests/structure.rs`，确认扫描口径与无豁免机制仍成立
-- [ ] P0-8 产出结论表（附本清单末尾）；与规格 §2 取证冲突的，先改规格再开工（规格 §13 记一条修订）
+- [x] P0-7 复核 N19：`assistant-config/tests/structure.rs` 仍以 `collect_rs_files(src/**)` 读整文件文本、对小写化特性 id 做子串匹配、**无豁免机制**；`config_crate_has_no_feature_schema_module` 仍按 `*_conf.rs` 文件名判定（`app_dirs/*` 不命中）→ 口径成立
+- [x] P0-8 结论表已回写（见文末「附：P0 结论表」）；与规格 §2 的取证差异已记入规格 §13 六稿
 
 ---
 
@@ -101,12 +101,12 @@
 依赖：P2 消环收口。P1 / P2 下沉 / P3 解冻后补做其对应文档状态。合入：可与其他批次同一提交，也可单独提交；本批不含源码改动。
 
 - [ ] P4-1【暂缓】`docs/store/crate-architecture.md`：§4.1（P1）/ §5.2 / §5.2.1（P2 下沉）状态改「已落地」——三处均随各自批次冻结，保留原文
-- [ ] P4-2 同文件：按 A7 ① 的 4 处订正 crate 计数并补 `assistant-orchestrator` 条目
-- [ ] P4-3 `docs/CODE-STRUCTURE.md`：按 A7 ② 订正 crate 计数、补依赖图边、补两条职责行
-- [ ] P4-4 `npm run contract:gen` 后 `npm run contract:verify` 无差异（G9）
-- [ ] P4-5 `npm run docs:index -- --summary` 快照更新（G9）
-- [ ] P4-6【保留·改口径】总检：默认态 `npm run check` + `cargo test --workspace` 全绿；slim 态 G7 三件随 P1 / P2 下沉暂缓（解冻后再纳入，A6）
-- [ ] P4-7 本规格 §2 标注为快照、不追改；本清单勾选状态与实测记录回写完成
+- [x] P4-2 同文件：按 A7 ① 的 4 处订正 crate 计数并补 `assistant-orchestrator` 条目（§2.17 已存在；§4.5 残留 16 → 17 已订正）
+- [x] P4-3 `docs/CODE-STRUCTURE.md`：按 A7 ② 订正 crate 计数、补依赖图边、补两条职责行（计数与 `assistant-orchestrator` 依赖边 / 职责行已补；`assistant-config`「受管目录解析」与 `assistant-agent`「会话写入」两条随 P2 下沉 / P3 解冻后再补）
+- [x] P4-4 `npm run contract:gen` 后 `npm run contract:verify` 无差异（G9）——2026-11-30 已验证
+- [x] P4-5 `npm run docs:index -- --summary` 快照更新（G9）——2026-11-30 已验证
+- [x] P4-6【保留·改口径】总检：默认态 `npm run check` + `cargo test --workspace` 全绿；slim 态 G7 三件随 P1 / P2 下沉暂缓（解冻后再纳入，A6）——2026-11-30 已验证
+- [x] P4-7 本规格 §2 标注为快照、不追改；本清单勾选状态与实测记录回写完成
 
 ---
 
@@ -144,7 +144,7 @@
 
 **计数**：本清单共 55 条——暂缓 37 条（P0 2、P1 10、P2 下沉 11、P3 13、P4 1），保留 18 条（P0 6、P2 消环 6、P4 6）。暂缓后规格的「下沉」与「依赖面切分」两个目标均无待办条目；保留部分仅为「P2 消环 + 基线复测 + 文档订正」，即**唯一待执行的源码改动是 `RiskTier` 归位消环（约 10 文件纯机械）**。另复核了 `adapters/` 与 `mcp/` 的 7 个零 tauri 文件，**全部不搬**（2 个按 §5 判据否决、5 个明确不做），不新增条目。
 
-**待回写规格**：按 P0-8 记入规格 §13——①`app_dirs` 合计 85 处 / 46 文件（规格 87 / 48）；②`RiskTier` 生产 7 文件 / 38 处 + 测试 2 文件 / 10 处；③`insert.rs` 错误站点 34 处；④关联行指向 `docs/archived/` 的 I82 改为「I82（已归档）」纯文字引用；⑤**决策修订：§3.2 / §4.1 / §5.1 / §7 G1–G3（P1 编译门控）标暂缓，§3.4 / §4.3 / §5.3 / §7 G5–G6（P3 迁移）标暂缓，§5.2 / §5.2.1 的「下沉」标暂缓、仅保留「消环」**；⑥实测数据回填：默认态 442 → 442 包、slim 态 395 → 384 包、消失 11 包清单；⑦补记「规格按目录判定、未逐文件扫 `adapters/` 与 `mcp/`」——复核 7 个零 tauri 文件后**全部不搬**，其中 `adapters/question/registry.rs` 与 `adapters/permission_policy.rs` 按 `crate-architecture.md` §5 判据否决、5 个明确不做（见上「复核补充」）；并订正 `crate-architecture.md` §5.2.3 把 `question/registry.rs` 误归为「端口实现」的描述错误。
+**规格回写（2026-11-30 已完成）**：按 P0-8 已记入规格 §13 六稿——①`app_dirs` 合计 85 处 / 46 文件（规格 87 / 48 为 2026-11-28 快照，不追改）；②`RiskTier` 生产 7 文件 / 38 处 + 测试 2 文件 / 10 处；③`insert.rs` 错误站点 34 处；④关联行指向 `docs/archived/` 的 I82 已改为「I82（已归档）」纯文字引用；⑤**决策修订：§3.2 / §4.1 / §5.1 / §7 G1–G3（P1 编译门控）标暂缓，§3.4 / §4.3 / §5.3 / §7 G5–G6（P3 迁移）标暂缓，§5.2 / §5.2.1 的「下沉」标暂缓、仅保留「消环」**；⑥实测数据回填：默认态 442 → 442 包、slim 态 395 → 384 包、消失 11 包清单；⑦补记「规格按目录判定、未逐文件扫 `adapters/` 与 `mcp/`」——复核 7 个零 tauri 文件后**全部不搬**，其中 `adapters/question/registry.rs` 与 `adapters/permission_policy.rs` 按 `crate-architecture.md` §5 判据否决、5 个明确不做（见上「复核补充」）；并订正 `crate-architecture.md` §5.2.3 把 `question/registry.rs` 误归为「端口实现」的描述错误。
 
 ---
 
@@ -152,10 +152,11 @@
 
 | 项 | 实测值 | 与规格 §2 是否一致 |
 |---|---|---|
-| P0-1 |  |  |
-| P0-2 |  |  |
-| P0-3 |  |  |
-| P0-4 |  |  |
-| P0-5 |  |  |
-| P0-6 |  |  |
-| P0-7 |  |  |
+| P0-1 | `assistant-crypto` 源码 6 文件、直接依赖 16 个、`[features]` 仅 `slow-tests` | 一致（N2） |
+| P0-2 | 声明消费者 3 个：主 app、`assistant-vault`、`assistant-security` | 一致（N4） |
+| P0-3 | 复核 85 处 / 46 文件（生产 70 / 40、集成测试 15 / 6、注释 2）；消环后 grep 行计 96 行 / 49 文件（`src-tauri/src` 75 / 40、`src-tauri/tests` 19 / 7、`crates` 1 / 1、`Cargo.toml` 1）；`dir_name` 在 `app_dirs` 外部零引用 | 部分不一致（N10 为 87 / 48；已记 §13 六稿） |
+| P0-4 | 9 文件 = 生产 7 / 38 处 + 集成测试 2 / 10 处；消环后定义落点 `src-tauri/src/app_dirs/registry.rs` | 一致（N9）；落点随 P2-1 改目标 |
+| P0-5 | 【暂缓】未产出（随 P3 冻结） | 不适用 |
+| P0-6 | 【暂缓】已实测：默认态 442 → 442 包（收益 0）；slim 态 395 → 384 包（消失 11 个）；`subtle` / `zeroize` 仍可达 | 补充实测，N3 为声明级分类 |
+| P0-7 | `assistant-config/tests/structure.rs` 扫描口径与无豁免机制均成立；`*_conf.rs` 文件名判定不命中 `app_dirs/*` | 一致（N19） |
+| P0-8 | 本表即产出；差异已记 §13 六稿 | — |

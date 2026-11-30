@@ -5,8 +5,8 @@
 | 状态 | 设计规格（P1 – P7 全部已实施） |
 | 日期 | 2026-11-29 |
 | 类型 | 前端布局原语 + 编排页布局改造 |
-| 依据 | [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（组件归属与下沉判据）、[doc-naming-spec](./doc-naming-spec.md)、[tasklist-writing-spec](./tasklist-writing-spec.md)、[dom-identifier-spec](./dom-identifier-spec.md)、[quicktask-orchestration-canvas-ux-spec](./quicktask-orchestration-canvas-ux-spec.md)（画布浮层分区表 D3） |
-| 关联 | I69c-agent-orchestration-canvas-spec（已归档）（放置栏原定位与右栏滚动纪律）、I69d-canvas-card-spec（已归档）（画布设施闭合边界）、[ARCHITECTURE](../ARCHITECTURE.md) |
+| 依据 | [CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)（组件归属与下沉判据）、[doc-naming-spec](../../store/doc-naming-spec.md)、[tasklist-writing-spec](../../store/tasklist-writing-spec.md)、[dom-identifier-spec](../../store/dom-identifier-spec.md)、[quicktask-orchestration-canvas-ux-spec](./quicktask-orchestration-canvas-ux-spec.md)（画布浮层分区表 D3） |
+| 关联 | I69c-agent-orchestration-canvas-spec（已归档）（放置栏原定位与右栏滚动纪律）、I69d-canvas-card-spec（已归档）（画布设施闭合边界）、[ARCHITECTURE](../../ARCHITECTURE.md) |
 | 一句话 | 把编排页改造成一个**区域化停靠坞**：画布四周有左侧栏、右侧栏、底部栏三个区域，面板在区域内停靠、可跨区域移动、可脱离为悬浮；区域可整体折叠成条带，面板自身可收起成标题条——两种收起各归其位 |
 
 历史文档给的是「放置栏浮在画布左上、右栏是唯一滚动容器」的结论。本文把它改写为「三个区域 + 面板可在区域间移动」：区域是布局实体（有尺寸、可折叠、无面板时尺寸为零），面板是内容实体（有标题条、可拖动、可悬浮）。本文只定义原语契约、布局公式、层级刻度与取代关系；具体条目动作内联在本文各节（不再单列 tasklist），实施顺序见 §14。
