@@ -10,7 +10,7 @@
     "sync:rive-wasm": "node scripts/copy-rive-wasm.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
-    "lint": "npm run format && eslint . --max-warnings 0 --cache --cache-location node_modules/.cache/eslint",
+    "lint": "eslint . --max-warnings 0 --cache --cache-location node_modules/.cache/eslint",
     "lint:fix": "eslint . --fix --cache --cache-location node_modules/.cache/eslint",
     "format": "prettier --write src scripts vite.config.ts vitest.config.ts eslint.config.ts",
     "format:check": "prettier --check src scripts vite.config.ts vitest.config.ts eslint.config.ts",
