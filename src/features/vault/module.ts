@@ -1,7 +1,7 @@
 import { SafetyCertificateOutlined } from "@ant-design/icons";
 import { vaultConfSlot } from "./conf";
 import { registerEntryNames } from "@/settings/pages/storage/lexicon";
-import type { FeatureModule } from "../types";
+import { defineFeatureModule } from "../types";
 import type { SettingSectionDef } from "@/settings/core/field/fieldRegistry";
 import type { ExtensionSettingDefinition } from "@/settings/core/types/extension";
 
@@ -133,7 +133,7 @@ registerEntryNames({
     "settings.storage.entries.names.vault_config_json",
 });
 
-export const vaultModule: FeatureModule = {
+export const vaultModule = defineFeatureModule({
   id: "vault",
   order: 65,
   ipc: { namespace: "vault" },
@@ -185,4 +185,4 @@ export const vaultModule: FeatureModule = {
     fields: [...VAULT_GENERAL_SETTINGS, ...VAULT_SSH_SETTINGS],
   },
   confs: [vaultConfSlot],
-};
+});

@@ -1,7 +1,7 @@
 import { NodeIndexOutlined } from "@ant-design/icons";
-import type { FeatureModule } from "../types";
+import { defineFeatureModule } from "../types";
 
-export const observationModule: FeatureModule = {
+export const observationModule = defineFeatureModule({
   id: "observation",
   order: 70,
   routes: [
@@ -25,4 +25,4 @@ export const observationModule: FeatureModule = {
       order: 70,
     },
   ],
-};
+});

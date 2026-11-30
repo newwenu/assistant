@@ -1,7 +1,7 @@
 import { DeploymentUnitOutlined } from "@ant-design/icons";
-import type { FeatureModule } from "../types";
+import { defineFeatureModule } from "../types";
 
-export const orchestrationModule: FeatureModule = {
+export const orchestrationModule = defineFeatureModule({
   id: "orchestration",
   order: 75,
   routes: [
@@ -25,4 +25,4 @@ export const orchestrationModule: FeatureModule = {
       order: 75,
     },
   ],
-};
+});
