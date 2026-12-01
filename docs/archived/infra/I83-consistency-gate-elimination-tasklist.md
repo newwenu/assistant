@@ -5,7 +5,7 @@
 | 日期 | 2026-11-28 |
 | 类型 | 执行台账 |
 | 口径 | [I83-consistency-gate-elimination-design](./I83-consistency-gate-elimination-design.md)（冲突时以设计文档为准） |
-| 规范 | [tasklist-writing-spec](./tasklist-writing-spec.md) |
+| 规范 | [tasklist-writing-spec](../../store/tasklist-writing-spec.md) |
 | 用法 | 勾选表示该条目已在当前代码基线完成；批次门禁通过后该批次才算收口，门禁未过时不得把批次标记为完成，也不得以中间态描述条目 |
 | 判定 | 2026-11-29 对 `M21`–`M38` 逐条定档（依据记入设计文档头部第六次核对与 §3 / §5 / §7）：`M21` 拆为两个 locale 根、`M22` 修正为「测试恒真」、`M23` / `M24` 各保留 2 条语义、`M32` 逐条定档（b7 删 / b1·b8·b10 改造 / b4·b6·b9·b12 保留）、`M33` 基线 15 处确认；`P3-3` / `P3-6` / `P3-7` / `P4-9` / `P4-11` / `P5-6` 已同步改写 |
 | 判定 | 2026-11-30 `P4` 前置裁决（依据记入设计文档头部第八次核对，验收 `A14` / `A15`）：`M33` **不用 `ts-rs`**（`TS_RS_EXPORT_DIR` 被 `.cargo/config.toml` 全局设为 `src/vault/core/contract`，`export_to` 改不了目录），改由 Rust 集成测试从 `ToolId::ALL` 渲染 `src/types/tools.contract.ts`；`M35` / `M36` **做但限缩**（只生成 3 个特性 capability，`capabilities/default.json` 不生成，`windows` 常量登记为无门禁残留）；前端两个生成物**整文件拆分**（`registry.ts` 保留手写常驻段）；登记面按生成物类型分别为 `.ts` 6 处 / `.rs` 4 处，且 `CONTRACT_INPUTS` 必须补 `config/features.json`；`contract:verify` 改称仓库实际脚本 `contract:check`；全局 `TS_RS_EXPORT_DIR` 保留不动（唯一消费者是 vault 的 48 处导出，改它零收益且引入全 vault 回归面）。`P4-1` / `P4-2` / `P4-3` / `P4-4` / `P4-6` / `P4-9` / `P4-11` / `P4-12` / `P4-13` 已同步改写 |

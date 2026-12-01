@@ -4,7 +4,7 @@
 | 状态 | 规格（定义终态与可失败判定，不含实施记录） |
 | 日期 | 2026-11-28（与 §2 事实基线逐条核对日期一致） |
 | 取代 | 《feature-optional-binary-spec》（已归档）：该文基线停留在 N=1（仅 vault），其 D2 阻塞点、预置判据、生成器触发判据均已失效；本文按 N=3 现状重写，编号空间独立，旧文 R/B/F 编号作废 |
-| 关联 | 拆分判据：`docs/principle/CODE-SPLIT-PRINCIPLE.md`（只引用不复述）；一致性去重：`docs/store/I83-consistency-gate-elimination-design.md`；启动分层：I75-startup-layering-spec（已归档，窗口单一来源的出处） |
+| 关联 | 拆分判据：`docs/principle/CODE-SPLIT-PRINCIPLE.md`（只引用不复述）；一致性去重：I83-consistency-gate-elimination-design（已归档）；启动分层：I75-startup-layering-spec（已归档，窗口单一来源的出处） |
 | 影响面 | `config/features.json`、`config/presets.json`、`src-tauri`（`Cargo.toml` / `lib.rs` / `feature_mounts.rs` / `feature_plugins/` / `cmd/mod.rs`）、`src/features/`、`src/tools/framework/registry.ts`、`scripts/`、`.github/workflows/ci.yml` |
 
 本文只回答三件事：一个特性**怎么被关掉**（§3）、关掉这件事**凭什么算成立**（§5）、哪些诉求**不许**用特性表达（§6）。选型论证在 §4，操作序列在 §7，验收在 §8。
@@ -415,7 +415,7 @@ node ../scripts/assert-feature-absent.mjs --feature <id> --prefix <settings|tool
 | 文档 | 关系 |
 |---|---|
 | 《feature-optional-binary-spec》（已归档） | 本文取代之；其基线停在 N=1，条款与判据不再引用 |
-| `docs/store/I83-consistency-gate-elimination-design.md` | 分工：I83 处理跨载体一致性（生成链），本文的关闭态门禁是 I83 的硬边界，只允许加强 |
+| I83-consistency-gate-elimination-design（已归档） | 分工：I83 处理跨载体一致性（生成链），本文的关闭态门禁是 I83 的硬边界，只允许加强 |
 | `docs/principle/CODE-SPLIT-PRINCIPLE.md` | 拆分判据唯一来源，本文只引用不复述 |
 | I75-startup-layering-spec（已归档） | 窗口单一来源（`WINDOW_SPECS`）由其 §6.2 落地，本文只记结论 |
 | `I78-serial-debug-spec.md`（已归档） | 第三条特性的装配按本文 §7.1 序列落地 |

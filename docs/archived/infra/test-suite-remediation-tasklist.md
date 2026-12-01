@@ -5,7 +5,7 @@
 | 状态 | 唯一任务级进度表；只记「改哪里、改没改、怎么验收」，判据见 §1 |
 | 日期 | 2026-11-27 |
 | 索引 | `docs/CODE-INDEX.md`（路径 / 领域 / 角色 / 关键导出 / 行数）；本文所有生产文件路径以该索引为准 |
-| 判据 | [test-lifecycle-spec](./test-lifecycle-spec.md)（写作 C1–C9、回收 C10–C15、验收 V1–V6）；本文只记动作，不复述判据 |
+| 判据 | [test-lifecycle-spec](../../store/test-lifecycle-spec.md)（写作 C1–C9、回收 C10–C15、验收 V1–V6）；本文只记动作，不复述判据 |
 | 范围 | 前端 `src/**/*.test.ts(x)`（整改前 99 文件，R1 归位 + R4 删除后 98 文件 / 305 `describe`）、`scripts/**/*.test.mjs`、Rust 各 crate `tests/` 与 `src` 内联单测 |
 
 > 本文只记「改哪个文件、做什么动作」，不复述测试断言内容。
@@ -46,7 +46,7 @@ Rust 侧本批次不改，不跑 `cargo test`。
 
 | 类型 | 例子 | 漂移后果 | 处理 |
 |---|---|---|---|
-| **事实副本**（期望值，独立判据） | `approvalRulesUi.test.ts` 的 `LEVELS` 硬编码 4 个审批级别，断言两份 locale 的键集恰好等于它 | 生产常量增删成员而文案没跟 → **测试失败** | ~~保留~~ 改判：按 [I83](./I83-consistency-gate-elimination-design.md) §1.4 / S1，生产侧改为 `Record<ApprovalLevelDto, …>` 后键集与文案均由 `tsc` 断言，该键集断言改由 I83 P2 删除；文案**值**断言仍属事实副本，保留 |
+| **事实副本**（期望值，独立判据） | `approvalRulesUi.test.ts` 的 `LEVELS` 硬编码 4 个审批级别，断言两份 locale 的键集恰好等于它 | 生产常量增删成员而文案没跟 → **测试失败** | ~~保留~~ 改判：按 I83-consistency-gate-elimination-design（已归档）§1.4 / S1，生产侧改为 `Record<ApprovalLevelDto, …>` 后键集与文案均由 `tsc` 断言，该键集断言改由 I83 P2 删除；文案**值**断言仍属事实副本，保留 |
 | **规则副本**（解析 / 归一化实现） | `flatten()` 与 `placeholders()` 在脚本与 2 个测试里共 3 份 | 两侧相等型断言：规则收紧后两侧同时缩小，仍然相等 → **静默漏检**；正向事实型断言：提取为空 → 测试失败 | 两侧相等型**删除**，交给脚本；正向事实型可保留 |
 
 依据：`docs/principle/CODE-REVIEW-PRINCIPLE.md` D2（契约单一来源）、D5（重复块收敛到单点）、D13（测试策略）；`docs/analysis/AGENT-OPERABLE-TESTING-ANALYSIS.md` §7「单一来源：三处文本解析不得各自维护规则；解析规则落后于源码形态时失败而非跳过」。
@@ -101,13 +101,13 @@ Rust 侧本批次不改，不跑 `cargo test`。
 |---|---|---|---|
 | 删除 `vitest.config.ts` 的 `scripts/**/*.test.mjs` | 该 include 有 2 个真实测试命中（见 §2 更正） | 该 include 下的测试数降为 0 | 本规格后续批次 |
 | 引入 `@testing-library` / `jsdom` 补组件渲染测试 | 与项目「逻辑下沉 + 纯函数测试」的既有路线冲突；成本远高于收益 | 出现无法用纯函数测试覆盖的交互回归（如事件冒泡 / 焦点 / 受控输入），且已复现两次以上 | 独立规格（需先裁定与「逻辑下沉」路线的关系） |
-| ~~合并前端 `src/chat/core/__tests__/protocolContract.test.ts` 与后端 `src-tauri/tests/protocol_contract.rs`~~ | 改判：按 [I83](./I83-consistency-gate-elimination-design.md) §1.4，前端文件断言的是本地字面量自身的键（无第二真源），直接删除，由 I83 P1 承接；后端 `protocol_contract.rs` / `protocol_dto_roundtrip.rs` 与 `scripts/contract-check.mjs` 两层保留 | — | I83 P1 |
+| ~~合并前端 `src/chat/core/__tests__/protocolContract.test.ts` 与后端 `src-tauri/tests/protocol_contract.rs`~~ | 改判：按 I83-consistency-gate-elimination-design（已归档）§1.4，前端文件断言的是本地字面量自身的键（无第二真源），直接删除，由 I83 P1 承接；后端 `protocol_contract.rs` / `protocol_dto_roundtrip.rs` 与 `scripts/contract-check.mjs` 两层保留 | — | I83 P1 |
 | 把 Rust `src` 内联单测迁到 `tests/` | Rust 惯例允许内联单测访问私有项；无约定文档前不搬迁 | 出现「内联单测阻碍模块切分」的实例（I82 拆分时无法迁出私有项测试） | I82 拆分的同批任务 |
 | 改 `src-tauri/crates/assistant-*/tests/*` 内容 | 本批次无 Rust 侧问题项，不扩大范围 | 出现归属这些 crate 的失败项 | 下一批测试整改 |
 
 ## 9 批次 R5 — 按 test-lifecycle-spec §7 裁决回收
 
-裁决与证据见 [test-lifecycle-spec](./test-lifecycle-spec.md) §7 OQ1–OQ3，此处只列动作。
+裁决与证据见 [test-lifecycle-spec](../../store/test-lifecycle-spec.md) §7 OQ1–OQ3，此处只列动作。
 
 - [x] 新建 `src/stores/__tests__/chatManualCompact.test.ts`，承接 `manualCompact — 运行期取消 / 失败分支（I41 §1.2）` 两例（取消不提示失败、失败提示一次），用例名保持不变。归入新文件而非 `chatStreamStore.test.ts`：后者无 mock 前置，混入会破坏 D13 的层级分工（C12「没有归属时才建最小新文件」）
 - [x] 删除 `src/stores/__tests__/chatStreamCharacterization.test.ts`（14 例：2 例已迁移、11 例与 `chatStreamStore.test.ts` 重复、1 例 `manualCompact error handling — Bug FIXED` 未经错误处理器不计回归）

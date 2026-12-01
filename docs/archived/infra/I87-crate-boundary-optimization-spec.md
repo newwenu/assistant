@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-11-28 |
 | 类型 | 设计规格（机制与契约） |
-| 关联 | [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（拆分唯一判据）、[crate-architecture](./crate-architecture.md)（§4.1 依赖面 / §5.2 下沉清单）、[compile-time-attribution](./compile-time-attribution.md)（依赖面编译耗时实测）、[feature-gating-spec](./feature-gating-spec.md)（特性门控与关闭态验证）、I82-slicability-optimization-spec（已归档，同系列格式范式与门禁范式）、[doc-naming-spec](./doc-naming-spec.md) |
+| 关联 | [CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)（拆分唯一判据）、[crate-architecture](../../store/crate-architecture.md)（§4.1 依赖面 / §5.2 下沉清单）、[compile-time-attribution](../../store/compile-time-attribution.md)（依赖面编译耗时实测）、[feature-gating-spec](../../store/feature-gating-spec.md)（特性门控与关闭态验证）、I82-slicability-optimization-spec（已归档，同系列格式范式与门禁范式）、[doc-naming-spec](../../store/doc-naming-spec.md) |
 | 一句话 | 把 `crate-architecture.md` 提出的三项边界改进落成可断言的三条改动：`assistant-crypto` 依赖面按模块切开、`app_dirs` 消环后并入 `assistant-config`、`cmd/chat/insert.rs` 迁入 `assistant-agent` |
 
 > **执行状态（2026-11-29 复核 / 2026-11-30 收尾）**：P1（§3.2 / §4.1 / §5.1 / §7 G1–G3）与 P3（§3.4 / §4.3 / §5.3 / §7 G5–G6）**整批暂缓**；P2 的「下沉」（§3.3 第 2 步 / §4.2 的 M3–M5 / M9 / §5.2 的 6 文件搬移）**暂缓**，仅保留「消环」且**已落地**——`RiskTier` 定义归位 `src-tauri/src/app_dirs/registry.rs`、引用改 `crate::app_dirs::registry::RiskTier`，因此 M1 / M2 的 config 侧路径 `crates/assistant-config/src/app_dirs/risk.rs` 不适用；A7 ① 的「已落地」状态改写随批次冻结，17 crate 基线订正已完成。暂缓理由与恢复条件见任务清单「暂缓清单」。以下正文保留原设计形态，不随暂缓改写。
@@ -15,7 +15,7 @@
 
 ## 0 判定
 
-本规格要拍板的内容。未列入此表的取舍由实施者按 [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) §1 判据自行定档。
+本规格要拍板的内容。未列入此表的取舍由实施者按 [CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md) §1 判据自行定档。
 
 | 编号 | 判定 | 依据 |
 |---|---|---|
@@ -29,7 +29,7 @@
 | J8 | `insert.rs` 的错误改造走 agent 既有范式：域侧封闭枚举 + 键名，app 侧映射 code + 文案；域侧不依赖 `assistant-i18n` | 与 `AgentError` / `command_error_from_agent` 完全同构（N17）；域侧若保留 `t()` 调用，`assistant-agent` 必须新增 i18n 依赖边 |
 | J9 | `command_error_from_storage` / `translate_storage_error` **留主 app**，不下沉 `assistant-storage::dto_bridge` | 其实现依赖 `assistant_i18n::t`；下沉会给 storage 新增 i18n 依赖边（storage 当前零 i18n），且它唯一调用者迁走后由 app 侧新映射器复用即可（N17 / K4） |
 | J10 | 三项互不阻塞：可各自独立合入、独立回滚；但同一项内的「纯搬移」与「行为等价改写」必须分提交 | CODE-SPLIT-PRINCIPLE §7；I82 I5 同口径 |
-| J11 | 全部改动不得改变关闭态产物断言、slim 态 CI 流程、双语对齐门禁的判定口径；只允许**扩展**门禁扫描根 | [feature-gating-spec](./feature-gating-spec.md) 是既有硬约束 |
+| J11 | 全部改动不得改变关闭态产物断言、slim 态 CI 流程、双语对齐门禁的判定口径；只允许**扩展**门禁扫描根 | [feature-gating-spec](../../store/feature-gating-spec.md) 是既有硬约束 |
 
 ---
 
@@ -67,7 +67,7 @@
 | N4 | `assistant-crypto` 的 crate 级消费者 | 3 个：主 app、`assistant-vault`、`assistant-security`。app 侧 `api_key` 消费 4 文件（`mcp/config.rs` / `cmd/provider.rs` / `cmd/compaction.rs` / `adapters/input_source.rs`）**全在常驻模块**；app 侧 `vault_crypto` 消费 5 文件**全在 `cmd/vault/**`**（vault 特性门控）；vault / security 只用 `vault_crypto` 与 `error::VaultError` |
 | N5 | 重复声明现状 | `assistant-vault` 的 Cargo.toml 已**直接**声明 `argon2` / `hkdf` / `hmac` / `data-encoding` / `zeroize` 5 个 vault-only 包，另声明 `serde`；`chacha20poly1305` / `sha1` / `subtle` / `thiserror` 仍只经 `assistant-crypto` 传递获取 → 本规格的 feature 切分**不引入新的重复声明**，只把 crypto 侧那份改为 `optional` |
 | N6 | 编译耗时归属 | `compile-time-attribution.md` 实测：vault_crypto 专属依赖合计约 8–10 s；`serde` / `thiserror` 为全仓共用，切给 vault_crypto 只使归属准确、不产生净收益 |
-| N7 | `app_dirs` 规模与依赖面 | 7 文件 / 1,616 行 / 1,484 非空行（[crate-architecture](./crate-architecture.md) §5.2.1 实测）；**零 `tauri::` API 调用**；外部依赖仅 `dirs`（4 处调用）、`log`（4 处 `warn!`，全在 `webview_profile.rs`）、`assistant_config`（3 处 `use`） |
+| N7 | `app_dirs` 规模与依赖面 | 7 文件 / 1,616 行 / 1,484 非空行（[crate-architecture](../../store/crate-architecture.md) §5.2.1 实测）；**零 `tauri::` API 调用**；外部依赖仅 `dirs`（4 处调用）、`log`（4 处 `warn!`，全在 `webview_profile.rs`）、`assistant_config`（3 处 `use`） |
 | N8 | 唯一环 | `app_dirs/registry.rs:14` → `crate::cmd::storage::section::RiskTier`，与 `cmd/storage` 的 `use crate::app_dirs::{registry, AppDirs, fs_stats}` 构成模块级双向引用 |
 | N9 | `RiskTier` 定义位置与引用面 | `cmd/storage/section.rs:66-75`；注释明写「entry risk level, not entering wire」；引用共 **9 文件**（`app_dirs/registry.rs:14`、`cmd/storage/section.rs:87`、`inventory/classify.rs:63`、`entries/view.rs:7`、`entries/eligibility.rs:4`、`entries/assemble.rs:122`、`feature_plugins/vault_plugin.rs:104-109`、`tests/support/fake_section.rs:11`、`tests/storage_breakdown.rs:502`） |
 | N10 | `app_dirs` 引用面 | 全仓 `app_dirs` 字面量 **87 处 / 48 文件**，分解：生产代码 `src-tauri/src` **70 处 / 40 文件**（其中 `app_dirs::` 路径引用 68 处）、集成测试 `src-tauri/tests` **15 处 / 6 文件**、`crates/assistant-tools/src/sandbox/mod.rs` 注释 1 处、`src-tauri/Cargo.toml` 注释 1 处 |

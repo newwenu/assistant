@@ -8,15 +8,15 @@
 
 | 域 | 内容 | 文件数 |
 |---|---|---|
-| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器、工具临时区所有者、后台任务关闭记录、编排层 P18、用户拒绝审批提示、编排分析与术语词表、任务资源管理分析 | 100 |
+| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器、工具临时区所有者、后台任务关闭记录、编排层 P18、用户拒绝审批提示、编排分析与术语词表、任务资源管理分析、审批策略配置分析 | 101 |
 | [vault/](./vault/) | 密码箱：密钥体系、条目加密、同步、审计、生物识别、恢复与 IPC 契约、审计摄取 | 39 |
 | [chat/](./chat/) | 对话与消息链路：服务拆分、流事件、历史、分支、重试、附件/多模态、截图提问、Token Usage、对话视图区域化与滚动 | 36 |
-| [ui/](./ui/) | Orb、主窗口与 mini 模式、设置系统、i18n、Mascot、时钟与布局、观测画布与存储管理器、Provider 设置页、存储条目统计/目录/管理弹窗、Orb 引擎几何、派生缓存整目录清空、Agent 画布渲染分析 | 55 |
-| [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没、启动分层、可选功能二进制编译、串口调试特性、受管目录配置基根、应用启动分析、可切分性优化 | 53 |
+| [ui/](./ui/) | Orb、主窗口与 mini 模式、设置系统、i18n、Mascot、时钟与布局、观测画布与存储管理器、Provider 设置页、存储条目统计/目录/管理弹窗、Orb 引擎几何、派生缓存整目录清空、Agent 画布渲染分析、画布停靠坞、编排拖放与启动 | 58 |
+| [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没、启动分层、可选功能二进制编译、串口调试特性、受管目录配置基根、应用启动分析、可切分性优化、一致性门禁消除、crate 边界优化、测试套件整改 | 58 |
 
 ## 文档清单
 
-### agent/ (100)
+### agent/ (101)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -120,6 +120,7 @@
 | [`ORCHESTRATION-CODE-SHAPE-REFERENCE-ANALYSIS.md`](./agent/ORCHESTRATION-CODE-SHAPE-REFERENCE-ANALYSIS.md) | analysis | 编排代码形状参考分析（时点快照） |
 | [`ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md`](./agent/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md) | analysis | 编排概念语义转移与用户词表（唯一出处） |
 | [`TASK-RESOURCE-MANAGER-ANALYSIS.md`](./agent/TASK-RESOURCE-MANAGER-ANALYSIS.md) | analysis | 任务资源管理器分析（观测与管理的边界） |
+| [`APPROVAL-STRATEGY-CONFIGURATION-ANALYSIS.md`](./agent/APPROVAL-STRATEGY-CONFIGURATION-ANALYSIS.md) | analysis | 审批策略配置粒度分析（现状、参考项目与可行设计候选） |
 
 ### vault/ (39)
 
@@ -206,7 +207,7 @@
 | [`I35-screenshot-qa-spec.md`](./chat/I35-screenshot-qa-spec.md) | achievement10 | I35 — 截屏提问规格（rev11 已实现；§11.3 手动验收待执行） |
 | [`I48-chat-region-layout-and-scroll-spec.md`](./chat/I48-chat-region-layout-and-scroll-spec.md) | store | I48 — 对话视图区域化与滚动意图 实施规格（S1a–S3 已实施） |
 
-### ui/ (55)
+### ui/ (58)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -265,8 +266,11 @@
 | [`I86-orb-engine-driven-geometry-tasklist.md`](./ui/I86-orb-engine-driven-geometry-tasklist.md) | store | I86 — Orb 引擎驱动几何任务清单 |
 | [`quicktask-derived-cache-full-clear-spec.md`](./ui/quicktask-derived-cache-full-clear-spec.md) | store | quicktask — 派生缓存改为整目录清空（PDF 文本侧车） |
 | [`AGENT-CANVAS-RENDERING-ANALYSIS.md`](./ui/AGENT-CANVAS-RENDERING-ANALYSIS.md) | analysis | Agent 观测画布渲染分析（双图分离、格子/盒子分型） |
+| [`I89-canvas-dock-spec.md`](./ui/I89-canvas-dock-spec.md) | store | I89 — 画布停靠坞规格（区域化停靠、面板移动与悬浮） |
+| [`quicktask-orchestration-canvas-ux-spec.md`](./ui/quicktask-orchestration-canvas-ux-spec.md) | store | quicktask — 编排画布交互体验（浮层分区与落卡） |
+| [`quicktask-orchestration-drop-and-start-spec.md`](./ui/quicktask-orchestration-drop-and-start-spec.md) | store | quicktask — 编排拖放与启动收口 |
 
-### infra/ (53)
+### infra/ (58)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -323,3 +327,8 @@
 | [`APP-STARTUP-ANALYSIS.md`](./infra/APP-STARTUP-ANALYSIS.md) | analysis | 应用启动链路分析（时点快照，已由 I75 启动分层规格承接） |
 | [`I82-slicability-optimization-spec.md`](./infra/I82-slicability-optimization-spec.md) | store | I82 — 可切分性优化规格（文案 / 注册表 / crate / 命令层边界） |
 | [`I82-slicability-optimization-tasklist.md`](./infra/I82-slicability-optimization-tasklist.md) | store | I82 — 可切分性优化任务清单 |
+| [`I83-consistency-gate-elimination-design.md`](./infra/I83-consistency-gate-elimination-design.md) | store | I83 — 一致性门禁消除设计（判定矩阵与方案） |
+| [`I83-consistency-gate-elimination-tasklist.md`](./infra/I83-consistency-gate-elimination-tasklist.md) | store | I83 — 一致性门禁消除任务清单 |
+| [`I87-crate-boundary-optimization-spec.md`](./infra/I87-crate-boundary-optimization-spec.md) | store | I87 — crate 边界优化规格（P2 消环已落地、P3 暂缓冻结） |
+| [`I87-crate-boundary-optimization-tasklist.md`](./infra/I87-crate-boundary-optimization-tasklist.md) | store | I87 — crate 边界优化任务清单（暂缓 37 条维持冻结） |
+| [`test-suite-remediation-tasklist.md`](./infra/test-suite-remediation-tasklist.md) | store | 测试套件整改任务清单（唯一任务级进度表，已收口归档） |

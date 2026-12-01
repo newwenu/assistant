@@ -13,7 +13,7 @@
 | 复核 | 2026-11-30 八次核对（`P4` 前置裁决，逐条实测）：① `M33` **偏离 `ts-rs`**——`.cargo/config.toml` 把 `TS_RS_EXPORT_DIR` 设为全局 `src/vault/core/contract`，`export_to` 只决定该目录下的文件名，照写会把工具契约落进 vault 目录；改走 `storage_entry_bindings` 同款「Rust 集成测试从 `ToolId::ALL` 渲染」，仍不造源码解析器（R12）；② `M35` / `M36` **做但限缩**——只生成 3 个特性 capability 文件，`capabilities/default.json`（33 行 core 权限面，与 `features.json` 无派生关系）不生成，`windows: ["main","orb"]` 以生成器常量承接并登记残留风险；③ `M7` 的两个前端生成物**整文件拆分**（`registry.ts` 保留手写常驻段，条件分支落 `registry.features.generated.ts`），且生成器必须保留 `if (__X__) { await import(...) }` 形态——loader map 会让 `import()` 恒被构造、Vite 无法 DCE，`feature-bundle-guard.mjs` 立刻变红；④ 登记面实为 **6 处**且 `scripts/check.mjs` 的 `CONTRACT_INPUTS` **缺 `config/features.json`**（装配唯一真源改动不触发契约 lane），`contract:verify` 脚本不存在（实际为 `contract:check`），R11 同步改写；⑤ 该全局 `TS_RS_EXPORT_DIR` **保留不动**（唯一消费者是 vault 的 48 处导出，改它要同步改写 48 处 `export_to`，零收益且引入全 vault 回归面，见 §S2） |
 | 复核 | 2026-11-30 九次核对（`P5` 前置定档，逐条实测）：① `M23` **不引入 `eslint-plugin-boundaries` / `dependency-cruiser`**——7 个 zone（含承接 `OC1` 双向断言的 ⑥ / ⑦）全是「禁 import」，ESLint 核心 `no-restricted-imports`（flat config 单条配置内即可用 `files` + `ignores` + `patterns`）足够表达，且旧测试只做**原始 specifier 子串匹配**（`../../chat/chatStore` 与 `@/stores/...` 两种写法漏判一半），换插件并不提升强度；零新增依赖（照 `P3-1` 先例记偏离）。② `M24` 的 CSS 项 **`stylelint` 只覆盖原门禁的两个目录**（`src/features/orchestration/**` + `src/features/canvas/**`），实测这两处零颜色字面量，故零清理、无豁免名单；扩到全 `src/**/*.css` 会命中 162 处（含 21 处 `var(--x, #fallback)` 回退值与 15 处裸值），属 CSS 重构而非消除门禁，按 `J12` 不做。③ `M25` 的增量实为 1 个函数——`isCompanionTool` / `isMetaTool` / `groupToolUnits` / `countEnabledSelectableTools` / `stripCompanionIds` 已在 `src/chat/core/toolConfig.ts` 纯函数化并有 12 条纯函数测试，`P5-3` 只需补 `toolRowKind`；`OC10`（卡片零控件）与 `UI8` / `UI10` / `OC12` 不属 M24，`P5-5` 不得整文件删。④ `M18` 的 `g2` 漏洞实测成立（`[dependencies.foo]` 表形式的 section 名为 `dependencies.foo`，`ends_with("dependencies")` 为假而整段跳过；重命名依赖只看到别名）。⑤ 附带发现（不属 P5）：`--color-bg-container` 全仓**未定义**（仅 antd 注入 `--ant-color-bg-container`），`ApprovalCard` 两处无回退值故实际透明、`ToolCallBubble` / `ReceivePane` 靠回退值生效，登记为残留风险不造门禁 |
 | 类型 | 设计（判定矩阵与方案） |
-| 关联 | 执行台账：[I83-consistency-gate-elimination-tasklist](./I83-consistency-gate-elimination-tasklist.md)；[test-lifecycle-spec](./test-lifecycle-spec.md)（C2 自我印证、C10 回收触发、C14 golden）、[CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md)（D2 契约单一来源、D5 重复块收敛、D13 测试策略、D14 构建与质量门禁）、[I82-slicability-optimization-spec](./I82-slicability-optimization-spec.md)（同批生成链与门禁范式）、[feature-gating-spec](./feature-gating-spec.md)（关闭态门禁不得放宽）、I75-startup-layering-spec（已归档）（启动门禁口径）、[doc-naming-spec](./doc-naming-spec.md) |
+| 关联 | 执行台账：[I83-consistency-gate-elimination-tasklist](./I83-consistency-gate-elimination-tasklist.md)；[test-lifecycle-spec](../../store/test-lifecycle-spec.md)（C2 自我印证、C10 回收触发、C14 golden）、[CODE-REVIEW-PRINCIPLE](../../principle/CODE-REVIEW-PRINCIPLE.md)（D2 契约单一来源、D5 重复块收敛、D13 测试策略、D14 构建与质量门禁）、[I82-slicability-optimization-spec](./I82-slicability-optimization-spec.md)（同批生成链与门禁范式）、[feature-gating-spec](../../store/feature-gating-spec.md)（关闭态门禁不得放宽）、I75-startup-layering-spec（已归档）（启动门禁口径）、[doc-naming-spec](../../store/doc-naming-spec.md) |
 | 一句话 | 用「独立真源数减一」作为唯一判据，把每条非生成类一致性门禁判成**消除 / 改造 / 保留**，并要求删除必须带替代门禁与反向验证；宏展开**不是**收敛手段，找不到合适手段的条目一律不做 |
 
 编号前缀约定：`J` 判定、`M` 现状与判定矩阵、`S` 方案、`R` 风险与反模式、`X` 不做、`P` 实施切片、`A` 验收。前缀互不重叠，正文引用不再歧义。`P` 序号仅用于本文内部排序，不等同于全库实施阶段编号。
@@ -32,7 +32,7 @@
 | J6 | 生成物一律走既有 `contract:gen` + `contract:check`（`scripts/contract-check.mjs`：快照 → 跑 gen → 比对；本文旧措辞写作 `contract:verify`，仓库无该脚本），**不引入第二条构建链** | I82 J9 已确立；新增生成目标而不是新工具 |
 | J7 | 结构型门禁不改「更聪明的正则」，改走 AST 级工具（ESLint `no-restricted-imports` / `eslint-plugin-boundaries`、`dependency-cruiser`、`stylelint`、`cargo metadata`）或把判定下沉为纯函数。自研文本扫描只在工具无法表达时保留，并必须带非空自检 | 文本扫描会因注释、字符串、格式化误判 / 漏判；口径漂移后静默通过 |
 | J8 | 实施顺序固定：**P1 删恒真冗余 → P1b 命令真源单源化 → P2 闭集类型化 → P3 构造期与编译期前移 → P4 装配面单源生成**。P1/P2/P3 不改构建链；P1b 只改既有 `contract:gen` 的接线（新增 1 个生成目标与登记点），不引入第二条构建链（J6）；只有 P4 新增装配面生成。因此风险递增、可独立回滚 | 与 I82 的生成链分阶段策略一致；先拿零成本收益；P1b 处理「一份真源被多套解析器重复解析」（J13），收益大于 P2/P3，故紧随 P1 |
-| J9 | 关闭态产物门禁（[feature-gating-spec](./feature-gating-spec.md) §5）与双语对齐门禁的判定口径**只允许加强**，不得以「消除重复」为由放宽或跳过 | 这两类门禁是既有硬约束，本文只处理它们之外的重复层 |
+| J9 | 关闭态产物门禁（[feature-gating-spec](../../store/feature-gating-spec.md) §5）与双语对齐门禁的判定口径**只允许加强**，不得以「消除重复」为由放宽或跳过 | 这两类门禁是既有硬约束，本文只处理它们之外的重复层 |
 | J10 | 本文只出判定与方案，不改代码；代码改动按 P 切片另立任务清单，每片独立验收 | 避免「设计文档顺带重构」把判定与实现混在一次提交 |
 | J11 | **宏展开不作为收敛手段**。`macro_rules!` / proc-macro 只在「实例完全同构、无独立语义、无独立注释」的机械样板场景使用，一致性门禁的消除一律不用宏。理由：报错定位退化（指向宏而非调用点）、`rustfmt` 不格式化宏体、IDE 补全 / 跳转 / 找引用失效、`cargo doc` 只剩宏调用、每条实例的设计注释无处安放；且 `macro_rules!` 是 token 层，不能切分字符串（`"orb_conf"` 无法变成 `"orb"`）、不能做类型分支，稍复杂即需 proc-macro crate（新依赖 + 编译期成本 + hygiene 约束）。跨语言 / 跨 crate 门禁物理上不可用宏 | 宏把「可导航、可审查的数据表」变成「人脑需展开的 token 流」，门禁的可解释性下降，与 J4 的「反向验证」要求冲突 |
 | J12 | **找不到合适手段就不做**。若一条门禁的载体无法在低档机制（删一侧 / 删约定 / 运行期派生 / 泛型 / 枚举 / const 断言 / 纯函数校验 / 生成物）内消除或改造，则**保持现状并判「保留」**，不得为「清零」引入宏、proc-macro 或运行期兜底（如把编译期 / 测试期断言换成启动期 panic）。判「保留」不是失败，是承认它已是该事实的唯一判据 | 与 J1 互补：J1 判「能否消除」，J12 判「消除的代价是否值得」；与 R7 同向 |
@@ -62,7 +62,7 @@
 
 ### 1.3 与既有文档的关系
 
-I82 处理「代码多了不好分头改」（切分与目录收集），本文处理「同一事实写了两遍」。两者共用同一条生成链（`contract:gen`），但对象不同：I82 是文件与 crate 边界，本文是跨载体一致性。[feature-gating-spec](./feature-gating-spec.md) 与 `test-lifecycle-spec` 是本文的硬边界，不复述其条款。
+I82 处理「代码多了不好分头改」（切分与目录收集），本文处理「同一事实写了两遍」。两者共用同一条生成链（`contract:gen`），但对象不同：I82 是文件与 crate 边界，本文是跨载体一致性。[feature-gating-spec](../../store/feature-gating-spec.md) 与 `test-lifecycle-spec` 是本文的硬边界，不复述其条款。
 
 ### 1.4 与下游任务清单的裁决（J14）
 
@@ -460,7 +460,7 @@ I82 处理「代码多了不好分头改」（切分与目录收集），本文�
 | 编号 | 不做 | 理由 |
 |---|---|---|
 | X1 | 把 M9 / M28 / M29 也「消除」 | 跨语言运行时事实与 golden，无共同真源可合并（J3） |
-| X2 | 为了让 `coreBoundary` 归零而放宽关闭态门禁 | [feature-gating-spec](./feature-gating-spec.md) 是硬约束（J9） |
+| X2 | 为了让 `coreBoundary` 归零而放宽关闭态门禁 | [feature-gating-spec](../../store/feature-gating-spec.md) 是硬约束（J9） |
 | X3 | 引入第二条生成链（第二套 codegen 工具 / 第二份 schema） | J6：只扩展现有 `contract:gen` 目标 |
 | X4 | 把结构型门禁改成更复杂的正则或「聪明的启发式」 | 误判 / 漏判不可控；要么 AST 工具，要么下沉纯函数（J7） |
 | X5 | 用 `Record<string, unknown>` 或 `as unknown as` 打通类型化闭集 | 项目规则禁止；等于用类型逃逸换测试删除，质量净下降 |

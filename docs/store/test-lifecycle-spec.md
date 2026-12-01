@@ -6,7 +6,7 @@
 | 日期 | 2026-11-27 |
 | 适用 | `src/**/*.test.{ts,tsx}`、`scripts/**/*.test.mjs`、`src-tauri/**/tests/*.rs`、Rust `mod tests`、`src/**/__tests__/fixtures/*` |
 | 依据 | [CODE-REVIEW-PRINCIPLE](../principle/CODE-REVIEW-PRINCIPLE.md) D13（测试策略）、D2（契约单一来源）、D5（重复块收敛）、D14（构建与质量门禁）；[AGENT-OPERABLE-TESTING-ANALYSIS](../analysis/AGENT-OPERABLE-TESTING-ANALYSIS.md) §7（单一来源判据） |
-| 关联 | [test-suite-remediation-tasklist](./test-suite-remediation-tasklist.md)（整改批次与执行状态）；[code-comment-spec](./code-comment-spec.md)（同一「载体分工」判据）；[doc-naming-spec](./doc-naming-spec.md) |
+| 关联 | test-suite-remediation-tasklist（已归档）（整改批次与执行状态）；[code-comment-spec](./code-comment-spec.md)（同一「载体分工」判据）；[doc-naming-spec](./doc-naming-spec.md) |
 
 > 一句话：测试只有三种留存理由——**守住一个独立事实**、**守住别处没守住的约束**、**走真实装配路径**。重复别人的覆盖、复制别人的规则、锁住已经无人认领的旧形状，都属于待回收。
 
