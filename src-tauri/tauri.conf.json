@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Assistant",
-  "version": "0.1.0",
   "identifier": "com.assistant",
   "build": {
     "beforeDevCommand": "npm run dev",

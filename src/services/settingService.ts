@@ -1,4 +1,5 @@
 import type {
+  BuildInfoDto,
   InstallMascotAssetResultDto,
   RiveManifestDto,
 } from "@/types/protocol.contract";
@@ -20,6 +21,9 @@ function patchToSnakeCase(
 
 export const settingService = {
   getAppVersion: (): Promise<string> => invoke<string>("get_app_version"),
+
+  getBuildInfo: (): Promise<BuildInfoDto> =>
+    invoke<BuildInfoDto>("get_build_info"),
 
   getRustcVersion: (): Promise<string> => invoke<string>("get_rustc_version"),
 

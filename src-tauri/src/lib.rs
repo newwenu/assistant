@@ -4,6 +4,7 @@
 pub mod adapters;
 pub mod app_dirs;
 pub mod boot;
+pub mod build_info;
 pub mod cmd;
 pub mod db_state;
 mod feature_mounts;

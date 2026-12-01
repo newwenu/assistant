@@ -1,5 +1,6 @@
 use tauri::{command, AppHandle};
 
+use crate::protocol::dto::BuildInfoDto;
 use crate::protocol::events::{emit_broadcast, event_name};
 
 use assistant_config::{
@@ -36,6 +37,14 @@ pub fn perform_exit(app: &AppHandle) {
 #[command]
 pub fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[command]
+pub fn get_build_info() -> BuildInfoDto {
+    BuildInfoDto {
+        version: crate::build_info::current_display_version(),
+        built_at: crate::build_info::BUILT_AT.to_string(),
+    }
 }
 
 #[command]

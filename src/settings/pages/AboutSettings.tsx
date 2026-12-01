@@ -3,12 +3,19 @@ import { Descriptions, Button, Typography } from "antd";
 import { settingService } from "../../services/settingService";
 import { useTranslation } from "react-i18next";
 import type { FieldSchema } from "../core/types/fieldSchema";
+import type { BuildInfoDto } from "@/types/protocol.contract";
 import { SettingsSection } from "../shared/layout/SettingsSection";
 import { SettingsPageShell } from "../shared/layout/SettingsPageShell";
 
+/// `builtAt` 是 UTC ISO8601，按本地时区只取日期；解析失败时原样返回。
+function formatBuildDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString();
+}
+
 export const AboutSettings: React.FC = () => {
   const { t } = useTranslation();
-  const [version, setVersion] = useState("");
+  const [buildInfo, setBuildInfo] = useState<BuildInfoDto | null>(null);
   const [rustcVersion, setRustcVersion] = useState("");
 
   const fieldSchemas = useMemo<FieldSchema[]>(
@@ -25,9 +32,10 @@ export const AboutSettings: React.FC = () => {
         copyable: true,
       },
       {
-        key: "build_date",
+        key: "built_at",
         type: "readonly",
-        label: t("settings.about.field.build_date.label"),
+        label: t("settings.about.field.built_at.label"),
+        copyable: true,
       },
       {
         key: "rust_toolchain",
@@ -52,20 +60,20 @@ export const AboutSettings: React.FC = () => {
   const fieldValues = useMemo(
     () => ({
       app_name: t("settings.about.app_name_value"),
-      version: version || "-",
-      build_date: __BUILD_DATE__,
+      version: buildInfo?.version ?? "-",
+      built_at: buildInfo ? formatBuildDate(buildInfo.builtAt) : "-",
       rust_toolchain: rustcVersion || "-",
       tech_stack: t("settings.about.tech_stack_value"),
       license: t("settings.about.license_value"),
     }),
-    [t, version, rustcVersion],
+    [t, buildInfo, rustcVersion],
   );
 
   useEffect(() => {
     settingService
-      .getAppVersion()
-      .then((v) => setVersion(v))
-      .catch(() => setVersion("-"));
+      .getBuildInfo()
+      .then((info) => setBuildInfo(info))
+      .catch(() => setBuildInfo(null));
     settingService
       .getRustcVersion()
       .then((v) => setRustcVersion(v))

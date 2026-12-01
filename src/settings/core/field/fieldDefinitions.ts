@@ -297,13 +297,12 @@ defineSetting({
 });
 
 defineSetting({
-  key: "build_date",
+  key: "built_at",
   group: "app",
   section: "about-main",
   type: "readonly",
   default: "",
-  label: "settings.about.field.build_date.label",
-  readValue: () => __BUILD_DATE__,
+  label: "settings.about.field.built_at.label",
 });
 
 defineSetting({

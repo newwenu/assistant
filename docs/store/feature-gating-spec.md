@@ -79,7 +79,7 @@ D1 的判定标准只有一条：**关闭态下，该特性的代码、文案、
 | 非特性模块 | `observation` / `orchestration` 两条无条件 `await import`，不参与特性体系 |
 | 聚合 | `aggregate(modules)` 统一产出 `tools` / `confs` / 其余设置输入；`setFeatureTools` 是**聚合级**回填，不存在按特性手写的装配分支 |
 | 工具真源 | core 工具由 `import.meta.glob<ToolMetaModule>("../*/meta.ts")` 收集，glob 根在 `src/tools/`，特性工具目录在其之外，关闭态零收集 |
-| 类型声明 | `src/featureFlags.generated.d.ts` 三条 `declare const __<ENV>__: boolean`（生成物，按 id 字典序）；`src/vite-env.d.ts` 只保留手写面（`__BUILD_DATE__` / `Window`） |
+| 类型声明 | `src/featureFlags.generated.d.ts` 三条 `declare const __<ENV>__: boolean`（生成物，按 id 字典序）；`src/vite-env.d.ts` 只保留手写面（`Window`） |
 | 探针前缀 | `FEATURE_PROBE_PREFIX` 只登记工具型：`timekeeper` / `serial_debug` → `tools`；未登记的特性走缺省 `settings` |
 | 足迹豁免 | `FEATURE_FOOTPRINT_ALLOWLIST` 共 6 条、落在 4 个文件：`vault` 4 条（`cmd/mod.rs`、`protocol/events.rs`、`app_dirs/registry.rs`、`settings/pages/storage/lexicon.ts`），`timekeeper` 1 条、`serial_debug` 1 条（均 `cmd/mod.rs`）；豁免粒度是行，每条必须带非空 `reason` |
 

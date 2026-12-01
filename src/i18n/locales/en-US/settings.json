@@ -930,7 +930,7 @@
     "field": {
       "app_name": { "label": "App Name" },
       "version": { "label": "Version" },
-      "build_date": { "label": "Build Date" },
+      "built_at": { "label": "Build Date" },
       "rust_toolchain": { "label": "Rust Toolchain" },
       "tech_stack": { "label": "Tech Stack" },
       "license": { "label": "License" }

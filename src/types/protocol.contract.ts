@@ -103,6 +103,7 @@ export type BrakeVerdictDto = "continue" | "stop";
 export type BranchDetailDto = { hasToolCalls: boolean, wrapUp: boolean, toolCallCount: number, };
 export type BudgetRemainingDto = { remainingIterations: number | null, remainingToolCalls: number | null, remainingWallClockMs: number | null, };
 export type BudgetSplitDetailDto = { requested: number, executed: number, deferred: number, };
+export type BuildInfoDto = { version: string, builtAt: string, };
 export type CapabilitySourceDto = "api" | "catalog" | "snapshot" | "fallback";
 export type CapabilityStateDto = { id: string, state: CapStateDto, message: string | null, };
 export type CapabilitySupportDto = "supported" | "unsupported" | "unknown";

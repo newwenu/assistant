@@ -903,7 +903,7 @@
     "field": {
       "app_name": { "label": "应用名称" },
       "version": { "label": "版本号" },
-      "build_date": { "label": "构建日期" },
+      "built_at": { "label": "构建日期" },
       "rust_toolchain": { "label": "Rust 工具链" },
       "tech_stack": { "label": "前端技术栈" },
       "license": { "label": "许可证" }

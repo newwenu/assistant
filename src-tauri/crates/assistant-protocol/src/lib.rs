@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod agent_mode;
 pub mod branch;
+pub mod build_info;
 pub mod chat;
 pub mod clock;
 pub mod config;
@@ -27,6 +28,7 @@ pub type Millis = i64;
 pub use agent::*;
 pub use agent_mode::*;
 pub use branch::*;
+pub use build_info::*;
 pub use chat::*;
 pub use clock::*;
 pub use config::*;

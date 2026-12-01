@@ -1,6 +1,8 @@
 // 参考: feature-mount-traversal-spec.md（已归档） §4 S8 — build.rs 从插件真源派生命令清单
+// 参考: docs/store/I94-dev-build-traceability-spec.md §5.1 — 编译期 BUILD_TIME 注入
 
 use std::fs;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const PLUGIN_DIR: &str = "src/feature_plugins";
 const PLUGIN_SUFFIX: &str = "_plugin.rs";
@@ -8,6 +10,7 @@ const HANDLER_OPEN: &str = "generate_handler![";
 
 fn main() {
     println!("cargo:rerun-if-changed={}", PLUGIN_DIR);
+    emit_build_time();
 
     let mut attributes = tauri_build::Attributes::new();
     for id in plugin_ids() {
@@ -20,6 +23,62 @@ fn main() {
     }
 
     tauri_build::try_build(attributes).expect("failed to run tauri-build");
+}
+
+/// 注入构建时刻，并补齐重跑条件。
+///
+/// 一旦输出任何 `rerun-if-*`，cargo 不再默认监听整包；缺 `src` / `crates` 监听时，
+/// 改 Rust 源只会让 crate 重编而本脚本不重跑，`BUILD_TIME` 会停留在旧值（spec R1）。
+fn emit_build_time() {
+    println!("cargo:rerun-if-env-changed=BUILD_TIME");
+    println!("cargo:rerun-if-changed=src");
+    println!("cargo:rerun-if-changed=crates");
+
+    let time = std::env::var("BUILD_TIME")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(utc_iso8601);
+    println!("cargo:rustc-env=BUILD_TIME={time}");
+}
+
+/// UTC ISO8601（秒级）。构建脚本不能依赖业务 crate，日期换算就地实现。
+fn utc_iso8601() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+    let days = (secs / 86_400) as i64;
+    let rest = secs % 86_400;
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3_600,
+        rest % 3_600 / 60,
+        rest % 60
+    )
+}
+
+/// Howard Hinnant 的 `civil_from_days`：把 Unix 纪元天数换算为公历年月日。
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let shifted = days + 719_468;
+    let era = if shifted >= 0 {
+        shifted
+    } else {
+        shifted - 146_096
+    } / 146_097;
+    let day_of_era = (shifted - era * 146_097) as u64;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era as i64 + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = (day_of_year - (153 * month_prime + 2) / 5 + 1) as u32;
+    let month = if month_prime < 10 {
+        month_prime + 3
+    } else {
+        month_prime - 9
+    } as u32;
+    (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
 /// ACL 标识符只允许小写 ASCII 与连字符，下划线非法（`tauri-utils` 的 `Identifier` 校验），

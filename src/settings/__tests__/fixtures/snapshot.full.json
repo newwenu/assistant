@@ -320,7 +320,7 @@
       "type": "readonly"
     },
     {
-      "key": "build_date",
+      "key": "built_at",
       "group": "app",
       "section": "about-main",
       "type": "readonly"

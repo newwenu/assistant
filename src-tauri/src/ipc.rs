@@ -81,6 +81,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         cmd::fork_to_new_conversation,
         cmd::increment_generation,
         cmd::get_app_version,
+        cmd::get_build_info,
         cmd::get_rustc_version,
         cmd::open_main_window_and_navigate,
         cmd::list_agent_modes,

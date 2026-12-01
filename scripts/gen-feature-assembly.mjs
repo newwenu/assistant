@@ -99,10 +99,9 @@ export function renderFeatureMounts(entries) {
 /**
  * 开关常量声明：整文件生成。
  *
- * 只声明 `__<ID>_ENABLED__`；`__BUILD_DATE__` 与 `Window` 属 `src/vite-env.d.ts`
- * 的手写面，不在此产出。`tsconfig.json` 的 `include: ["src"]` 已把本文件纳入同一
- * program，故 `vite-env.d.ts` 不再写 `/// <reference path>`（ESLint 的
- * `@typescript-eslint/triple-slash-reference` 会判红）。
+ * 只声明 `__<ID>_ENABLED__`；`Window` 属 `src/vite-env.d.ts` 的手写面，不在此产出。
+ * `tsconfig.json` 的 `include: ["src"]` 已把本文件纳入同一 program，故 `vite-env.d.ts`
+ * 不再写 `/// <reference path>`（ESLint 的 `@typescript-eslint/triple-slash-reference` 会判红）。
  *
  * @param {import("./feature-manifest.mjs").FeatureEntry[]} entries
  * @returns {string}

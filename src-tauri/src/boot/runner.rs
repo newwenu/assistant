@@ -20,7 +20,11 @@ pub fn run_boot(app: &AppHandle, dirs: AppDirs) -> Result<(), Box<dyn std::error
     for res in RESOURCES.iter().filter(|res| res.lane == Lane::Boot) {
         run_one(&ctx, res)?;
     }
-    log::info!("Assistant started");
+    log::info!(
+        "Assistant {} built at {}",
+        crate::build_info::current_display_version(),
+        crate::build_info::BUILT_AT
+    );
     Ok(())
 }
 

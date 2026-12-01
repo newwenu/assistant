@@ -36,6 +36,7 @@ export const commandGroups = {
     "get_app_version",
     "get_asset_dirs",
     "get_attachment_limits",
+    "get_build_info",
     "get_capability_states",
     "get_conversation",
     "get_conversation_token_usage",
