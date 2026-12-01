@@ -73,7 +73,6 @@ pub(crate) fn list_models(
                     name: model.display_name.unwrap_or(id.clone()),
                     owned_by: "google".to_string(),
                     context_window: ctx,
-                    support_vision: vision.is_supported(),
                     input_modalities,
                     vision: Some(vision),
                     pdf: Some(catalog_fact(&id, CapabilityFeature::Pdf)),

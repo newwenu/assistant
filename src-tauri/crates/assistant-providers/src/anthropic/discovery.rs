@@ -68,7 +68,6 @@ pub(crate) fn list_models(
                     name: m.display_name.unwrap_or(m.id.clone()),
                     owned_by: "anthropic".to_string(),
                     context_window: ctx,
-                    support_vision: vision.is_supported(),
                     input_modalities,
                     vision: Some(vision),
                     pdf: Some(catalog_fact(&m.id, CapabilityFeature::Pdf)),

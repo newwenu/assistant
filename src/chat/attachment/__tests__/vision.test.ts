@@ -8,7 +8,6 @@ function model(overrides: Partial<Provider["models"][number]> = {}) {
     name: "M1",
     ownedBy: "test",
     contextWindow: null,
-    supportVision: false,
     inputModalities: [] as string[],
     reasoningLevels: null,
     vision: null,
@@ -37,10 +36,9 @@ describe("resolveVisionSupport", () => {
     );
   });
 
-  it("prefers the vision capability fact over legacy fields", () => {
+  it("prefers the vision capability fact over the modality list", () => {
     const p = provider([
       model({
-        supportVision: false,
         inputModalities: [],
         vision: { support: "supported", source: "catalog" },
       }),
@@ -55,9 +53,7 @@ describe("resolveVisionSupport", () => {
     expect(resolveVisionSupport([textOnly], "p1", "m1")).toBe("unsupported");
   });
 
-  it("falls back to legacy supportVision when modalities are empty", () => {
-    const legacyVision = provider([model({ supportVision: true })]);
-    expect(resolveVisionSupport([legacyVision], "p1", "m1")).toBe("supported");
+  it("stays unsupported when no fact and no modalities are available", () => {
     expect(resolveVisionSupport([provider([model()])], "p1", "m1")).toBe(
       "unsupported",
     );

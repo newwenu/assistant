@@ -339,7 +339,6 @@ fn provider_list_dto_roundtrip() {
             name: "GPT-4".into(),
             owned_by: "openai".into(),
             context_window: Some(128000),
-            support_vision: true,
             input_modalities: vec!["text".into(), "image".into()],
             reasoning_levels: Some(ReasoningLevelsDto {
                 toggle: false,
@@ -375,10 +374,24 @@ fn provider_list_dto_roundtrip() {
 
 #[test]
 fn model_config_dto_accepts_legacy_models_json() {
+    // 存量 models_json 含旧布尔模态字段，读取时折算进 inputModalities；
+    // DTO 不再承载该字段（新写入只落模态列表）。
     let legacy = r#"[{"id":"gpt-4","name":"GPT-4","ownedBy":"openai","contextWindow":128000,"supportVision":true,"inputModalities":["text","image"]}]"#;
-    let models: Vec<ModelConfigDto> = serde_json::from_str(legacy).unwrap();
+    let models = assistant_providers::types::parse_stored_models_as_dto(legacy, "test");
     assert_eq!(models.len(), 1);
     assert_eq!(models[0].reasoning_levels, None);
+    assert_eq!(
+        models[0].input_modalities,
+        vec!["text".to_string(), "image".to_string()]
+    );
+
+    // 旧数据只有布尔字段：折算为模态列表，能力信息不丢失
+    let bool_only = r#"[{"id":"m1","name":"M1","ownedBy":"x","supportVision":true}]"#;
+    let models = assistant_providers::types::parse_stored_models_as_dto(bool_only, "test");
+    assert_eq!(
+        models[0].input_modalities,
+        vec!["text".to_string(), "image".to_string()]
+    );
 }
 
 #[test]

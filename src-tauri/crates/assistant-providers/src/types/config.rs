@@ -1,4 +1,5 @@
 use crate::capability::{CapabilityFact, CapabilityFeature, Provenance, Support};
+use assistant_protocol::{ModelCapabilityDto, ModelConfigDto, ReasoningLevelsDto};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::time::Duration;
 
@@ -126,21 +127,28 @@ pub fn resolve_context_window(
 }
 
 /// models_json 由前端写入（save_provider 直接入库），键为 camelCase
-/// （ownedBy/contextWindow/supportVision/inputModalities），与 `base::ModelConfig`
+/// （ownedBy/contextWindow/inputModalities），与 `base::ModelConfig`
 /// （适配器发现层的 snake_case Rust 内部类型）不同，故使用局部解析结构。
 /// 不带 deny_unknown_fields：前端新增字段不应导致存量解析整体失败。
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredModelEntry {
     id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    owned_by: String,
     /// 前端按 `Option<u32>` 写库：窗口未知时键恒在、值为 `null`。
     /// 若声明为 `u32`，`#[serde(default)]` 只覆盖「键缺失」，`null` 会让整项反序列化失败并被丢弃。
     #[serde(default)]
     context_window: Option<u32>,
+    /// 存量兼容：旧布尔模态字段，仅用于读取旧数据；新写入只落 `input_modalities`。
     #[serde(default)]
     support_vision: bool,
     #[serde(default)]
     input_modalities: Vec<String>,
+    #[serde(default)]
+    reasoning_levels: Option<ReasoningLevelsDto>,
     /// 视觉能力事实；存量数据无此字段，读取时回退旧字段派生
     #[serde(default)]
     vision: Option<CapabilityFact>,
@@ -156,6 +164,28 @@ fn parse_stored_models(models_json: &str) -> Vec<StoredModelEntry> {
     parse_items_lossy(models_json, "models_json")
 }
 
+/// 存量 models_json → 契约 DTO：容忍旧 `supportVision` 布尔并把结论折算进
+/// `inputModalities`（旧数据不丢失视觉能力），因此新写入不再携带该字段。
+pub fn parse_stored_models_as_dto(models_json: &str, ctx: &str) -> Vec<ModelConfigDto> {
+    parse_items_lossy::<StoredModelEntry>(models_json, ctx)
+        .into_iter()
+        .map(|entry| {
+            let input_modalities = resolve_entry_modalities(&entry);
+            ModelConfigDto {
+                id: entry.id,
+                name: entry.name,
+                owned_by: entry.owned_by,
+                context_window: entry.context_window,
+                input_modalities,
+                reasoning_levels: entry.reasoning_levels,
+                vision: entry.vision.map(ModelCapabilityDto::from),
+                pdf: entry.pdf.map(ModelCapabilityDto::from),
+                attachment: entry.attachment.map(ModelCapabilityDto::from),
+            }
+        })
+        .collect()
+}
+
 pub fn resolve_context_window_from_stored(model_id: &str, models_json: &str) -> Option<u32> {
     let stored = parse_stored_models(models_json)
         .iter()
@@ -166,7 +196,7 @@ pub fn resolve_context_window_from_stored(model_id: &str, models_json: &str) -> 
 }
 
 /// 视觉能力事实：优先读取快照里的 `vision`；存量数据无该字段时按旧口径派生
-/// （`inputModalities` 非空以其为准，否则回退 `supportVision` 布尔），`provenance = Snapshot`。
+/// （`inputModalities` 非空以其为准，否则回退旧布尔字段），`provenance = Snapshot`。
 /// 模型不在快照列表 → `Unknown / Fallback`（不再写成 `false`）。
 pub fn resolve_vision_from_stored(model_id: &str, models_json: &str) -> CapabilityFact {
     resolve_feature_from_stored(model_id, models_json, CapabilityFeature::Vision)
@@ -183,7 +213,7 @@ pub fn resolve_attachment_from_stored(model_id: &str, models_json: &str) -> Capa
 }
 
 /// 输入模态列表：`inputModalities` 非空时以其为准，存量数据无该字段时由
-/// `supportVision` 派生；模型不在快照列表 → `None`（不再兜底 `["text"]`）。
+/// 旧布尔字段派生；模型不在快照列表 → `None`（不再兜底 `["text"]`）。
 pub fn resolve_input_modalities_from_stored(
     model_id: &str,
     models_json: &str,
@@ -225,6 +255,7 @@ fn legacy_modality_fact(entry: &StoredModelEntry, modality: &str) -> CapabilityF
     )
 }
 
+/// 存量兼容：模态列表未声明时，用旧布尔字段折算；两者皆无按纯文本处理。
 fn resolve_entry_modalities(m: &StoredModelEntry) -> Vec<String> {
     if !m.input_modalities.is_empty() {
         return m.input_modalities.clone();

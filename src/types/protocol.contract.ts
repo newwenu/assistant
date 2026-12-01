@@ -282,10 +282,10 @@ export type MessageToolCallStatusDto = "success" | "error" | "cancelled" | "miss
 export type MiddlewareActionDto = "continue" | "stop";
 export type MiddlewareVerdictDto = { middleware: string, action: MiddlewareActionDto, reason: string | null, };
 export type ModelCapabilityDto = { support: CapabilitySupportDto, source: CapabilitySourceDto, };
-export type ModelConfigDto = { id: string, name: string, ownedBy: string, contextWindow: number | null, supportVision: boolean, 
+export type ModelConfigDto = { id: string, name: string, ownedBy: string, contextWindow: number | null, 
 /**
- * 输入模态列表（"text"/"image"/"pdf"/"audio"/"video"）；
- * 存量 models_json 无此字段，default 空数组（回退 supportVision）。
+ * 输入模态列表（"text"/"image"/"pdf"/"audio"/"video"），能力判定的权威来源；
+ * 存量 models_json 无此字段，读取时由旧布尔字段折算后补齐。
  */
 inputModalities: Array<string>, 
 /**

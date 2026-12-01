@@ -207,10 +207,7 @@ pub struct ModelConfig {
     pub owned_by: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_window: Option<u32>,
-    #[serde(default)]
-    pub support_vision: bool,
-    /// 输入模态列表（"text"/"image"/"pdf"/"audio"/"video"），权威能力来源；
-    /// support_vision 为便捷派生值（含 "image" 即 true）。
+    /// 输入模态列表（"text"/"image"/"pdf"/"audio"/"video"），权威能力来源。
     #[serde(default)]
     pub input_modalities: Vec<String>,
     /// 视觉能力事实（三态 + 来源）

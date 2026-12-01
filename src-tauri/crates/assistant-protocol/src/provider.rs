@@ -49,10 +49,8 @@ pub struct ModelConfigDto {
     pub owned_by: String,
     #[serde(default)]
     pub context_window: Option<u32>,
-    #[serde(default)]
-    pub support_vision: bool,
-    /// 输入模态列表（"text"/"image"/"pdf"/"audio"/"video"）；
-    /// 存量 models_json 无此字段，default 空数组（回退 supportVision）。
+    /// 输入模态列表（"text"/"image"/"pdf"/"audio"/"video"），能力判定的权威来源；
+    /// 存量 models_json 无此字段，读取时由旧布尔字段折算后补齐。
     #[serde(default)]
     pub input_modalities: Vec<String>,
     /// 目录声明的档位；存量 models_json 无此字段，缺省即 None（走未知模型策略）。

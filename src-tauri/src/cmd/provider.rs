@@ -4,14 +4,13 @@ use uuid::Uuid;
 
 use crate::protocol::events::{emit_broadcast, event_name};
 use crate::protocol::{
-    CapabilitySourceDto, CapabilitySupportDto, ModelCapabilityDto, ModelConfigDto,
-    ModelEffortSupportDto, ProviderInputDto, ProviderListDto, ReasoningLevelsDto,
-    SettingProviderChangedActionDto, SettingProviderChangedPayloadDto,
+    ModelCapabilityDto, ModelConfigDto, ModelEffortSupportDto, ProviderInputDto, ProviderListDto,
+    ReasoningLevelsDto, SettingProviderChangedActionDto, SettingProviderChangedPayloadDto,
 };
 use assistant_agent::provider_config::build_provider_config;
 use assistant_crypto::api_key as crypto;
 use assistant_providers::base::{self, ProviderConfig};
-use assistant_providers::capability::{CapabilityFact, Provenance, Support};
+use assistant_providers::capability::CapabilityFact;
 use assistant_storage::providers::{self as provider_store, ProviderRow};
 
 fn mask_api_key_encrypted(encrypted: &str) -> String {
@@ -45,10 +44,11 @@ pub fn list_providers(app: AppHandle) -> Result<Vec<ProviderListDto>, String> {
     let masked: Vec<ProviderListDto> = rows
         .iter()
         .map(|r| {
-            let models: Vec<ModelConfigDto> = assistant_providers::types::parse_items_lossy(
-                &r.models_json,
-                &format!("models_json:{}", r.id),
-            );
+            let models: Vec<ModelConfigDto> =
+                assistant_providers::types::parse_stored_models_as_dto(
+                    &r.models_json,
+                    &format!("models_json:{}", r.id),
+                );
             let kind = base::provider_kind_from_str(&r.type_, r.base_url.clone());
             let effort_support = models
                 .iter()
@@ -153,19 +153,7 @@ pub fn delete_provider(app: AppHandle, id: String) -> Result<(), String> {
 }
 
 fn capability_dto(fact: Option<CapabilityFact>) -> Option<ModelCapabilityDto> {
-    fact.map(|fact| ModelCapabilityDto {
-        support: match fact.support {
-            Support::Supported => CapabilitySupportDto::Supported,
-            Support::Unsupported => CapabilitySupportDto::Unsupported,
-            Support::Unknown => CapabilitySupportDto::Unknown,
-        },
-        source: match fact.provenance {
-            Provenance::ApiDeclared => CapabilitySourceDto::Api,
-            Provenance::Catalog => CapabilitySourceDto::Catalog,
-            Provenance::Snapshot => CapabilitySourceDto::Snapshot,
-            Provenance::Fallback => CapabilitySourceDto::Fallback,
-        },
-    })
+    fact.map(ModelCapabilityDto::from)
 }
 
 fn effort_support_dto(kind: &base::ProviderKind, model: &ModelConfigDto) -> ModelEffortSupportDto {
@@ -199,7 +187,6 @@ fn model_config_dto(m: base::ModelConfig) -> ModelConfigDto {
         name: m.name,
         owned_by: m.owned_by,
         context_window: m.context_window,
-        support_vision: m.support_vision,
         input_modalities: m.input_modalities,
         reasoning_levels,
         vision: capability_dto(m.vision),
@@ -237,8 +224,10 @@ mod tests {
 
     #[test]
     fn ui_model_list_parsing_is_lossy() {
-        let models: Vec<ModelConfigDto> =
-            assistant_providers::types::parse_items_lossy(MIXED_MODELS_JSON, "models_json:test");
+        let models: Vec<ModelConfigDto> = assistant_providers::types::parse_stored_models_as_dto(
+            MIXED_MODELS_JSON,
+            "models_json:test",
+        );
         assert_eq!(models.len(), 2);
         assert_eq!(models[0].id, "good1");
         assert_eq!(models[1].id, "good2");

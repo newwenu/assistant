@@ -6,9 +6,10 @@ pub mod unified;
 
 pub use chat_delta::{unified_responses_into_chat_deltas, ChatDelta, TokenUsage};
 pub use config::{
-    parse_items_lossy, resolve_attachment_from_stored, resolve_context_window_from_stored,
-    resolve_input_modalities_from_stored, resolve_pdf_from_stored, resolve_vision_from_stored,
-    ChatOptions, RetryConfig, SseLogConfig, StreamTimeoutConfig,
+    parse_items_lossy, parse_stored_models_as_dto, resolve_attachment_from_stored,
+    resolve_context_window_from_stored, resolve_input_modalities_from_stored,
+    resolve_pdf_from_stored, resolve_vision_from_stored, ChatOptions, RetryConfig, SseLogConfig,
+    StreamTimeoutConfig,
 };
 pub use message::{
     blocks_of, message_role_from_str, parse_content, plain_text_of, ChatMessage, ContentBlock,

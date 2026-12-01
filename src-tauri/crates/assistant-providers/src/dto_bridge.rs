@@ -2,9 +2,28 @@
 
 use crate::base::ProviderErrorPayload;
 use crate::base::{ProviderError, ProviderErrorCode};
+use crate::capability::{CapabilityFact, Provenance, Support};
 use crate::types::chat_delta::RetryNotification;
 use crate::types::chat_delta::TokenUsage;
 use assistant_protocol::*;
+
+impl From<CapabilityFact> for ModelCapabilityDto {
+    fn from(fact: CapabilityFact) -> Self {
+        Self {
+            support: match fact.support {
+                Support::Supported => CapabilitySupportDto::Supported,
+                Support::Unsupported => CapabilitySupportDto::Unsupported,
+                Support::Unknown => CapabilitySupportDto::Unknown,
+            },
+            source: match fact.provenance {
+                Provenance::ApiDeclared => CapabilitySourceDto::Api,
+                Provenance::Catalog => CapabilitySourceDto::Catalog,
+                Provenance::Snapshot => CapabilitySourceDto::Snapshot,
+                Provenance::Fallback => CapabilitySourceDto::Fallback,
+            },
+        }
+    }
+}
 
 impl From<crate::types::ImageAttachmentRef> for ImageAttachmentRefDto {
     fn from(r: crate::types::ImageAttachmentRef) -> Self {
