@@ -405,7 +405,7 @@
 }
 
 .storage-entry-detail-value.is-mono {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
 }
 
 .storage-entry-detail-chips {
@@ -423,7 +423,7 @@
 
 .storage-cleanup-key {
   margin: 0 0 8px;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--color-text-quaternary);
 }
@@ -509,7 +509,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
@@ -602,7 +602,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
 }
 
 .storage-residual-child-value {

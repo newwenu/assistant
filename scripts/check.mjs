@@ -80,6 +80,7 @@ const PHASE1 = [
     label: "样式",
     commands: [
       `"${bin("stylelint")}" "src/features/orchestration/**/*.css" "src/features/canvas/**/*.css"`,
+      `"${process.execPath}" scripts/check-css-vars.mjs`,
     ],
     fix: [
       `"${bin("stylelint")}" --fix "src/features/orchestration/**/*.css" "src/features/canvas/**/*.css"`,

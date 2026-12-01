@@ -71,6 +71,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: npx eslint . --max-warnings 0
 
+      - name: CSS 变量门禁
+        if: ${{ !cancelled() }}
+        run: npm run css:vars
+
       - name: 单元测试
         if: ${{ !cancelled() }}
         run: npm test

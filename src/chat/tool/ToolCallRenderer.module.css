@@ -49,15 +49,15 @@
 }
 
 .statusSuccess .statusIcon {
-  color: var(--color-success, #52c41a);
+  color: var(--color-success);
 }
 
 .statusError .statusIcon {
-  color: var(--color-error, #ff4d4f);
+  color: var(--color-error);
 }
 
 .statusAwaiting .statusIcon {
-  color: var(--color-warning, #faad14);
+  color: var(--color-warning);
 }
 
 .statusCancelled .statusIcon,

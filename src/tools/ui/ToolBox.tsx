@@ -169,18 +169,18 @@ const NormalToolBox: React.FC = () => {
                       gap: 6,
                       padding: "4px 10px",
                       borderRadius: 6,
-                      background: "var(--color-fill-quaternary)",
+                      background: "var(--ant-color-fill-quaternary)",
                       cursor: "pointer",
                       fontSize: 13,
                       transition: "background 0.2s",
                     }}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.background =
-                        "var(--color-fill-tertiary)";
+                        "var(--ant-color-fill-tertiary)";
                     }}
                     onMouseLeave={(e) => {
                       e.currentTarget.style.background =
-                        "var(--color-fill-quaternary)";
+                        "var(--ant-color-fill-quaternary)";
                     }}
                   >
                     {React.createElement(

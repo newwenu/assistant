@@ -165,7 +165,7 @@ export function ReceivePane({
           padding: 8,
           border: "1px solid var(--color-border-secondary)",
           borderRadius: 6,
-          background: "var(--color-bg-container)",
+          background: "var(--color-bg-subtle)",
           fontFamily: "monospace",
           fontSize: 12,
           whiteSpace: "pre-wrap",

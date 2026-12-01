@@ -23,7 +23,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  height: var(--msg-avatar-size, 20px);
+  height: var(--msg-avatar-size);
   max-width: 100%;
   margin-bottom: 4px;
   font-size: 11px;
@@ -88,7 +88,7 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  max-width: var(--message-bubble-max-width, min(294.84px, 82%));
+  max-width: var(--message-bubble-max-width);
 }
 
 .rootRoleAssistant .stack {
@@ -109,7 +109,7 @@
 
 .bubbleUser {
   background: var(--color-primary);
-  color: var(--color-text-on-primary, #fff);
+  color: var(--color-text-on-primary);
   border-bottom-right-radius: 4px;
   white-space: pre-wrap;
 }
@@ -138,11 +138,11 @@
 }
 
 .bubbleError {
-  border-color: var(--color-error, #ff4d4f) !important;
+  border-color: var(--color-error) !important;
 }
 
 .bubbleWarning {
-  border-color: var(--color-warning-border, #ffe58f) !important;
+  border-color: var(--color-warning-border) !important;
 }
 
 .streamingCursor {
@@ -218,7 +218,7 @@
 }
 
 .compact .stack {
-  max-width: var(--message-bubble-max-width, 92%);
+  max-width: var(--message-bubble-max-width-compact);
 }
 
 .compact .rootRoleAssistant .stack {

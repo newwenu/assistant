@@ -68,13 +68,13 @@
 
 /* `deny` 行用危险色标记：它是最强约束，不能与 `allow` 行视觉相同（I70 §7.3）。 */
 .rowDeny {
-  border-left-color: var(--color-error, #ff4d4f);
+  border-left-color: var(--color-error);
   background: var(--color-error-bg);
 }
 
 .indexCell {
   font-size: 11px;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   color: var(--color-text-tertiary);
 }
 

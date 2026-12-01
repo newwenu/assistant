@@ -36,5 +36,5 @@
 .meta {
   flex-shrink: 0;
   font-size: 11px;
-  color: var(--color-text-tertiary, #999);
+  color: var(--color-text-tertiary);
 }

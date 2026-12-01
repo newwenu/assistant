@@ -96,7 +96,7 @@
 .textarea:focus {
   outline: none;
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb, 22, 119, 255), 0.12);
+  box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.12);
 }
 
 .actions {
@@ -124,19 +124,19 @@
 }
 
 .confirmBtn {
-  background: rgba(var(--color-primary-rgb, 22, 119, 255), 0.08);
+  background: rgba(var(--color-primary-rgb), 0.08);
   color: var(--color-primary);
 }
 
 .confirmBtn:hover {
-  background: rgba(var(--color-primary-rgb, 22, 119, 255), 0.18);
+  background: rgba(var(--color-primary-rgb), 0.18);
 }
 
 .cancelBtn {
-  background: rgba(var(--color-error-rgb, 255, 77, 79), 0.06);
-  color: var(--color-error, #ff4d4f);
+  background: rgba(var(--color-error-rgb), 0.06);
+  color: var(--color-error);
 }
 
 .cancelBtn:hover {
-  background: rgba(var(--color-error-rgb, 255, 77, 79), 0.14);
+  background: rgba(var(--color-error-rgb), 0.14);
 }

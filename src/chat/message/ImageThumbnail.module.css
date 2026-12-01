@@ -104,5 +104,5 @@
 }
 
 .retryBtn:hover {
-  background: var(--color-bg-secondary);
+  background: var(--color-bg-hover);
 }

@@ -190,7 +190,7 @@ export const AppSidebar: React.FC = () => {
             style={{
               fontSize: 15,
               fontWeight: 600,
-              color: "var(--color-text-primary)",
+              color: "var(--color-text)",
               whiteSpace: "nowrap",
               overflow: "hidden",
             }}

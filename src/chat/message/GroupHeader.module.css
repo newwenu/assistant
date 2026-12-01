@@ -39,5 +39,5 @@
 
 .failed {
   flex: 0 0 auto;
-  color: var(--color-error, #ff4d4f);
+  color: var(--color-error);
 }

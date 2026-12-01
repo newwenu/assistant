@@ -79,7 +79,7 @@
   padding: 0 4px;
   border-radius: 8px;
   background: var(--color-primary);
-  color: var(--color-text-on-primary, #fff);
+  color: var(--color-text-on-primary);
   font-size: 10px;
   line-height: 16px;
   text-align: center;

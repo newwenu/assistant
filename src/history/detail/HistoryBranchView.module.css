@@ -93,7 +93,7 @@
   border-radius: 10px;
   border: 1px dashed var(--color-border);
   background: var(--color-bg-elevated);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -106,7 +106,7 @@
   border-left: 2px solid var(--color-border);
   border-radius: 0 8px 8px 0;
   background: var(--color-bg-elevated);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -163,7 +163,7 @@
   background: transparent;
   cursor: pointer;
   text-align: left;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-family: var(--font-mono);
   font-size: 10px;
   line-height: 16px;
 }
@@ -180,7 +180,7 @@
   border-radius: 4px;
   background: transparent;
   color: var(--color-text-tertiary);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-family: var(--font-mono);
   font-size: 10px;
   line-height: 1;
   white-space: nowrap;
@@ -204,7 +204,7 @@
 }
 
 .metaChipWarn {
-  color: var(--color-warning, #faad14);
+  color: var(--color-warning);
 }
 
 .metaChipTime {
@@ -219,7 +219,7 @@
   border: 1px solid var(--color-border-secondary);
   border-radius: 8px;
   background: var(--color-bg-elevated);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-family: var(--font-mono);
   font-size: 10px;
   line-height: 1.6;
 }
@@ -282,7 +282,7 @@
 }
 
 .stubOrphan {
-  color: var(--color-warning, #faad14);
+  color: var(--color-warning);
 }
 
 .stubPreviewList {

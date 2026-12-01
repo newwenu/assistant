@@ -124,7 +124,9 @@ export function MascotColorGroupRender({ value, conf }: FieldRenderProps) {
                 onChange={handlePrimaryChange}
               />
               {primaryColor && (
-                <span style={{ fontSize: 12, color: "var(--text-tertiary)" }}>
+                <span
+                  style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}
+                >
                   {primaryColor}
                 </span>
               )}
@@ -142,7 +144,12 @@ export function MascotColorGroupRender({ value, conf }: FieldRenderProps) {
                   onChange={handleSecondaryChange}
                 />
                 {secondaryColor && (
-                  <span style={{ fontSize: 12, color: "var(--text-tertiary)" }}>
+                  <span
+                    style={{
+                      fontSize: 12,
+                      color: "var(--color-text-tertiary)",
+                    }}
+                  >
                     {secondaryColor}
                   </span>
                 )}

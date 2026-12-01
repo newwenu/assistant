@@ -66,7 +66,7 @@ class FeatureErrorBoundary extends React.Component<
             justifyContent: "center",
             height: "100%",
             gap: 12,
-            color: "var(--color-text-secondary, #666)",
+            color: "var(--color-text-secondary)",
           }}
         >
           <p style={{ margin: 0, fontSize: 14 }}>
@@ -79,10 +79,10 @@ class FeatureErrorBoundary extends React.Component<
             style={{
               fontSize: 13,
               padding: "4px 16px",
-              border: "1px solid var(--color-border, #d9d9d9)",
+              border: "1px solid var(--color-border)",
               borderRadius: 4,
               background: "transparent",
-              color: "var(--color-text, #1f1f1f)",
+              color: "var(--color-text)",
               cursor: "pointer",
             }}
           >

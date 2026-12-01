@@ -4,18 +4,21 @@
   --color-bg-elevated: #ffffff;
   --color-bg-sidebar: #fafafa;
   --color-bg-hover: #f5f5f5;
+  --color-bg-subtle: rgba(0, 0, 0, 0.02);
   --color-text: #1f1f1f;
   --color-text-secondary: #666666;
   --color-text-tertiary: #999999;
   --color-border: #e8e8e8;
   --color-border-secondary: #f0f0f0;
   --color-primary: #1677ff;
+  --color-primary-rgb: 22, 119, 255;
   --color-primary-hover: #4096ff;
   --color-primary-bg: #e6f4ff;
   --color-primary-border: #91caff;
   --color-text-on-primary: #ffffff;
   --color-text-quaternary: #bfbfbf;
   --color-error: #ff4d4f;
+  --color-error-rgb: 255, 77, 79;
   --color-error-bg: #fff1f0;
   --color-error-border: #fdd;
   --color-success: #52c41a;
@@ -35,6 +38,8 @@
   --modal-width-form: 500px;
   --color-orb-gradient-start: #6ea8fe;
   --color-orb-gradient-end: #3b82f6;
+  --radius-sm: 4px;
+  --radius-md: 8px;
   --radius: 6px;
   --radius-lg: 12px;
   --sidebar-width: 240px;
@@ -46,12 +51,21 @@
   --canvas-gap: 8px;
   --canvas-loop-gutter: 16px;
 
+  --msg-avatar-size: 20px;
+  --message-bubble-max-width: min(294.84px, 82%);
+  --message-bubble-max-width-compact: 92%;
+
   --orb-chrome-inset: 2px;
   --orb-header-height: 36px;
 
   --orb-opacity: 1;
   --orb-idle-opacity: 0.85;
   --orb-hover-delay: 0ms;
+  --orb-cursor-idle: grab;
+  --orb-cursor-active: grabbing;
+  --orb-cursor-menu: default;
+  --orb-origin-x: 0%;
+  --orb-origin-y: 0%;
 
   --scrollbar-size: 6px;
   --scrollbar-thumb: rgba(0, 0, 0, 0.15);
@@ -74,12 +88,14 @@
   --color-bg-elevated: #1f1f1f;
   --color-bg-sidebar: #1a1a1a;
   --color-bg-hover: #262626;
+  --color-bg-subtle: rgba(255, 255, 255, 0.04);
   --color-text: #f0f0f0;
   --color-text-secondary: #a0a0a0;
   --color-text-tertiary: #666666;
   --color-border: #303030;
   --color-border-secondary: #262626;
   --color-primary: #1668dc;
+  --color-primary-rgb: 22, 104, 220;
   --color-primary-hover: #3c8aff;
   --color-primary-bg: #111a2c;
   --color-primary-border: #15325b;
@@ -181,7 +197,7 @@ div[data-orb-window] {
 
 div[data-orb-window] .orb-hitbox {
   pointer-events: auto !important;
-  cursor: var(--orb-cursor-idle, grab) !important;
+  cursor: var(--orb-cursor-idle) !important;
   touch-action: none !important;
   -webkit-user-drag: none !important;
   background: transparent;
@@ -189,7 +205,7 @@ div[data-orb-window] .orb-hitbox {
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: var(--orb-opacity, 1);
+  opacity: var(--orb-opacity);
   transform: scale(1);
   transition:
     opacity 150ms ease-in-out,
@@ -200,11 +216,11 @@ div[data-orb-window] .orb-hitbox {
 div[data-orb-window] .orb-hitbox:active,
 div[data-orb-window] .orb-hitbox.orb-pressed,
 div[data-orb-window] .orb-hitbox.orb-dragging {
-  cursor: var(--orb-cursor-active, grabbing) !important;
+  cursor: var(--orb-cursor-active) !important;
 }
 
 div[data-orb-window] .orb-hitbox.orb-menu {
-  cursor: var(--orb-cursor-menu, default) !important;
+  cursor: var(--orb-cursor-menu) !important;
 }
 
 div[data-orb-window] .orb-hitbox:not(.orb-ball-hidden) {
@@ -226,7 +242,7 @@ div[data-orb-window] .orb-hitbox.orb-dragging {
 }
 
 div[data-orb-window] .orb-hitbox.orb-idle {
-  opacity: var(--orb-idle-opacity, 0.85);
+  opacity: var(--orb-idle-opacity);
 }
 
 div[data-orb-window] .orb-hitbox.orb-touch {
@@ -280,18 +296,18 @@ div[data-orb-window] .orb-ball-hidden {
   div[data-orb-window]
   .orb-hitbox.orb-hover:not(.orb-ball-hidden) {
   opacity: 0 !important;
-  transition: opacity var(--orb-hover-delay, 0ms) ease-out;
+  transition: opacity var(--orb-hover-delay) ease-out;
 }
 
 :root.orb-hover-hide div[data-orb-window] .orb-hitbox:not(.orb-ball-hidden) {
-  transition: opacity var(--orb-hover-delay, 0ms) ease-in;
+  transition: opacity var(--orb-hover-delay) ease-in;
 }
 
 div[data-orb-window] .orb-panel {
   pointer-events: none !important;
   opacity: 0;
   transform: scale(0.18);
-  transform-origin: var(--orb-origin-x, 0%) var(--orb-origin-y, 0%);
+  transform-origin: var(--orb-origin-x) var(--orb-origin-y);
   transition:
     opacity 300ms ease-in-out,
     transform 300ms ease-in-out;
@@ -314,7 +330,7 @@ div[data-orb-window].orb-expanded .orb-panel {
   pointer-events: none !important;
   opacity: 1;
   transform: scale(1);
-  transform-origin: var(--orb-origin-x, 0%) var(--orb-origin-y, 0%);
+  transform-origin: var(--orb-origin-x) var(--orb-origin-y);
 }
 
 div[data-orb-window].orb-expanded .orb-panel > * {

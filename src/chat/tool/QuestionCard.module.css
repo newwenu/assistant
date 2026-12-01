@@ -129,7 +129,7 @@
   width: 5px;
   height: 5px;
   border-radius: 1px;
-  background: var(--color-text-on-primary, #fff);
+  background: var(--color-text-on-primary);
 }
 
 .optionMarkActive.optionMarkSingle::after {
@@ -160,7 +160,7 @@
 }
 
 .error {
-  color: var(--color-error, #ff4d4f);
+  color: var(--color-error);
 }
 
 .actions {
