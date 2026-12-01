@@ -119,16 +119,16 @@
   },
   "nodeOverride": {
     "title": "Tool assembly",
-    "hint": "Only tightens the conversation's current config and never loosens it",
+    "hint": "Only tightens the config of the node's mode and never loosens it",
     "tier": "Tier ceiling",
-    "tierFollow": "Follows conversation",
+    "tierFollow": "Follows mode",
     "tierAuto": "Auto: {{tier}}",
     "tierNone": "No tools",
     "level": "Approval level",
     "whitelist": "Tool whitelist",
     "whitelistHint": "Checked tools are the only ones this node may use; checking none means this node has no tools",
-    "whitelistFollow": "Follow conversation",
-    "whitelistReset": "Follow conversation instead",
+    "whitelistFollow": "Follow mode",
+    "whitelistReset": "Follow mode instead",
     "whitelistNoTools": "Use no tools"
   },
   "template": {

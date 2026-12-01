@@ -329,8 +329,8 @@ export function withOverrideLevel(
 
 /**
  * 改白名单（U2）：列表默认不勾选；一旦勾选就写显式名单（C4 取交集），
- * 全部取消勾选同样写显式空名单——「一个都没勾」= 本节点没有工具，不是继承会话（C4 空交集）。
- * 回到继承只走「跟随会话」这一显式动作（写 `null`），两种可见状态不能互相折叠。
+ * 全部取消勾选同样写显式空名单——「一个都没勾」= 本节点没有工具，不是继承模式（C4 空交集）。
+ * 回到继承只走「跟随模式」这一显式动作（写 `null`），两种可见状态不能互相折叠。
  */
 export function withOverrideTools(
   current: TurnNodeToolOverrideDto | null,

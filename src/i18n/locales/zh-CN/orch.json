@@ -119,16 +119,16 @@
   },
   "nodeOverride": {
     "title": "工具装配",
-    "hint": "只会在会话当前配置上收紧，不会放宽",
+    "hint": "只会在节点所在模式的配置上收紧，不会放宽",
     "tier": "层级上限",
-    "tierFollow": "跟随会话",
+    "tierFollow": "跟随模式",
     "tierAuto": "自动：{{tier}}",
     "tierNone": "无工具",
     "level": "审批级别",
     "whitelist": "工具白名单",
     "whitelistHint": "勾选即限制本节点只用所选工具；全部不勾选表示本节点没有工具",
-    "whitelistFollow": "跟随会话",
-    "whitelistReset": "改为跟随会话",
+    "whitelistFollow": "跟随模式",
+    "whitelistReset": "改为跟随模式",
     "whitelistNoTools": "不使用任何工具"
   },
   "template": {

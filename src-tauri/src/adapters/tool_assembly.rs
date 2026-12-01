@@ -29,10 +29,10 @@ pub struct AssembledTurnTools {
 /// 装配一次 turn 的工具集与策略。
 ///
 /// `selection` 为 `Some` 时按该配置装配（前端已解析有效配置的发送路径）；
-/// `None` 时按 `conversation_id` 解析（编排节点没有前端，只带会话归属）。
+/// `None` 时按 `conversation_id` 所在模式解析（编排节点没有前端，只带会话归属）。
 /// `mode_id` 仅在 `selection = None` 时参与解析：编排节点可覆盖会话模式，
 /// 装配必须与执行期 `start_turn` 使用同一模式，否则工具口径与实际会话漂移。
-/// `overlay` 是节点工具覆盖（I90 §6 S1）：只在按会话解析的分支生效（J4），
+/// `overlay` 是节点工具覆盖（I90 §6 S1）：只在按模式解析的分支生效（J4），
 /// 手动发送路径已由前端整份下发，再叠一层会让「看到的配置」与「装配结果」不一致。
 pub async fn assemble_turn_tools(
     app: &AppHandle,

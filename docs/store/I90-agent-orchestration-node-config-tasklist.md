@@ -1,6 +1,6 @@
 # I90 编排节点配置任务清单
 
-- 状态：待执行
+- 状态：已执行
 - 日期：2026-11-30
 - 规格：[I90-agent-orchestration-node-config-spec](./I90-agent-orchestration-node-config-spec.md)
 - 适用：[tasklist-writing-spec](./tasklist-writing-spec.md)
