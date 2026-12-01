@@ -1,5 +1,5 @@
 import { featureInvoke } from "@/services/featureIpc";
-import { vaultModule } from "@/features/vault/module";
+import { vaultIpc } from "@/features/vault/ipc";
 import type {
   LockReason,
   VaultEntrySummary,
@@ -69,7 +69,7 @@ export type {
   RevealedField,
 } from "./vault.types";
 
-const invoke = featureInvoke(vaultModule);
+const invoke = featureInvoke(vaultIpc);
 
 export const vaultService = {
   init: (masterPassword: string): Promise<void> =>

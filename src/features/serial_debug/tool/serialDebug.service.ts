@@ -1,6 +1,6 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { featureInvoke } from "@/services/featureIpc";
-import { serialDebugModule } from "@/features/serial_debug/module";
+import { serialDebugIpc } from "@/features/serial_debug/ipc";
 import type {
   SerialDebugErrorCodeDto,
   SerialOpenInputDto,
@@ -10,7 +10,7 @@ import type {
   SerialSetSignalsInputDto,
 } from "@/types/protocol.contract";
 
-const invoke = featureInvoke(serialDebugModule);
+const invoke = featureInvoke(serialDebugIpc);
 
 export const SERIAL_DEBUG_RX_EVENT = "serial_debug:rx";
 export const SERIAL_DEBUG_STATUS_EVENT = "serial_debug:status";

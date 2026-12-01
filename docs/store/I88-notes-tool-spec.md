@@ -332,19 +332,20 @@ interface NotesState {
 | 文件 | 职责 |
 |---|---|
 | `module.ts` | 特性模块声明：`id: "notes"` + `tools: [notesTool]`；**只在这里引用** `./tool/meta`（§8 E2） |
+| `ipc.ts` | 契约叶子：`export const notesIpc = { namespace: "notes" } satisfies FeatureIpc`，无出边；`module.ts` 的 `ipc:` 与 service 的 `featureInvoke` 都只引用它（I92 J13 / M25 同构，防混合环） |
 | `tool/meta.ts` | `defineTool`：id / order / name / description / icon / keywords / `createdAt` / `widthMode` / `miniFriendly` |
 | `tool/index.tsx` | 容器：`ResizeObserver` 求 `compact`（阈值 `NOTES_COMPACT_BREAKPOINT = 600`，模块内常量，不进 `src/config/constants.ts`）、挂载时 `ensureLoaded`、按 `compact` 与 `view` 渲染 |
 | `tool/NotesList.tsx` | 列表头（标题 + 计数）、搜索框、新建、排序切换、回收站开关、行列表（行内三行信息、置顶图标、搜索命中高亮）、空态 |
 | `tool/NotesEditor.tsx` | 头部元信息（`updatedAt`）、工具栏（颜色、置顶、删除、保存状态）、`TextArea`、错误条、滚动位置记录与恢复 |
 | `tool/notesStore.ts` | zustand store + `PersistQueue` + 防抖计时器 + 全部写动作 |
 | `tool/notesDerive.ts` | 纯函数：`title` / `excerpt` 派生、`sortKey` 与可见列表、字节计数、颜色兜底 |
-| `tool/notes.service.ts` | 薄服务层：六个命令封装（`featureInvoke(notesModule)`）+ `prefs`（`defineToolConfig`），只做入参整形与错误前缀映射 |
+| `tool/notes.service.ts` | 薄服务层：六个命令封装（`featureInvoke(notesIpc)`）+ `prefs`（`defineToolConfig`），只做入参整形与错误前缀映射 |
 | `tool/notes.module.css` | 全部样式 |
 | `__tests__/notesDerive.test.ts` | 纯函数单测 |
 | `__tests__/notes.service.test.ts` | mock 命令层：入参形态、错误前缀映射、prefs 兜底 |
 | `__tests__/notesStore.test.ts` | 假计时器：防抖、flush 失败保留、切换前 flush、卸载 flush、`scrollTops` 不触发写库 |
 
-`notesStore.ts` 不直接 `invoke`，`notes.service.ts` 不持有状态——分层与 `timekeeper` / `serial_debug` 同款：服务层 `const invoke = featureInvoke(notesModule)`，命令名用**字面量**（无 `plugin:` 前缀，前缀由 `module.ipc.namespace` 拼出，N19、E2）。测试文件放 `src/features/notes/__tests__/`（与 vault 同构）。
+`notesStore.ts` 不直接 `invoke`，`notes.service.ts` 不持有状态——分层与 `timekeeper` / `serial_debug` 同款：服务层 `const invoke = featureInvoke(notesIpc)`，命令名用**字面量**（无 `plugin:` 前缀，前缀由 `notesIpc.namespace` 拼出，N19、E2）。测试文件放 `src/features/notes/__tests__/`（与 vault 同构）。
 
 ### 6.3 交互规则
 
@@ -441,7 +442,7 @@ export default defineTool({
 | 编号 | 事项 | 落点 |
 |---|---|---|
 | E1 | 工具注册 | 特性工具不经 `import.meta.glob` 的 core 路径：`src/features/notes/tool/meta.ts` 默认导出 `defineTool`，`id` = `notes`，由 `src/features/notes/module.ts` 的 `tools: [notesTool]` 汇总进 `src/features/aggregate.ts`；**不建** `src/tools/notes/` |
-| E2 | 特性模块与动态导入 | `src/features/notes/module.ts`：`export const notesModule: FeatureModule = { id: "notes", tools: [notesTool], ipc: { namespace: "notes" } }`（`notesTool` 只在此处 `import`；`ipc.namespace` 与插件名 `Builder::new("notes")` 同值，命令才走 `plugin:notes|<cmd>`）；`src/features/registry.ts` 增加 `if (__NOTES_ENABLED__) { const { notesModule } = await import("./notes/module"); modules.push(notesModule); }`——`coreBoundary` 禁止静态 import，否则 chunk 无法裁剪 |
+| E2 | 特性模块与动态导入 | `src/features/notes/module.ts`：`export const notesModule: FeatureModule = { id: "notes", tools: [notesTool], ipc: notesIpc }`，`notesIpc` 从 `./ipc` 导入（`export const notesIpc = { namespace: "notes" } satisfies FeatureIpc`，`module.ts` 内不写内联字面量，I92 J13 / G1 R8）；`notesTool` 只在此处 `import`；`ipc.namespace` 与插件名 `Builder::new("notes")` 同值，命令才走 `plugin:notes|<cmd>`；`src/features/registry.ts` 增加 `if (__NOTES_ENABLED__) { const { notesModule } = await import("./notes/module"); modules.push(notesModule); }`——`coreBoundary` 禁止静态 import，否则 chunk 无法裁剪 |
 | E3 | 分类 | 不写 `category`；靠 keywords 推断（§7.1） |
 | E4 | i18n | `src/i18n/locales/{zh-CN,en-US}/tools.json` 的 `tools.notes` 对象，键表见 §8.1；然后 `npm run i18n:index` |
 | E5 | 顺序快照 | `src/features/__tests__/toolRegistryOrder.test.ts`：`CORE_ORDER` **不变**（22，便签不在 core）；`ALL_ORDER` 在 `timekeeper`(130) 与 `text-diff`(140) 之间插入 `notes`(135)；开启态用例的 `aggregate([...])` 入参加入 `notesModule`，数量 24→25；关闭态断言仍是 22 |

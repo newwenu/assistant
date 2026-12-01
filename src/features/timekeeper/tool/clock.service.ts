@@ -1,8 +1,8 @@
 import { featureInvoke } from "@/services/featureIpc";
-import { timekeeperModule } from "@/features/timekeeper/module";
+import { timekeeperIpc } from "@/features/timekeeper/ipc";
 import type { ClockModeDto, ClockSnapshotDto } from "@/types/protocol.contract";
 
-const invoke = featureInvoke(timekeeperModule);
+const invoke = featureInvoke(timekeeperIpc);
 
 export const clockService = {
   setMode: (mode: ClockModeDto): Promise<ClockSnapshotDto> =>

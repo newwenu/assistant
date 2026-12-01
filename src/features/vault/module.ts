@@ -1,5 +1,6 @@
 import { SafetyCertificateOutlined } from "@ant-design/icons";
 import { vaultConfSlot } from "./conf";
+import { vaultIpc } from "./ipc";
 import { registerEntryNames } from "@/settings/pages/storage/lexicon";
 import { defineFeatureModule } from "../types";
 import type { SettingSectionDef } from "@/settings/core/field/fieldRegistry";
@@ -136,7 +137,7 @@ registerEntryNames({
 export const vaultModule = defineFeatureModule({
   id: "vault",
   order: 65,
-  ipc: { namespace: "vault" },
+  ipc: vaultIpc,
   routes: [
     {
       path: "/vault",
