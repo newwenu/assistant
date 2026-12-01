@@ -1,5 +1,5 @@
 // 阶段验收门禁的判定核心：外部命令解析、diff 信号分类、成本估算、预算选择。
-// 只做纯计算（不读文件、不起进程），由 gate.mjs 组装，由 gate-core.test.mjs 直接验证。
+// 只做纯计算（不读文件、不起进程），由 cli.mjs 组装，由 core.test.mjs 直接验证。
 
 import path from "node:path";
 
@@ -38,7 +38,7 @@ export const LEGACY_HINT =
   "旧版 `> 验收：` 写法已不再支持，请改写为 ```gate-accept 块（`- run: <命令>`，可加 name / cwd / manual: true / note）";
 
 // ---- 清单文件 → 阶段分段 ----
-// 清单里除验收块还有大量散落命令（历史记录、范围说明、后续波次），
+// 清单里除执行块还有大量散落命令（历史记录、范围说明、后续波次），
 // 逐行扫全文会把它们一并当成候选；这里按 `## ` 标题切段，块归属到所在段。
 
 export function waveSections(text) {
@@ -89,7 +89,7 @@ export function findLegacyAcceptance(text) {
   return found;
 }
 
-// ---- 结构化验收块：```gate-accept 围栏 ----
+// ---- 结构化执行块：```gate-accept 围栏 ----
 // 旧版 `> 验收：` 靠正则猜哪一段是命令（按分号切段、取反引号词、剥中文括号），
 // 少写一个反引号就静默少跑一项。这里改成固定格式的条目块：命令只取 run 字段
 // 的原值，围栏、字段名、闭合都按确定规则校验，写错带行号报错，不做任何猜测。
@@ -107,7 +107,7 @@ export function findLegacyAcceptance(text) {
 // ```
 // manual 只留给「没有命令能验」的条目（视觉、交互、文案）；能写成 run 的
 // 一律写 run，否则等于把可自动化的检查降级成人工确认。
-// 命令在 spawn 前还会过 guardCommand：自指涉（验收项里再调 gate 自身）、
+// 命令在 spawn 前还会过 guardCommand：自指涉（执行项里再调 gate 自身）、
 // 改动版本库/依赖/文件系统、cwd 越出仓库等一律拒绝执行。
 const ACCEPT_FENCE_OPEN = /^```+\s*gate-accept\s*$/i;
 const ACCEPT_FENCE_CLOSE = /^```+\s*$/;
@@ -325,9 +325,9 @@ export function selectAcceptItems(text, options = {}) {
 }
 
 // ---- 执行结果回写：清单里的单行结果区 ----
-// 清单预置一行 `> gate-result: <批次号> …` 作为可替换结果区。通过时只做整行替换：
-// 找不到该批次的结果行就什么都不写（不插入、不追加），因此除这一行外清单内容
-// 逐字节不变；重复执行也只留一行（旧值由 git 记录）。
+// 清单预置一行 `> gate-result: <批次号> …` 作为可替换结果区。执行结束（通过或
+// 未通过）都只做整行替换：找不到该批次的结果行就什么都不写（不插入、不追加），
+// 因此除这一行外清单内容逐字节不变；重复执行也只留一行（旧值由 git 记录）。
 export const GATE_RESULT_PREFIX = "> gate-result:";
 export const GATE_RESULT_NOTE =
   "自动生成行，请勿手动编辑；重复执行会原地替换本行";
@@ -346,11 +346,31 @@ export function resultWave(block, wave) {
   );
 }
 
-export function formatGateResult({ wave, at, ran, total, ms, base, dirty }) {
+export function formatGateResult({
+  wave,
+  at,
+  ran,
+  total,
+  ms,
+  base,
+  dirty,
+  failed = 0,
+  skipped = 0,
+}) {
   const seconds = (Number(ms ?? 0) / 1000).toFixed(1);
   const dirtyTag = Number(dirty ?? 0) > 0 ? `+dirty(${dirty})` : "";
+  // 通过时只写项数与耗时；未通过必须写清失败 / 跳过各几项，
+  // 否则「执行了 3 项」看不出是跑完还是中途被挡下
+  const parts = [
+    Number(failed) > 0 ? `失败 ${failed}` : "",
+    Number(skipped) > 0 ? `跳过 ${skipped}` : "",
+  ].filter(Boolean);
+  const status =
+    parts.length === 0
+      ? `通过 ${ran}/${total} 项`
+      : `未通过 · ${parts.join(" · ")} · 执行 ${ran}/${total} 项`;
   return (
-    `${GATE_RESULT_PREFIX} ${wave} | ${at} | 通过 ${ran}/${total} 项 | ` +
+    `${GATE_RESULT_PREFIX} ${wave} | ${at} | ${status} | ` +
     `${seconds}s | base=${base}${dirtyTag} · ${GATE_RESULT_NOTE}`
   );
 }
@@ -468,7 +488,10 @@ function editDistance(a, b) {
 // ---- 执行前护栏：spawn 之前最后一次确定性校验 ----
 // 结构化块意味着写进清单的命令会被原样执行，所以不能只靠「写得像命令」放行。
 // 这里只做固定规则的拒绝，不做意图猜测：命中即拒绝并给出原因，命令不会被执行。
-export const SELF_REFERENCE = /\bgate(?:-core)?\.mjs\b/;
+// 门面 scripts/gate.mjs 与实现 scripts/gate/cli.mjs、scripts/gate/core.mjs
+// 都算 gate 自身；只匹配门面会漏掉直接调实现的写法。
+export const SELF_REFERENCE =
+  /\bgate(?:-core)?\.mjs\b|\bscripts[/\\]gate[/\\](?:cli|core)\.mjs\b/;
 const GUARD_RULES = [
   [/\brm\s+-[a-z]*[rf]|\brmdir\s+\/s|\bdel\s+\/|Remove-Item\b/i, "删除文件"],
   [
@@ -497,7 +520,7 @@ function guardCwd(item, root) {
 export function guardCommand(item, ctx = {}) {
   const cmd = String(item.cmd ?? "").trim();
   if (!cmd) return { ok: false, reason: "命令为空" };
-  // 自指涉：验收项里再调 gate 会把同一批条目重新跑一遍（含自己），直接拒绝
+  // 自指涉：执行项里再调 gate 会把同一批条目重新跑一遍（含自己），直接拒绝
   if (SELF_REFERENCE.test(cmd)) {
     return {
       ok: false,

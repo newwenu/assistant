@@ -1,3 +1,4 @@
+import "../test-runner-guard.mjs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -56,7 +57,7 @@ import {
   tierOf,
   unitLane,
   writesSource,
-} from "./gate-core.mjs";
+} from "./core.mjs";
 
 const PKG_SET = new Set([
   "assistant-app",
@@ -351,7 +352,10 @@ describe("guardCommand", () => {
     expect(selfRef).toMatchObject({ ok: false });
     expect(selfRef.reason).toContain("自指涉");
     expect(
-      guardCommand({ cmd: "node scripts/gate-core.mjs" }, { root }).ok,
+      guardCommand({ cmd: "node scripts/gate/core.mjs" }, { root }).ok,
+    ).toBe(false);
+    expect(
+      guardCommand({ cmd: "node scripts/gate/cli.mjs" }, { root }).ok,
     ).toBe(false);
   });
 
@@ -1021,14 +1025,14 @@ describe("vitest 合并执行", () => {
       " RUN  v5.0.3 G:/codeversion/assistant",
       "",
       " ✓ src/features/canvas/__tests__/geometry.test.ts (14 tests) 5ms",
-      " ✓ scripts/gate-core.test.mjs (144 tests) 31ms",
+      " ✓ scripts/gate/core.test.mjs (144 tests) 31ms",
       " ❯ src/features/orchestration/__tests__/draft.test.ts (3 tests | 1 failed) 1.20s",
       " Test Files  2 passed (3)",
     ].join("\n");
     const sections = parseVitestSections(output);
     expect(sections.map((section) => section.path)).toEqual([
       "src/features/canvas/__tests__/geometry.test.ts",
-      "scripts/gate-core.test.mjs",
+      "scripts/gate/core.test.mjs",
       "src/features/orchestration/__tests__/draft.test.ts",
     ]);
     expect(sections.map((section) => section.ms)).toEqual([5, 31, 1200]);
@@ -1708,7 +1712,7 @@ describe("relatedTests", () => {
   const testFiles = new Set([
     "src/features/chat/useChat.test.ts",
     "src/features/chat/__tests__/useChat.test.tsx",
-    "scripts/gate-core.test.mjs",
+    "scripts/gate/core.test.mjs",
   ]);
 
   it("优先同目录同名测试", () => {
@@ -1719,8 +1723,8 @@ describe("relatedTests", () => {
   });
 
   it("脚本目录同样按同名匹配", () => {
-    expect(relatedTests("scripts/gate-core.mjs", testFiles)).toEqual([
-      "scripts/gate-core.test.mjs",
+    expect(relatedTests("scripts/gate/core.mjs", testFiles)).toEqual([
+      "scripts/gate/core.test.mjs",
     ]);
   });
 
@@ -1740,7 +1744,7 @@ describe("testSelection", () => {
         : null;
   const testFiles = new Set([
     "src/features/chat/useChat.test.ts",
-    "scripts/gate-core.test.mjs",
+    "scripts/gate/core.test.mjs",
   ]);
 
   it("改 crate 内联源码落到该 crate 的 lib 单测", () => {
@@ -2186,6 +2190,24 @@ describe("gate-result 结果行", () => {
     });
     expect(line).toContain("base=abc1234 · ");
     expect(line).not.toContain("dirty");
+  });
+
+  it("未通过时状态里写明失败 / 跳过项数与执行项数", () => {
+    const line = formatGateResult({
+      wave: "R2",
+      at: "2026-11-29 14:22",
+      ran: 3,
+      total: 6,
+      ms: 12400,
+      base: "abc1234",
+      dirty: 0,
+      failed: 1,
+      skipped: 2,
+    });
+    expect(line).toBe(
+      "> gate-result: R2 | 2026-11-29 14:22 | 未通过 · 失败 1 · 跳过 2 · 执行 3/6 项 | " +
+        "12.4s | base=abc1234 · 自动生成行，请勿手动编辑；重复执行会原地替换本行",
+    );
   });
 
   it("命中标识行时只换这一行，其余内容逐字节不变", () => {
