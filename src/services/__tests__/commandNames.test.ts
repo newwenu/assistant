@@ -88,3 +88,24 @@ describe("前后端命令名双向差集", () => {
     expect(sortedUnique(all).length).toBe(all.length);
   });
 });
+
+describe("模板管理不提供导出 / 备份出口（I90 §14 A12 / J17）", () => {
+  const declared = sortedUnique(Object.values(commandGroups).flat());
+  const SERVICE_FILE = path.join(
+    SRC_ROOT,
+    "features/orchestration/orchestration.service.ts",
+  );
+
+  it("命令面没有模板导出 / 备份命令", () => {
+    const stray = declared.filter(
+      (name) =>
+        /(export|backup)/i.test(name) && /workflow|template/i.test(name),
+    );
+    expect(stray, `不应存在的导出 / 备份命令: ${stray.join(", ")}`).toEqual([]);
+  });
+
+  it("orchestrationService 没有导出 / 备份方法", () => {
+    const text = fs.readFileSync(SERVICE_FILE, "utf8");
+    expect(text).not.toMatch(/\b(export|backup)[A-Za-z]*\s*:\s*(\(|async)/);
+  });
+});

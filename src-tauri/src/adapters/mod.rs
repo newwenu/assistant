@@ -33,7 +33,7 @@ pub use permission_store::{DbPermissionAuditStore, DbPermissionGrantStore};
 pub use question::{PendingQuestionRegistry, TauriQuestionPrompter};
 pub use runner::build_turn_runner;
 pub use system_time_source::SystemTimeSource;
-pub use tool_assembly::{assemble_turn_tools, AssembledTurnTools};
+pub use tool_assembly::{assemble_turn_tools, tighten_tool_config, AssembledTurnTools};
 pub use tool_escalation::{MaxToolTierSource, RegistryEscalationPort};
 pub use tool_exec::{PipelineToolExecution, WorkspaceRootSource};
 pub use tool_resolver::resolve_available_tools;

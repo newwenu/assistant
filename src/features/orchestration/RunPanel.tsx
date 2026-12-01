@@ -1,6 +1,7 @@
 import { App, Button, Input, Select, Tag } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { Conversation } from "@/chat/core/chatTypes";
 import type {
   WorkflowRunDto,
   WorkflowTemplateSummaryDto,
@@ -10,14 +11,22 @@ import {
   budgetInputOf,
   budgetSummaryOf,
   createRunForm,
+  duplicateBindingsOf,
   isRunCancellable,
+  originWorkspaceOf,
   renewRunFormKey,
   startInputOf,
+  withNodeBinding,
   withRunFormFields,
   type BudgetField,
   type RunFormState,
   type RunStartDraft,
 } from "./runForm";
+import {
+  NodeSessionBindingSection,
+  type BindableNode,
+} from "./NodeSessionBindingSection";
+import { RunWorkspacePicker } from "./RunWorkspacePicker";
 import styles from "./orchestration.module.css";
 
 /** 等待决策的 HITL 节点：`note` 只读展示，决策表单不代填（§4.5）。 */
@@ -30,6 +39,12 @@ export interface RunPanelProps {
   /** 当前打开的模板：发起表单默认用它，可改选（§4.5）。 */
   templateId: string;
   templates: readonly WorkflowTemplateSummaryDto[];
+  /** `turn` 节点清单（id + 标题）：页面注入，面板不读草稿（I90 §8 U6）。 */
+  bindableNodes: readonly BindableNode[];
+  /** 既有会话清单（I90 §7 D4）：只列不建。 */
+  conversations: readonly Conversation[];
+  /** 目录选择回调：页面持有 `workspaceService` 调用（I90 §8 U7）。 */
+  onPickWorkspace: () => Promise<string | null>;
   /** 当前选中 run 的台账行；`null` 即未选中，概览与操作区不出现。 */
   run: WorkflowRunDto | null;
   /** 视图与台账不一致：校正入口只在这个状态下出现（K8）。 */
@@ -37,8 +52,14 @@ export interface RunPanelProps {
   /** 命令在途：按钮统一置忙，不并发发两条 run 命令。 */
   busy: boolean;
   gate: GateTarget | null;
-  /** 页面负责新建来源会话并派发命令；返回 `true` 表示已受理，失败保留原键可重试。 */
-  onStart: (draft: RunStartDraft) => Promise<boolean>;
+  /**
+   * 页面负责新建来源会话并派发命令；返回 `true` 表示已受理，失败保留原键可重试。
+   * 来源会话工作区随表单一起传出，不进 `RunStartDraft`（I90 §8 U8）。
+   */
+  onStart: (
+    draft: RunStartDraft,
+    originWorkspaceRoot: string | null,
+  ) => Promise<boolean>;
   onCancel: () => void;
   onReconcile: () => void;
   onResolveGate: (nodeId: string, proceed: boolean) => void;
@@ -56,6 +77,9 @@ function newRunKey(): string {
 export function RunPanel({
   templateId,
   templates,
+  bindableNodes,
+  conversations,
+  onPickWorkspace,
   run,
   drifted,
   busy,
@@ -84,16 +108,24 @@ export function RunPanel({
   const attempt = startInputOf(form);
   const submitDisabled = busy || submitting || !attempt.ok;
   const summary = run === null ? null : budgetSummaryOf(run.budgets);
+  const duplicates = duplicateBindingsOf(form);
 
   const submit = async () => {
     if (!attempt.ok) return;
     setSubmitting(true);
     try {
-      const accepted = await onStart(attempt.input);
+      const accepted = await onStart(attempt.input, originWorkspaceOf(form));
       if (accepted) setForm((prev) => renewRunFormKey(prev, newRunKey()));
     } finally {
       setSubmitting(false);
     }
+  };
+
+  /** 目录选择只经页面回调；返回 `null` 即用户取消，保持原值不变（D6）。 */
+  const pickWorkspace = async () => {
+    const picked = await onPickWorkspace();
+    if (picked === null || picked.trim() === "") return;
+    setForm((prev) => withRunFormFields(prev, { originWorkspaceRoot: picked }));
   };
 
   const confirmCancel = () => {
@@ -142,6 +174,26 @@ export function RunPanel({
       />
       <span className={styles.panelLabel}>{t("orch.runPanel.origin")}</span>
       <span className={styles.runHint}>{t("orch.runPanel.originHint")}</span>
+      <RunWorkspacePicker
+        value={form.originWorkspaceRoot}
+        disabled={busy || submitting}
+        onPick={() => void pickWorkspace()}
+        onClear={() =>
+          setForm((prev) =>
+            withRunFormFields(prev, { originWorkspaceRoot: null }),
+          )
+        }
+      />
+      <NodeSessionBindingSection
+        nodes={bindableNodes}
+        conversations={conversations}
+        value={form.nodeConversations}
+        duplicates={duplicates}
+        disabled={busy || submitting}
+        onChange={(nodeId, conversationId) =>
+          setForm((prev) => withNodeBinding(prev, nodeId, conversationId))
+        }
+      />
       <span className={styles.panelLabel}>{t("orch.runPanel.wallClock")}</span>
       <Input
         size="small"

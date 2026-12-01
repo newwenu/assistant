@@ -10,7 +10,7 @@ use std::time::Duration;
 use assistant_orchestrator::{
     EdgeCondition, LaunchError, LaunchTurnSpec, MemoryLedger, NodeKind, NodeRunState, Orchestrator,
     RunHost, RunLedger, RunStartInput, RunState, StartedTurn, TurnNodeParams, TurnStatusTap,
-    WorkflowEdge, WorkflowLayout, WorkflowNode, WorkflowTemplate, REJECTED_REASON,
+    WorkflowEdge, WorkflowLayout, WorkflowNode, WorkflowTemplate, REJECTED_REASON, SCHEMA_VERSION,
 };
 
 /// 立即完成型宿主：turn 发起后同步回调 `Completed`，只有 `FAIL` 内容走 `Failed`。
@@ -71,6 +71,7 @@ fn turn_node(id: &str, content: &str) -> WorkflowNode {
             mode_id: None,
             provider_id: None,
             model_id: None,
+            tool_override: None,
         }),
         group_id: None,
     }
@@ -101,7 +102,7 @@ fn gated_chain() -> WorkflowTemplate {
     WorkflowTemplate {
         id: "tpl".to_string(),
         name: "gated".to_string(),
-        version: 1,
+        version: SCHEMA_VERSION,
         nodes: vec![
             turn_node("a", "step a"),
             hitl_node("g"),

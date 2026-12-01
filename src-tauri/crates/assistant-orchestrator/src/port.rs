@@ -29,12 +29,14 @@ pub struct StartedTurn {
 }
 
 /// 宿主发起 turn 的最小入参；工具装配与策略由宿主自行补齐，编排层不感知。
+/// `tool_override` 为不透明 JSON（I90 §4 P7）：编排层只搬运，解码与收紧在宿主。
 pub struct LaunchTurnSpec {
     pub conversation_id: String,
     pub content: String,
     pub mode_id: Option<String>,
     pub provider_id: Option<String>,
     pub model_id: Option<String>,
+    pub tool_override: Option<serde_json::Value>,
     pub tap: Arc<dyn TurnTap>,
 }
 
@@ -46,6 +48,7 @@ impl std::fmt::Debug for LaunchTurnSpec {
             .field("mode_id", &self.mode_id)
             .field("provider_id", &self.provider_id)
             .field("model_id", &self.model_id)
+            .field("tool_override", &self.tool_override)
             .finish_non_exhaustive()
     }
 }

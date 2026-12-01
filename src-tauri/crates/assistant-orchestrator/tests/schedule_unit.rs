@@ -4,6 +4,7 @@
 use assistant_orchestrator::{
     admit, edge_holds, plan, EdgeCondition, NodeKind, NodeRunRecord, NodeRunState, Slot,
     TurnNodeParams, Verdict, WorkflowEdge, WorkflowLayout, WorkflowNode, WorkflowTemplate,
+    SCHEMA_VERSION,
 };
 
 fn node(id: &str) -> WorkflowNode {
@@ -16,6 +17,7 @@ fn node(id: &str) -> WorkflowNode {
             mode_id: None,
             provider_id: None,
             model_id: None,
+            tool_override: None,
         }),
         group_id: None,
     }
@@ -34,7 +36,7 @@ fn template(nodes: Vec<WorkflowNode>, edges: Vec<WorkflowEdge>) -> WorkflowTempl
     WorkflowTemplate {
         id: "tpl".to_string(),
         name: "schedule".to_string(),
-        version: 1,
+        version: SCHEMA_VERSION,
         nodes,
         edges,
         groups: Vec::new(),

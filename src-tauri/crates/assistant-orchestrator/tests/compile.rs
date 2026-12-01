@@ -25,6 +25,7 @@ fn turn_node(id: &str, content: &str) -> WorkflowNode {
             mode_id: Some("mode-1".to_string()),
             provider_id: None,
             model_id: None,
+            tool_override: None,
         }),
         group_id: None,
     }
@@ -123,4 +124,28 @@ fn compile_rejects_unknown_node_binding() {
         compile_turns(&valid_template(), "conv-origin", &bindings).expect_err("未知节点绑定应被拒");
 
     assert!(matches!(err, CompileError::UnknownNodeBinding { node_id } if node_id == "ghost"));
+}
+
+/// I90 §4 P7：覆盖是不透明 JSON，编译层只搬运、不改写、不丢弃（解码点唯一在宿主）。
+#[test]
+fn tool_override_is_forwarded_untouched_into_turn_spec() {
+    let override_json = serde_json::json!({
+        "maxToolTier": "os",
+        "approvalLevel": "dangerous_only",
+        "enabledTools": ["read_file"],
+    });
+    let mut node = turn_node("a", "step a");
+    node.params.as_mut().unwrap().tool_override = Some(override_json.clone());
+
+    let turns = compile_turns(
+        &template(vec![node], Vec::new()),
+        "conv-origin",
+        &BTreeMap::new(),
+    )
+    .expect("合法模板应可编译");
+
+    assert_eq!(turns[0].tool_override, Some(override_json.clone()));
+
+    let spec = turns[0].clone().into_spec(Arc::new(NoopTap));
+    assert_eq!(spec.tool_override, Some(override_json));
 }

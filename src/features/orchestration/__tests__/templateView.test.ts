@@ -43,6 +43,7 @@ function nodeOf(
       modeId: null,
       providerId: null,
       modelId: null,
+      toolOverride: null,
     },
     groupId: null,
   };

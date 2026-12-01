@@ -52,6 +52,13 @@ export const orchestrationService = {
       input,
     }),
 
+  /**
+   * 硬删模板（§10 M5）：只删模板行，不级联 run / node-run 台账；
+   * 删除是终态处置，没有导出 / 备份出口（§10 J17）。
+   */
+  deleteTemplate: (id: string): Promise<void> =>
+    tauriInvoke<void>("delete_workflow_template", { id }),
+
   startRun: (input: WorkflowRunStartInputDto): Promise<WorkflowRunDto> =>
     tauriInvoke<WorkflowRunDto>("start_workflow_run", { input }),
 
@@ -76,17 +83,22 @@ export const orchestrationService = {
   /**
    * 建来源会话（发起表单的「新建会话」）：编排域自己的创建入口，
    * 只负责建一个空会话作为 run 的来源容器，不发送任何消息。
+   *
+   * `workspaceRoot` 是可选工作区（I90 §7 D6）：`null` 即未配置，命令按「不传」处理；
+   * 有值时由宿主 `validate_workspace_root` 校验后按 canonical 值落库（D7）。
    */
   createOriginConversation: (
     templateId: string,
     providerId: string,
     modelId: string,
     modeId: string | null,
+    workspaceRoot: string | null,
   ): Promise<string> =>
     tauriInvoke<string>("create_workflow_origin_conversation", {
       templateId,
       providerId,
       modelId,
       modeId,
+      workspaceRoot: workspaceRoot ?? null,
     }),
 };

@@ -14,10 +14,14 @@ import {
   budgetInputOf,
   budgetSummaryOf,
   createRunForm,
+  duplicateBindingsOf,
   isRunCancellable,
+  nodeConversationsOf,
+  originWorkspaceOf,
   parseBudgetField,
   renewRunFormKey,
   startInputOf,
+  withNodeBinding,
   withRunFormFields,
   type RunFormState,
 } from "../runForm";
@@ -117,6 +121,7 @@ describe("startInputOf — 表单 → 发起意图（来源会话由页面补上
           maxNodes: null,
           maxParallel: 4,
         },
+        nodeConversations: null,
       },
     });
   });
@@ -128,6 +133,85 @@ describe("startInputOf — 表单 → 发起意图（来源会话由页面补上
       reason: "budgetInvalid",
       field: "maxParallel",
     });
+  });
+});
+
+describe("节点会话绑定 — 绑定是 run 级事实，只改表单状态（§14 A6 / A8）", () => {
+  it("sends no bindings at all when every node falls back to the origin", () => {
+    expect(nodeConversationsOf(formOf())).toBeNull();
+  });
+
+  it("maps only the bound nodes, leaving the rest to the origin conversation", () => {
+    const form = withNodeBinding(formOf(), "n1", "conv-a");
+    expect(nodeConversationsOf(form)).toEqual({ n1: "conv-a" });
+    expect(startInputOf(form)).toEqual({
+      ok: true,
+      input: {
+        templateId: "tpl-1",
+        clientRunKey: "key-1",
+        budgets: {
+          wallClockMs: 60 * MINUTE_MS,
+          maxNodes: 100,
+          maxParallel: 4,
+        },
+        nodeConversations: { n1: "conv-a" },
+      },
+    });
+  });
+
+  it("unbinds a node back to the origin without touching the others", () => {
+    const bound = withNodeBinding(
+      withNodeBinding(formOf(), "n1", "conv-a"),
+      "n2",
+      "conv-b",
+    );
+    const unbound = withNodeBinding(bound, "n1", null);
+    expect(nodeConversationsOf(unbound)).toEqual({ n2: "conv-b" });
+    expect(
+      nodeConversationsOf(withNodeBinding(unbound, "n2", null)),
+    ).toBeNull();
+  });
+
+  it("warns on duplicate bindings but keeps them dispatchable", () => {
+    const form = withNodeBinding(
+      withNodeBinding(formOf(), "n1", "conv-a"),
+      "n2",
+      "conv-a",
+    );
+    expect(duplicateBindingsOf(form)).toEqual([
+      { conversationId: "conv-a", nodeIds: ["n1", "n2"] },
+    ]);
+    expect(nodeConversationsOf(form)).toEqual({ n1: "conv-a", n2: "conv-a" });
+  });
+
+  it("keeps binding and workspace edits in the form only, dispatching nothing", () => {
+    calls.length = 0;
+    const form = withRunFormFields(withNodeBinding(formOf(), "n1", "conv-a"), {
+      originWorkspaceRoot: "D:/work",
+    });
+    expect(form.nodeConversations).toEqual({ n1: "conv-a" });
+    expect(form.originWorkspaceRoot).toBe("D:/work");
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("来源会话工作区 — null / 空串即未配置，有值原样下发（§14 A8）", () => {
+  it("treats null and blank as not configured", () => {
+    expect(originWorkspaceOf(formOf())).toBeNull();
+    expect(originWorkspaceOf(formOf({ originWorkspaceRoot: "" }))).toBeNull();
+    expect(originWorkspaceOf(formOf({ originWorkspaceRoot: "  " }))).toBeNull();
+  });
+
+  it("passes a chosen directory through unchanged", () => {
+    expect(originWorkspaceOf(formOf({ originWorkspaceRoot: "D:/work" }))).toBe(
+      "D:/work",
+    );
+  });
+
+  it("keeps the workspace out of the start draft and on the form instead", () => {
+    const attempt = startInputOf(formOf({ originWorkspaceRoot: "D:/work" }));
+    expect(attempt.ok).toBe(true);
+    expect(attempt.ok && "originWorkspaceRoot" in attempt.input).toBe(false);
   });
 });
 
@@ -222,6 +306,7 @@ describe("run 控制只走 orchestrationService", () => {
       "p1",
       "m1",
       "builtin-default",
+      null,
     );
     expect(calls.map((call) => call.command)).toEqual([
       "create_workflow_origin_conversation",
@@ -231,6 +316,7 @@ describe("run 控制只走 orchestrationService", () => {
       providerId: "p1",
       modelId: "m1",
       modeId: "builtin-default",
+      workspaceRoot: null,
     });
   });
 });

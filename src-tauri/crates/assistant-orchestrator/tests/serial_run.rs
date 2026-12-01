@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use assistant_orchestrator::{
     EdgeCondition, LaunchError, LaunchTurnSpec, LedgerError, MemoryLedger, NodeKind, NodeRunState,
     Orchestrator, RunHost, RunLedger, RunStartInput, RunState, StartedTurn, TurnNodeParams,
-    TurnStatusTap, WorkflowEdge, WorkflowLayout, WorkflowNode, WorkflowTemplate,
+    TurnStatusTap, WorkflowEdge, WorkflowLayout, WorkflowNode, WorkflowTemplate, SCHEMA_VERSION,
 };
 
 #[derive(Default)]
@@ -84,6 +84,7 @@ fn node(id: &str, content: &str) -> WorkflowNode {
             mode_id: None,
             provider_id: None,
             model_id: None,
+            tool_override: None,
         }),
         group_id: None,
     }
@@ -102,7 +103,7 @@ fn chain() -> WorkflowTemplate {
     WorkflowTemplate {
         id: "tpl".to_string(),
         name: "serial".to_string(),
-        version: 1,
+        version: SCHEMA_VERSION,
         nodes: vec![
             node("a", "step a"),
             node("b", "step b"),

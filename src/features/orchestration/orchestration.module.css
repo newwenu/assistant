@@ -34,6 +34,15 @@
   max-width: 220px;
 }
 
+/* 管理入口紧邻模板下拉（§10 M7）：角标只在不兼容行存在时出现（M8）。 */
+.managerBadge {
+  flex: 0 0 auto;
+}
+
+.managerEntry {
+  flex: 0 0 auto;
+}
+
 /* 名称是当前模板的标题，窄窗口下先收缩，不把工具栏单行挤爆（`.toolbar` 不换行）。 */
 .templateName {
   flex: 0 1 200px;
@@ -528,6 +537,53 @@
   line-height: 1.5;
 }
 
+/* 节点会话绑定区（I90 §8 U6）：一行一个节点，标题与下拉左右分列。 */
+.bindingSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ant-color-border);
+}
+
+.bindingRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bindingNodeTitle {
+  flex: 1;
+  overflow: hidden;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 重复绑定只是警告：仍允许提交，撞车由会话互斥在运行期决定（D5 / F6）。 */
+.bindingWarning {
+  color: var(--ant-color-warning);
+  font-size: 12px;
+}
+
+/* 来源会话工作区（I90 §8 U7）：路径可能很长，只占一行并截断，完整值走 Tooltip。 */
+.workspaceSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ant-color-border);
+}
+
+.workspacePath {
+  overflow: hidden;
+  color: var(--ant-color-text);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .panelLabel {
   color: var(--ant-color-text-secondary);
   font-size: 12px;
@@ -544,6 +600,42 @@
   font-size: 12px;
 }
 
+/* 节点工具覆盖区（I90 §8 U11）：区块自带留白，面板只负责装配。 */
+.overrideSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ant-color-border);
+}
+
+/* 区块标题比控件 label 高一级：与「层级上限」等 label 同字号同色会糊成一团（U11）。 */
+.overrideTitle {
+  color: var(--ant-color-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.overrideSwitchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.overrideGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-left: 8px;
+}
+
+/* 白名单为空即「本节点无工具」：合法但需要显式警示（C4 / R2）。 */
+.overrideWarning {
+  color: var(--ant-color-warning);
+  font-size: 12px;
+}
+
 /* 空态与加载态：不渲染工具栏与面板，整页居中。 */
 .centerPage {
   display: flex;
@@ -552,4 +644,15 @@
   height: 100%;
   min-height: 0;
   min-width: 0;
+}
+
+/* 「无可打开模板」态的两个出口并排（§10 M12）。 */
+.emptyActions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 管理弹窗内的删除失败提示（§10 M11）：就地显示、不关闭弹窗。 */
+.managerError {
+  margin-bottom: 8px;
 }

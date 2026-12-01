@@ -9,7 +9,10 @@ use crate::model::{NodeKind, WorkflowNode, WorkflowTemplate};
 use crate::port::{LaunchTurnSpec, TurnTap};
 
 /// 编译产物：一个 `turn` 节点的发起入参（不含 tap）。
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// `tool_override` 只做不透明转发（I90 §4 P7）：编排层不解释覆盖语义，
+/// 解码与收紧都在宿主侧；因此本结构去掉 `Eq`（`Value` 只实现 `PartialEq`，§12 R5）。
+#[derive(Debug, Clone, PartialEq)]
 pub struct CompiledTurn {
     pub node_id: String,
     pub conversation_id: String,
@@ -17,6 +20,7 @@ pub struct CompiledTurn {
     pub mode_id: Option<String>,
     pub provider_id: Option<String>,
     pub model_id: Option<String>,
+    pub tool_override: Option<serde_json::Value>,
 }
 
 impl CompiledTurn {
@@ -46,6 +50,7 @@ impl CompiledTurn {
             mode_id: params.mode_id.clone(),
             provider_id: params.provider_id.clone(),
             model_id: params.model_id.clone(),
+            tool_override: params.tool_override.clone(),
         }))
     }
 
@@ -57,6 +62,7 @@ impl CompiledTurn {
             mode_id: self.mode_id,
             provider_id: self.provider_id,
             model_id: self.model_id,
+            tool_override: self.tool_override,
             tap,
         }
     }

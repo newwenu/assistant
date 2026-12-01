@@ -10,7 +10,7 @@ use assistant_orchestrator::{
     EdgeCondition, LaunchError, LaunchTurnSpec, MemoryLedger, NodeKind, NodeRunState, Orchestrator,
     RunHost, RunStartInput, RunState, StartedTurn, TurnNodeParams, TurnStatusTap, TurnTap,
     WorkflowEdge, WorkflowLayout, WorkflowNode, WorkflowTemplate, NODE_LIMIT_REASON,
-    TIMEOUT_REASON,
+    SCHEMA_VERSION, TIMEOUT_REASON,
 };
 
 /// 挂起型宿主：发起后不回调终态，只有 `cancel_conversation` 才把在跑 turn 判为取消。
@@ -139,6 +139,7 @@ fn node(id: &str, content: &str) -> WorkflowNode {
             mode_id: None,
             provider_id: None,
             model_id: None,
+            tool_override: None,
         }),
         group_id: None,
     }
@@ -157,7 +158,7 @@ fn chain() -> WorkflowTemplate {
     WorkflowTemplate {
         id: "tpl".to_string(),
         name: "budget".to_string(),
-        version: 1,
+        version: SCHEMA_VERSION,
         nodes: vec![
             node("a", "step a"),
             node("b", "step b"),

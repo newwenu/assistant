@@ -117,6 +117,20 @@
     "hitlHint": "Human-step cards have no parameters; the run waits for a decision.",
     "unknownKind": "Unknown node kind; only the title can be edited."
   },
+  "nodeOverride": {
+    "title": "Tool assembly",
+    "hint": "Only tightens the conversation's current config and never loosens it",
+    "tier": "Tier ceiling",
+    "tierFollow": "Follows conversation",
+    "tierAuto": "Auto: {{tier}}",
+    "tierNone": "No tools",
+    "level": "Approval level",
+    "whitelist": "Tool whitelist",
+    "whitelistHint": "Checked tools are the only ones this node may use; checking none means this node has no tools",
+    "whitelistFollow": "Follow conversation",
+    "whitelistReset": "Follow conversation instead",
+    "whitelistNoTools": "Use no tools"
+  },
   "template": {
     "unnamed": "Untitled template",
     "defaultName": "New template"
@@ -153,8 +167,31 @@
   "page": {
     "empty": "No orchestration content yet",
     "noTemplates": "No templates yet",
+    "noCompatible": "No openable templates; older ones can be deleted in Manage",
     "newTemplate": "New template",
     "loadFailed": "Failed to load the template"
+  },
+  "manager": {
+    "entry": "Manage",
+    "title": "Templates",
+    "empty": "No templates",
+    "columnName": "Name",
+    "columnVersion": "Version",
+    "columnNodes": "Nodes",
+    "columnEdges": "Edges",
+    "columnStatus": "Compatibility",
+    "columnActions": "Actions",
+    "unset": "—",
+    "compatible": "Openable",
+    "versionMismatch": "Version mismatch",
+    "malformed": "Corrupted",
+    "open": "Open",
+    "delete": "Delete",
+    "deleteConfirmTitle": "Delete template \"{{name}}\"?",
+    "deleteConfirmBody": "Deletion is irreversible and no backup is provided.",
+    "deleteOk": "Delete",
+    "deleteCancel": "Cancel",
+    "deleteFailed": "Delete failed"
   },
   "runPanel": {
     "formTitle": "Start a run",
@@ -194,6 +231,22 @@
     "gateApprove": "Approve",
     "gateReject": "Reject",
     "gateFailed": "Failed to submit the decision"
+  },
+  "nodeBinding": {
+    "title": "Node conversations",
+    "hint": "Unbound nodes fall back to the origin conversation; a bound node uses the selected one",
+    "fallback": "Fall back to origin",
+    "noNodes": "This template has no turn nodes, nothing to bind",
+    "untitled": "Untitled conversation",
+    "duplicate": "{{count}} nodes share the conversation \"{{title}}\" and may interfere"
+  },
+  "runWorkspace": {
+    "title": "Origin conversation workspace",
+    "hint": "Optional: the newly created origin conversation uses this directory; unset means none",
+    "unset": "Not configured",
+    "choose": "Choose directory",
+    "change": "Change directory",
+    "clear": "Clear"
   },
   "run": {
     "loadFailed": "Failed to load the run",

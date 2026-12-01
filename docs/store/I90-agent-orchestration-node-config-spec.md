@@ -4,12 +4,12 @@
 |---|---|
 | 状态 | 设计规格（待实施） |
 | 日期 | 2026-11-29 |
-| 类型 | 编排模板 schema 升版 + 节点级配置（协议 / 装配链路 / 前端 UI）+ 模板生命周期管理（列表容错 / 删除） |
+| 类型 | 编排模板 schema 升版 + 节点级配置（协议 / 装配链路 / 前端 UI）+ 模板生命周期管理与其界面（列表容错 / 删除 / 工具栏入口 + 管理弹窗） |
 | 依据 | [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（拆分判据，§15 只引用不复述）、[doc-naming-spec](./doc-naming-spec.md)、[tasklist-writing-spec](./tasklist-writing-spec.md)、[ARCHITECTURE](../ARCHITECTURE.md) |
 | 关联 | I69a-agent-orchestration-base-spec（已归档）、I69b-agent-orchestration-contract-spec（已归档）、I69f-agent-orchestration-tool-assembly-spec（已归档）、I38h-workspace-spec（已归档）、I70-approval-granularity-spec（已归档）、I38d-agent-frontend-modes-spec（已归档） |
-| 一句话 | 把编排的 `turn` 节点从「一句话 + 模式/供应商/模型」扩成「可选地收紧工具装配、指定自己的会话、由该会话携带工作区」，模板 schema 由 1 升到 2；旧模板不迁移，但补齐列表容错与删除，使拒载不等于数据锁死 |
+| 一句话 | 把编排的 `turn` 节点从「一句话 + 模式/供应商/模型」扩成「可选地收紧工具装配、指定自己的会话、由该会话携带工作区」，模板 schema 由 1 升到 2；旧模板不迁移，但补齐列表容错、删除与一个可打开 / 可删除的模板管理界面，使拒载不等于数据锁死 |
 
-编排的 `turn` 节点本质是一次 Agent 调用，与 chat 侧 `start_turn` 同一条执行链路；因此节点能配置的东西，也必须是会话能配置的东西。本文补两组入口：节点侧的工具装配收紧、节点会话、来源会话工作区（§4–§9）；模板侧的生命周期管理——列表按行容错与删除（§10），后者是「拒载 v1」这一决策的兑现义务，不是附带功能。模板里已有的四个字段（`content` / `modeId` / `providerId` / `modelId`）语义不变。
+编排的 `turn` 节点本质是一次 Agent 调用，与 chat 侧 `start_turn` 同一条执行链路；因此节点能配置的东西，也必须是会话能配置的东西。本文补两组入口：节点侧的工具装配收紧、节点会话、来源会话工作区（§4–§9）；模板侧的生命周期管理与其界面——列表按行容错、删除、编排页工具栏入口与管理弹窗（§10），后者是「拒载 v1」这一决策的兑现义务，不是附带功能。模板里已有的四个字段（`content` / `modeId` / `providerId` / `modelId`）语义不变。
 
 编号前缀约定：`T` 术语、`J` 判定、`N` 现状取证、`P` 协议与 schema、`C` 收紧语义、`S` 装配链路、`D` 绑定与工作区、`M` 模板管理、`U` 前端交互、`F` 失败与错误、`R` 风险、`X` 不做、`A` 验收、`K` 代码结构、`O` 实施顺序。前缀互不重叠。
 
@@ -50,39 +50,14 @@
 | J15 | 模板列表逐行容错：单行版本不等或原始 JSON 损坏都不得让整表失败，摘要必须携带兼容标记 | N18：`TemplateStore::list` 逐行过版本门，`collect` 遇首个 `Err` 即整条命令失败；N20：前端把列表失败当页面级错误，导致存量 v1 行一旦存在就整页打不开，连新建都进不去 |
 | J16 | 新增删除命令，且为**硬删**，不做软删 / 归档标记 | 软删会留下第二类「已归档但仍打不开」的行，等于把问题换个名字留着；台账对模板是弱引用（N21），硬删不会破坏历史 run 的可读性 |
 | J17 | 不提供原始导出 / 备份：不兼容行只能被列出与删除，命令面与 UI 都不提供原文导出入口 | 用户明确不提供该能力（X13）；导出需要一条绕过版本门的读取路径，会让「版本门是唯一语义定位键」不再成立（X11），且与「不兼容行不可打开」的处置口径相冲 |
-| J18 | 「拒绝」必须兑现可管理出口：J1 的版本门与 §10 的列表容错、删除**同批交付**，不得只改 `SCHEMA_VERSION` 就合入 | D22 把迁移或拒绝提示的责任留给引入 v2 的波次；只拒不给出口，存量模板会成为既不可读、也不可删的死数据（N18–N20 已证实整页不可用） |
+| J18 | 「拒绝」必须兑现可管理出口：J1 的版本门与 §10 的列表容错、删除、管理界面**同批交付**，不得只改 `SCHEMA_VERSION` 就合入 | D22 把迁移或拒绝提示的责任留给引入 v2 的波次；只拒不给出口，存量模板会成为既不可读、也不可删的死数据（N18–N20 已证实整页不可用） |
+| J19 | 模板管理界面是本规格的交付目标，不是「删除命令顺带有的 UI」：由编排页工具栏「管理」入口与独立弹窗承载（M7–M12），不新增页面 / 路由 / 侧栏面板；管理属「实体生命周期」这一变化原因，与模板语义版本解耦（M14） | J18 只承诺「有出口」，不承诺「出口可用」：N20 证实列表失败即整页错误、当前无任何管理入口，只加命令与容错仍会让存量 v1 行没有可操作的界面。X12 禁的是独立管理页与实体 CRUD 扩展，弹窗不在其列 |
 
 ---
 
 ## 2 现状基线
 
-实施前必须成立的事实；实施后除本文列明的改动外不得变化。
-
-| 编号 | 事实 | 位置 |
-|---|---|---|
-| N1 | `SCHEMA_VERSION = 1`，加载路径按该常量做版本比对 | `src-tauri/crates/assistant-orchestrator/src/model.rs` |
-| N2 | `TurnNodeParamsDto` 只有 `content` / `modeId` / `providerId` / `modelId` 四个字段，无工具相关字段 | `src-tauri/crates/assistant-protocol/src/orchestration.rs` |
-| N3 | `WorkflowRunStartInputDto` 已含 `nodeConversations`，`compile_turns` 已消费它并把未绑定节点回落到来源会话；未知节点 id 报 `UnknownNodeBinding` | `assistant-protocol` / `assistant-orchestrator/src/compile.rs` |
-| N4 | 前端 `RunStartDraft = Omit<WorkflowRunStartInputDto, "originConversationId">`，`startInputOf` 只填模板、幂等键、预算，`nodeConversations` 未填 | `src/features/orchestration/runForm.ts` |
-| N5 | 发起 run 时页面新建来源会话，命令只有 `template_id` / `provider_id` / `model_id` / `mode_id` 四个入参，`workspace_root` 写空串 | `src-tauri/src/cmd/orchestration/origin.rs`、`src/features/orchestration/orchestration.service.ts` |
-| N6 | `assemble_turn_tools(app, conversation_id, selection, mode_id)`：`selection = None` 时按会话 + 节点模式覆盖解析有效配置，再由同一份配置派生 `specs` 与策略执行器 | `src-tauri/src/adapters/tool_assembly.rs` |
-| N7 | 编排节点的 `assemble_turn_tools` 调用点固定传 `selection = None`，并随后以 `tool_config: None` 调 `start_turn`（工具集由装配结果给出） | `src-tauri/src/adapters/orchestration/host.rs` |
-| N8 | `resolve_effective_tool_config` 对 `mode_kind != "agent"` 恒返回契约缺省（`sandbox` / `none` / 空名单），与前端 `resolveConversationRoute` 同口径 | 同上；`src/chat/core/message/conversationLink.ts` |
-| N9 | `ConversationToolConfigDto` 已有 `maxToolTier` / `approvalLevel` / `enabledTools` / `disabledTools` / `approvalRules`；`ToolTierDto` 三值（序 `sandbox` < `os` < `external`，内部 `ToolTier` 已派生 `Ord`），`ApprovalLevelDto` 四值单调递增（`none` < `workspace_write` < `dangerous_only` < `all_os_tools`） | `assistant-protocol/src/agent.rs`、`assistant-tools/src/contract/trait.rs` |
-| N10 | `validate_workspace_root` 是工作区唯一校验入口（绝对路径 + `canonicalize` + 必须是目录），`pub(crate)` | `src-tauri/src/tool_setup.rs` |
-| N11 | 模板表与 run 台账均已持久化 `template_version`；无待补列 | `src-tauri/crates/assistant-storage/src/orchestration.rs` |
-| N12 | 模板保存的语义校验在 `TemplateStore::save` 与适配层 `from_save_input` 完成，失败以 `issues` 回传、不写库 | `src-tauri/src/cmd/orchestration/template.rs`、`src-tauri/src/adapters/orchestration/template.rs` |
-| N13 | `CompiledTurn` 派生 `Eq`，字段均为 `String` / `Option<String>` | `assistant-orchestrator/src/compile.rs` |
-| N14 | `ParamPanel` 全 props 进出、不读 store，改参数只回调 `onParams(patch)`；`setParams` 逐字段合并，显式 `null` 表示清空继承 | `src/features/orchestration/ParamPanel.tsx`、`draftOps.ts` |
-| N15 | `RunPanel` 自持表单 state，提交时回调 `onStart(draft)`；页面负责新建来源会话并派发命令 | `src/features/orchestration/RunPanel.tsx`、`OrchestrationPage.tsx` |
-| N16 | 工具目录取 `useToolCatalog(enabled)`（模块级缓存）；会话列表取 `chatService.listConversations()`；目录选择取 `workspaceService.chooseDir()`（只弹框、不写库） | `src/chat/tool/useToolCatalog.ts`、`src/services/chat/chatService.ts`、`src/services/desktop/workspaceService.ts` |
-| N17 | 编排域边界测试只禁 `features/observation` 与 `presets/*` 的依赖，未禁 `chat/core` 纯函数与数据 hook | `src/features/__tests__/orchestrationBoundary.test.ts` |
-| N18 | `TemplateStore::list` 逐行 `row_template` → `load_template`，版本门失败即整条命令 `Err`；底层 `store::list_templates` 返回未校验的原始行，可直接复用 | `assistant-orchestrator/src/template_store.rs`、`assistant-storage/src/orchestration.rs` |
-| N19 | 命令面只有 `list_workflow_templates` / `get_workflow_template` / `save_workflow_template`，无删除、无导出；`save` 是整行覆盖，没有独立改名入口；注册点在 `ipc.rs` | `src-tauri/src/cmd/orchestration/template.rs`、`src-tauri/src/ipc.rs` |
-| N20 | 前端首屏 `listTemplates()` 失败即 `setPageError` 进整页错误态；`loadTemplate` 失败同样进整页错误态 | `src/features/orchestration/OrchestrationPage.tsx` |
-| N21 | `TemplateStore::name` 对缺失模板行回 `None`；run 台账的 `template_id` 是 TEXT 弱引用、无外键，`templateName` 允许为 `null` | `assistant-orchestrator/src/template_store.rs`、`assistant-storage/src/orchestration.rs` |
-| N22 | 编排页工具栏是单行 `flex` 不换行，当前已含名称输入、模板下拉、run 下拉、状态、保存、放弃；右侧 `side` 面板固定为 `RunPanel` + `ParamPanel` 两块 | `src/features/orchestration/OrchestrationPage.tsx`、`orchestration.module.css` |
-| N23 | `OrchestrationPage.tsx` 现约 1100 行，同时承载模板会话、run 台账与事件订阅、run 控制、画布拖放、dock 布局、节点参数、issues 定位、视图投影八类变化原因；`TemplateStore` 现约 83 行，只承担模板读写 | `src/features/orchestration/OrchestrationPage.tsx`、`assistant-orchestrator/src/template_store.rs` |
+// 无
 
 ---
 
@@ -97,7 +72,7 @@
 - run 表单的节点会话绑定与来源会话工作区（§7）。
 - 三块新 UI 的归属、props 边界、继承态写法与 i18n（§8）。
 - 保存期校验的落点与错误形状（§9 / §11）。
-- 模板生命周期管理：列表按行容错、删除（§10，J15–J18），入口在编排页工具栏（M7）。
+- 模板生命周期管理及其界面：列表按行容错、删除、编排页工具栏「管理」入口、管理弹窗与首屏三态（§10 M1–M14，J15–J19）。
 - 代码结构：本波新增代码的落点与「先抽后加」纪律（§15，K1–K8）。
 
 ### 3.2 本规格不管什么
@@ -150,7 +125,7 @@
 | 编号 | 维度 | 规则 |
 |---|---|---|
 | C1 | 生效前提 | 先按会话（及节点模式覆盖）解析出有效配置；覆盖层在其后应用，永远不能成为「第一份配置」 |
-| C2 | 层级上限 | 覆盖有值 → 取 `min(有效值, 覆盖值)`（序 `sandbox < os < external`）；无值 → 有效值原样 |
+| C2 | 层级上限 | 覆盖有值 → 取 `min(有效值, 覆盖值)`（序 `sandbox < os < external`）；无值 → 有效值原样。界面不写该维度（U2 由白名单自动推理），字段保留给手写模板与后续需求 |
 | C3 | 审批级别 | 覆盖有值 → 取 `max(有效值, 覆盖值)`（序 `none < workspace_write < dangerous_only < all_os_tools`，值越大越严）；无值 → 有效值原样 |
 | C4 | 工具白名单 | 覆盖有值 → 取「有效名单 ∩ 覆盖名单」，保持有效名单的顺序；结果为空即「本节点无工具」；无值 → 有效名单原样 |
 | C5 | 不参与合成的字段 | `disabledTools` 与 `approvalRules` 原样取自有效配置，覆盖层不承载、不修改 |
@@ -194,9 +169,9 @@
 | 编号 | 约定 |
 |---|---|
 | U1 | 模板侧：`ParamPanel` 在 `turn` 节点下增加「工具装配」区，内容由新组件 `NodeToolOverrideSection.tsx` 渲染；`ParamPanel` 只透传 `toolOptions` 与 `onParams` |
-| U2 | 该区三个控件：层级上限（继承 + 三档）、审批级别（继承 + 四档）、工具白名单（开关 + 按 tier 分组的勾选列表）；白名单开关关闭即继承（不发 `enabledTools`） |
-| U3 | 继承态写 `null` 而非镜像值（T6）：单维度继承 → 该维度键为 `null`；三段全继承 → `toolOverride` 为 `null` |
-| U4 | 白名单候选集来自 `useToolCatalog`，按 `chat/core/toolConfig.ts` 的 `groupToolsByTier` 分组渲染；面板常驻一行「只能收紧」的说明（C7 / R2） |
+| U2 | 该区三个维度都不设「先开开关」的前置步骤：层级上限只读展示（由所选工具的最高层级自动推理，不写入模板）；审批级别下拉默认填充最宽档 `none`，选到默认档即回到继承；工具白名单列表默认不勾选，勾选即把本节点限制为所选工具，全部不勾选即「本节点无工具」（写空名单，不跟随会话），回到继承只能走「改为跟随会话」这一显式动作；继承态另给「不使用任何工具」一键入口，避免必须「先勾再取消」才能表达空名单 |
+| U3 | 继承态写 `null` 而非镜像值（T6）：单维度继承 → 该维度键为 `null`；三段全继承 → `toolOverride` 为 `null`。审批默认档与继承在合成上等价（C3 取更严、`none` 不改有效值），因此填充的默认值不改变任何节点的运行行为。白名单的空名单与继承**不等价**（C4 空交集 → 无工具），因此两种状态必须分开表达：空名单写 `[]`，继承写 `null`，互不折叠 |
+| U4 | 白名单候选集来自 `useToolCatalog`，按 `chat/core/toolConfig.ts` 的 `groupToolsByTier` 分组渲染，勾选列表常驻（无前置开关）；面板常驻一行「只会在会话当前配置上收紧」的说明与一行「勾选即限制、全部不勾选即没有工具」的说明（C7 / R2）；空名单时层级行以警示色显示「无工具」（C4 空交集） |
 | U5 | `setParams` 增 `toolOverride` 合并：`undefined` 保持原值、`null` 写回继承态、对象则整体替换；其余四字段合并规则不变（N14） |
 | U6 | 运行侧：`RunPanel` 在发起表单增加「节点会话」区，新组件 `NodeSessionBindingSection.tsx`；节点清单由页面以「turn 节点 id + 标题」注入，面板不读草稿 |
 | U7 | 运行侧：来源会话工作区由新组件 `RunWorkspacePicker.tsx` 渲染；目录选择通过页面注入的 `onPickWorkspace` 回调完成，面板不直接调服务（与 `RunPanel` 现有「命令只经页面」的纪律一致） |
@@ -218,9 +193,9 @@
 
 ---
 
-## 10 模板生命周期管理
+## 10 模板生命周期管理与其界面
 
-「拒载 v1」不是一句口号，它有一个必须兑现的后果清单（J18）：存量模板既然不能打开，就必须能被列出与删除。缺任一项，版本门一落地就是整页不可用（N18–N20）。删除是唯一的终态处置，本文不提供导出 / 备份（J17）。管理入口不另开页面，就落在编排页工具栏的「模板」下拉旁（M7），弹窗只做「打开 / 删除」两件事。
+「拒载 v1」不是一句口号，它有一个必须兑现的后果清单（J18）：存量模板既然不能打开，就必须能被列出与删除。缺任一项，版本门一落地就是整页不可用（N18–N20）。删除是唯一的终态处置，本文不提供导出 / 备份（J17）。管理界面是本规格的交付目标而非附带产物（J19）：入口不另开页面，落在编排页工具栏的「模板」下拉旁（M7），弹窗只做「打开 / 删除」两件事。
 
 | 编号 | 约定 |
 |---|---|
@@ -286,11 +261,11 @@
 | X9 | 节点会话绑定持久化进模板 | 绑定指向瞬时数据库状态（J11 / D1） |
 | X10 | 审批规则编辑入口 | 沿用 chat 侧设置（X2） |
 | X11 | 不兼容模板行的「只读查看」 | 免版本门的第二套读取路径会让版本门不再是唯一语义定位键 |
-| X12 | 模板重命名 / 复制 / 导入 / 批量清理 / 模板库管理页 | 变化原因是实体 CRUD 与文件交换，与节点配置语义无关；混入会让「版本不变性」与「实体生命周期」互相牵连，另立规格 |
+| X12 | 模板重命名 / 复制 / 导入 / 批量清理 / 模板库管理页 | 变化原因是实体 CRUD 与文件交换，与节点配置语义无关；混入会让「版本不变性」与「实体生命周期」互相牵连，另立规格。其中「模板库管理页」指**独立页面**，本规格的工具栏入口与管理弹窗（J19 / M7）不在其列 |
 | X13 | 原始导出 / 备份（含导出为文件下载、复制原始 JSON 到剪贴板） | 用户明确不提供；导出需要绕过版本门的读取路径（与 X11 同因），且会让「不兼容行只能删除」这一终态处置出现第二条分支 |
 | X14 | 删除回收站 / 软删 | 会留下第二类「已归档但仍打不开」的行（J16） |
 | X15 | 本波不做 `OrchestrationPage` 全量拆分 | run 台账、run 控制、画布拖放、dock 布局、节点参数、issues 定位、视图投影七块保持现状（K2）；一次重排会让功能改动与搬移混在一起，违反原则 §7 |
-| X16 | 不新建 `features/orchestration/` 子目录、不新建 `hooks/` 目录、不引入 barrel 重导出 | 编排域是单层扁平布局（K7）；为一次改动加深目录会让既有相对导入全部重写 |
+| X16 | 本波不做目录分组重排（不新建 `draft/` / `run/` / `panel/` 等子目录、不引入 barrel 重导出、不用 `components/` / `hooks/` / `utils/` 类型目录） | 分组本身是正确的（K7 已判定编排域过度扁平、方案见 K9），但分组是纯搬移重排，与功能改动混做违反原则 §7，且会让本波全部导入路径重写；按原则 §4.1 的纪律拆成独立波次执行，不并入本波 |
 
 ---
 
@@ -305,7 +280,7 @@
 | A5 | 解码：`toolOverride` 为非法 JSON 时 `LaunchError::InvalidInput`（单测） |
 | A6 | 绑定：`nodeConversations` 非空时对应节点用自己的会话、未绑定节点用来源会话（orchestrator 既有用例保持通过 + 前端 `startInputOf` 映射单测） |
 | A7 | 工作区：来源会话创建带合法路径时落库为 canonical 值；非法路径返回 `error.workspace_invalid` 且不建会话 |
-| A8 | UI：继承态下 `toolOverride` 为 `null`；勾选白名单后该键为非空对象且只含被勾项；节点会话与工作区改动只影响表单状态 |
+| A8 | UI：新建节点默认不勾选任何工具，`toolOverride` 为 `null`（只改审批默认档、只看层级展示同样为 `null`）；勾选后该键为非空对象且只含被勾项；勾满全部候选仍为显式名单；把已勾项全部取消后该键为非空对象且 `enabledTools` 为空数组（不回落 `null`）；「改为跟随会话」只清白名单维度；节点会话与工作区改动只影响表单状态 |
 | A9 | 门禁：`npm run typecheck` / `npm run lint` / `npm run test` / `npm run rust:gate` / `npm run i18n:index:check` 全通过 |
 | A10 | 列表容错：库内同时存在 v1 与 v2 模板时，`list_workflow_templates` 成功返回；v1 行 `compatible = false` 且 `incompatibleReason = "versionMismatch"`，v2 行 `compatible = true`；原始 JSON 损坏的行标 `"malformed"` 且计数为 `null` |
 | A11 | 删除：删除后该行不再出现在列表；关联 run 仍能列出且 `templateName` 为 `null`；重复删除返回 `workflow.template_not_found` |
@@ -313,6 +288,8 @@
 | A13 | 首屏：库内只有不兼容模板时，页面进入「无可打开模板」态而非错误态，「新建」与「管理」两个入口可用；下拉中不出现不兼容行，「管理」按钮显示不兼容数量角标 |
 | A14 | 代码结构：`useTemplateSession.ts` / `OrchestrationToolbar.tsx` / `TemplateManagerModal.tsx` / `template_compat.rs` 各自只对应一个变化原因（§15 K4–K6）；`OrchestrationPage.tsx` 本波不新增第三类职责，新增代码只落在抽出的接线处（K5） |
 | A15 | 提交：纯搬移提交与功能提交分开，搬移提交不改变任何行为与 props 语义（§15 K3 / K8） |
+| A16 | 管理弹窗：不兼容行操作列只有「删除」、兼容行有「打开」与「删除」；计数为 `null` 的行显示占位符而非 `0`；删除 `currentId` 后草稿回到首屏选择态；删除失败给出 F8 提示且弹窗不关闭（§10 M10–M11、J19） |
+| A17 | 目录形态：本波结束后 `src/features/orchestration/` 无新增子目录、无 `index.ts` barrel（域根平铺）；`K9` 分组方案的每个拟建子目录 ≥3 文件、按职责命名，且判定结论与原则 §4.1 的触发条件一致（登记可执行，非口号） |
 
 ---
 
@@ -322,24 +299,25 @@
 
 | 编号 | 约定 |
 |---|---|
-| K1 | 拆分判据唯一来源是 CODE-SPLIT-PRINCIPLE（§1 一个文件一个变化原因、§2 行数只作初筛、§7 禁止事项）；本节不设行数目标，行数也不进入验收 |
+| K1 | 拆分判据唯一来源是 CODE-SPLIT-PRINCIPLE（§1 一个文件一个变化原因、§2 行数只作初筛、§4.1 前端目录分组、§7 禁止事项）；本节不设行数目标，行数也不进入验收 |
 | K2 | `OrchestrationPage.tsx` 属「≥900 优先审查」档（原则 §2），但本波只拆**本波必然要改的两块**：模板会话与工具栏渲染。run 台账、run 控制、画布拖放、dock 布局、节点参数、issues 定位、视图投影七块原样保留，避免一次重排 |
 | K3 | 先抽后加：O0 的第一个提交是**纯搬移**，把模板会话与工具栏渲染从页面抽出为 `useTemplateSession.ts` 与 `OrchestrationToolbar.tsx`；第二个提交才加管理按钮、下拉过滤、弹窗接线。纯搬移不改任何行为、不改 props 语义、不改导出路径 |
 | K4 | `useTemplateSession.ts` 只承载模板列表 / 加载 / 切换 / 新建与草稿状态，不碰 run、不碰画布、不碰 dock；`OrchestrationToolbar.tsx` 只渲染工具栏、全 props 进出、不读 store（与 `ParamPanel` 同一纪律，N14） |
 | K5 | 新增的模板管理不再向页面追加第三类职责：`TemplateManagerModal.tsx` 承载表格与删除确认（M9–M11），页面只持有 `managerOpen` 开关与 `onDelete` / `onOpen` 派发 |
 | K6 | 后端：`TemplateStore` 增列表容错与删除后，兼容判定抽为叶子模块 `template_compat.rs`（纯函数：版本比对 + 原始 JSON 计数，不依赖 `store` / `validate`，属原则 §5「共享叶子下沉」）；`template_store.rs` 保留读写编排，新增方法不改变其职责 |
-| K7 | 扁平布局：不新建 `features/orchestration/` 子目录、不新建 `hooks/` 目录、不引入 barrel 重导出；新文件按职责命名（`useTemplateSession` / `OrchestrationToolbar` / `TemplateManagerModal`），与既有单层文件同列 |
+| K7 | 目录分组判定：`src/features/orchestration/` 现为域根平铺（约 20 个源文件，可划出草稿派生 / 运行态 / 编辑面板三组互不依赖职责，每组 ≥3 文件），已达原则 §4.1 的**过度扁平**触发条件，按职责收进子目录是正确处置。但分组是纯搬移重排，与本波功能混做违反原则 §7，故**本波不重排**：新增文件仍落域根，与既有平铺同列；分组另立独立波次（只改导入路径、无 barrel、域入口 `module.ts` 与 `orchestration.module.css` 留域根），方案见 K9 |
 | K8 | 提交纪律：纯搬移与语义改写分两次提交（原则 §7）；不借本波做全量重排、不改公开 props 语义、不为行数拆分 |
+| K9 | 分组方案（后续波次执行，本波只登记不实施）：`draft/` = `draft.ts` / `draftOps.ts` / `templateView.ts` / `cardKinds.ts` / `objects.ts` / `issues.ts` / `types.ts`；`run/` = `runForm.ts` / `RunPanel.tsx` / `overlay.ts` / `projection.ts` / `reconnect.ts` / `events.ts` / `orchestration.service.ts`；`panel/` = `ParamPanel.tsx` / `IssueList.tsx` / `NodeToolOverrideSection.tsx` / `NodeSessionBindingSection.tsx` / `RunWorkspacePicker.tsx`；域根保留 `OrchestrationPage.tsx` / `OrchestrationToolbar.tsx` / `TemplateManagerModal.tsx` / `useTemplateSession.ts` / `module.ts` / `orchestration.module.css`。每个子目录 ≥3 文件、按职责命名（不用 `components/` / `hooks/` / `utils/` 类型目录） |
 
 ---
 
 ## 16 实施顺序
 
-六批，前后依赖单向；每批可独立验证。
+五批，前后依赖单向；每批可独立验证。
 
 | 批次 | 范围 | 收口判据 |
 |---|---|---|
-| O0 模板管理出口 | M1–M14、§4 P11–P12、§14 A10 / A11 / A12 / A13 / A14 / A15、§15 K1–K8 | 纯搬移提交无行为差异；混合版本库下列表成功、删除可用、无导出入口；工具栏「管理」入口与弹窗可用；首屏不再整页报错；新文件各担单一职责 |
+| O0 模板管理出口与界面 | M1–M14、§4 P11–P12、§14 A10 / A11 / A12 / A13 / A14 / A15 / A16 / A17、§15 K1–K9、J19 | 纯搬移提交无行为差异；混合版本库下列表成功、删除可用、无导出入口；工具栏「管理」入口与弹窗可用且交互符合 M10–M11；首屏不再整页报错；新文件各担单一职责；目录仍为域根平铺且分组方案已登记（K9） |
 | O1 契约与内核 | P1–P7、V1–V4、前端 `params` 字面量补 `null`（`draftOps.ts` 与编排用例夹具）、§14 A1 / A2 | 版本门单测通过，`contract:check` 零 diff，`typecheck` 通过 |
 | O2 装配收紧 | C1–C8、S1–S7、§14 A3 / A4 / A5 | `tighten_tool_config` 单测全绿，无覆盖路径回归不变 |
 | O3 模板侧 UI | U1–U5、U10–U11、§14 A8（模板半边） | 参数面板可编辑覆盖，模板 JSON 形状符合 P5 |

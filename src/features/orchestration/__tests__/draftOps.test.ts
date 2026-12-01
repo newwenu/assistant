@@ -11,12 +11,17 @@ import { draftOf, type TemplateDraft } from "../draft";
 import {
   allowedConditionsOf,
   applyEditResult,
+  clearOverrideTools,
+  DEFAULT_APPROVAL_LEVEL,
   defaultConditionOf,
+  inferredTierOf,
   placeNode,
   setCondition,
   setGroup,
   setParams,
   setTitle,
+  withOverrideLevel,
+  withOverrideTools,
 } from "../draftOps";
 
 function nodeOf(
@@ -30,7 +35,13 @@ function nodeOf(
     title: "",
     params:
       kind === "turn"
-        ? { content: "", modeId: null, providerId: null, modelId: null }
+        ? {
+            content: "",
+            modeId: null,
+            providerId: null,
+            modelId: null,
+            toolOverride: null,
+          }
         : null,
     groupId,
   };
@@ -111,7 +122,7 @@ describe("placeNode", () => {
     });
   });
 
-  it("gives turn cards the four-field params and hitl cards none", () => {
+  it("gives turn cards the five-field params and hitl cards none", () => {
     const draft = draftWith([]);
     const turn = placeNode(draft, { kind: "turn", point: { x: 0, y: 0 } });
     expect(turn.spec.nodes[0].params).toEqual({
@@ -119,6 +130,7 @@ describe("placeNode", () => {
       modeId: null,
       providerId: null,
       modelId: null,
+      toolOverride: null,
     });
     const hitl = placeNode(draft, { kind: "hitl", point: { x: 0, y: 0 } });
     expect(hitl.spec.nodes[0].params).toBeNull();
@@ -337,6 +349,7 @@ describe("setParams", () => {
       modeId: null,
       providerId: null,
       modelId: null,
+      toolOverride: null,
     });
   });
 
@@ -349,6 +362,7 @@ describe("setParams", () => {
           modeId: "m1",
           providerId: "p1",
           modelId: "mo1",
+          toolOverride: null,
         },
       },
     ]);
@@ -361,6 +375,102 @@ describe("setParams", () => {
     const draft = draftWith([nodeOf("n1", "hitl")]);
     expect(setParams(draft, "n1", { content: "x" })).toBe(draft);
     expect(setParams(draft, "ghost", { content: "x" })).toBe(draft);
+  });
+});
+
+describe("节点工具覆盖（I90 §8 U2–U5 / A8）", () => {
+  it("keeps the inherit state as null when untouched", () => {
+    const draft = draftWith([nodeOf("n1")]);
+    const next = setParams(draft, "n1", { content: "总结" });
+    expect(next.spec.nodes[0].params?.toolOverride).toBeNull();
+  });
+
+  it("writes back null when the whole override returns to inherit", () => {
+    const draft = draftWith([
+      {
+        ...nodeOf("n1"),
+        params: {
+          content: "c",
+          modeId: null,
+          providerId: null,
+          modelId: null,
+          toolOverride: { approvalLevel: "all_os_tools" },
+        },
+      },
+    ]);
+    const next = setParams(draft, "n1", {
+      toolOverride: withOverrideLevel(
+        { approvalLevel: "all_os_tools" },
+        DEFAULT_APPROVAL_LEVEL,
+      ),
+    });
+    expect(next.spec.nodes[0].params?.toolOverride).toBeNull();
+  });
+
+  it("keeps only the checked tools and treats an empty list as no tools", () => {
+    const narrowed = withOverrideTools(null, ["read_file", "write_file"]);
+    expect(narrowed).toEqual({
+      maxToolTier: null,
+      approvalLevel: null,
+      enabledTools: ["read_file", "write_file"],
+    });
+
+    expect(withOverrideTools(narrowed, [])).toEqual({
+      maxToolTier: null,
+      approvalLevel: null,
+      enabledTools: [],
+    });
+
+    const draft = draftWith([nodeOf("n1")]);
+    const next = setParams(draft, "n1", { toolOverride: narrowed });
+    expect(next.spec.nodes[0].params?.toolOverride?.enabledTools).toEqual([
+      "read_file",
+      "write_file",
+    ]);
+  });
+
+  it("keeps an explicit list even when every candidate is checked", () => {
+    expect(withOverrideTools(null, ["search", "read_file"])).toEqual({
+      maxToolTier: null,
+      approvalLevel: null,
+      enabledTools: ["search", "read_file"],
+    });
+  });
+
+  it("clears the whitelist dimension alone when following the conversation again", () => {
+    const base = withOverrideTools(withOverrideLevel(null, "all_os_tools"), [
+      "read_file",
+    ]);
+    expect(clearOverrideTools(base)).toEqual({
+      maxToolTier: null,
+      approvalLevel: "all_os_tools",
+      enabledTools: null,
+    });
+    expect(clearOverrideTools(withOverrideTools(null, []))).toBeNull();
+  });
+
+  it("keeps the other dimensions when one dimension changes", () => {
+    const base = withOverrideTools(null, ["read_file"]);
+    const next = withOverrideLevel(base, "all_os_tools");
+    expect(next).toEqual({
+      maxToolTier: null,
+      approvalLevel: "all_os_tools",
+      enabledTools: ["read_file"],
+    });
+    expect(withOverrideTools(next, [])?.approvalLevel).toBe("all_os_tools");
+  });
+
+  it("infers the tier ceiling from the selected tools", () => {
+    const tools = [
+      { id: "read", tier: "sandbox" },
+      { id: "run", tier: "os" },
+      { id: "fetch", tier: "external" },
+    ] as const;
+    expect(inferredTierOf(null, tools)).toBeNull();
+    expect(inferredTierOf([], tools)).toBeNull();
+    expect(inferredTierOf(["read"], tools)).toBe("sandbox");
+    expect(inferredTierOf(["read", "run"], tools)).toBe("os");
+    expect(inferredTierOf(["read", "fetch", "gone"], tools)).toBe("external");
   });
 });
 

@@ -42,7 +42,8 @@ export type DraftAction =
   | { type: "saveOk"; template: WorkflowTemplateDto }
   | { type: "saveIssues"; issues: readonly WorkflowValidationIssueDto[] }
   | { type: "saveFail"; error: string }
-  | { type: "discard" };
+  | { type: "discard" }
+  | { type: "unload" };
 
 export const EMPTY_DRAFT_STATE: DraftState = {
   status: "loading",
@@ -135,6 +136,10 @@ export function draftReducer(
         issues: [],
         error: null,
       };
+    }
+    case "unload": {
+      // 当前模板被删除、或库内已无可打开模板：草稿回到首屏选择态（I90 §10 M11–M12）。
+      return EMPTY_DRAFT_STATE;
     }
   }
 }

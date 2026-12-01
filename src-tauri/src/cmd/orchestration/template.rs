@@ -64,8 +64,21 @@ fn storage_failure() -> CommandErrorDto {
 pub fn list_workflow_templates(
     app: AppHandle,
 ) -> Result<Vec<WorkflowTemplateSummaryDto>, CommandErrorDto> {
-    let templates = store(&app)?.list().map_err(template_error)?;
-    Ok(templates.iter().map(to_summary_dto).collect())
+    // 列表容错（I90 §10 M1）：逐行判定兼容性，单行坏掉不得中断整表。
+    let summaries = store(&app)?.list_summaries().map_err(template_error)?;
+    Ok(summaries.iter().map(to_summary_dto).collect())
+}
+
+/// 删除模板（I90 §10 M4–M6）：硬删、不级联 run 台账；目标不存在即 `workflow.template_not_found`。
+#[command]
+pub fn delete_workflow_template(app: AppHandle, id: String) -> Result<(), CommandErrorDto> {
+    if id.trim().is_empty() {
+        return Err(reject("workflow.template_id_required"));
+    }
+    if !store(&app)?.delete(&id).map_err(template_error)? {
+        return Err(reject("workflow.template_not_found"));
+    }
+    Ok(())
 }
 
 #[command]

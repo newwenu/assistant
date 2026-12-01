@@ -12,6 +12,9 @@ const ORCH_CSS = readRepoFile(
 const ORCH_PAGE = readRepoFile(
   "src/features/orchestration/OrchestrationPage.tsx",
 );
+const ORCH_TOOLBAR = readRepoFile(
+  "src/features/orchestration/OrchestrationToolbar.tsx",
+);
 const VIEW_PREFS = readRepoFile("src/features/dock/viewPrefs.ts");
 const VIEWPORT = readRepoFile("src/features/canvas/CanvasViewport.tsx");
 const ORCH_I18N = readRepoFile("src/i18n/locales/zh-CN/orch.json");
@@ -359,7 +362,7 @@ describe("视图菜单与视图记忆（P8）", () => {
   });
 
   it("工具栏有视图菜单：记忆开关 + 恢复默认", () => {
-    expect(ORCH_PAGE).toContain("<Dropdown");
+    expect(ORCH_TOOLBAR).toContain("<Dropdown");
     expect(ORCH_PAGE).toContain(
       '{ key: "remember", label: t("orch.view.remember") }',
     );

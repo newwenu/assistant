@@ -1,5 +1,6 @@
 import type { CanvasBox } from "../canvas/types";
 import type { I18nPath } from "@/i18n";
+import type { TurnNodeToolOverrideDto } from "@/types/protocol.contract";
 
 /**
  * 编排层的只读视图类型（I69d §1.3）。
@@ -16,6 +17,7 @@ export interface TurnNodeParams {
   modeId: string | null;
   providerId: string | null;
   modelId: string | null;
+  toolOverride?: TurnNodeToolOverrideDto | null;
 }
 
 /** `kind` 保持 `string`：闭集外的值必须能进入降级路径而不崩（I69d §3.3 / OC2）。 */

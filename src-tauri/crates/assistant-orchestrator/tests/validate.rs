@@ -20,6 +20,7 @@ fn turn_node(id: &str) -> WorkflowNode {
             mode_id: None,
             provider_id: None,
             model_id: None,
+            tool_override: None,
         }),
         group_id: None,
     }
@@ -370,7 +371,7 @@ fn a11_unknown_node_kind_is_rejected_not_dowgraded() {
 fn a32_load_rejects_version_mismatch() {
     let spec = r#"{"nodes":[{"id":"a","kind":"turn","title":"a","params":{"content":"x"},"groupId":null}],"edges":[],"groups":[]}"#;
 
-    for version in [0_i64, 2, 99] {
+    for version in [0_i64, 1, 3, 99] {
         let err = load_template("tpl", "tpl", version, spec, "{}").expect_err("版本不等应拒绝加载");
         let LoadError::VersionMismatch { found, expected } = err else {
             panic!("应报版本不等，实际: {err}");

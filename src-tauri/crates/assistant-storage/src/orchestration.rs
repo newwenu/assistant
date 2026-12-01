@@ -189,6 +189,15 @@ pub fn list_templates(conn: &Connection) -> Result<Vec<TemplateRow>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// 硬删模板行（I90 §10 M5）：只删模板本身，不级联 `workflow_runs` / `workflow_node_runs`；
+/// 返回是否确有行被删除，供命令区分「不存在」与「已删除」。
+pub fn delete_template(conn: &Connection, id: &str) -> Result<bool, String> {
+    let affected = conn
+        .execute("DELETE FROM workflow_templates WHERE id = ?1", params![id])
+        .map_err(|e| e.to_string())?;
+    Ok(affected > 0)
+}
+
 /// 幂等发起落库：同一 `(template_id, origin_conversation_id, client_run_key)` 已存在时
 /// 返回既有行、不插入；`client_run_key = NULL` 不参与唯一键（允许并发多 run，§8.3）。
 pub fn create_run(conn: &Connection, row: &RunRow) -> Result<RunRow, String> {

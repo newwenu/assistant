@@ -25,10 +25,16 @@ pub async fn send_agent_message(
 ) -> Result<(), CommandErrorDto> {
     // 缺省配置即 deny-by-default：空白名单 → 空工具集，模型看不到任何工具。
     // 装配入口唯一（`assemble_turn_tools`），编排节点走同一实现。
+    // 手动发送不传节点覆盖：配置由前端整份下发（I90 §6 S1 / J4）。
     let tool_config = args.tool_config.clone().unwrap_or_default();
-    let assembled =
-        crate::adapters::assemble_turn_tools(&app, &conversation_id, Some(&tool_config), None)
-            .await?;
+    let assembled = crate::adapters::assemble_turn_tools(
+        &app,
+        &conversation_id,
+        Some(&tool_config),
+        None,
+        None,
+    )
+    .await?;
 
     let spec = agent_turn_spec_with_tools(assembled.specs);
     // 普通发送不挂 tap：零行为变化，归属键仅编排层需要。

@@ -2,6 +2,7 @@ import { Input, Select } from "antd";
 import { useTranslation } from "react-i18next";
 import type { I18nPath } from "@/i18n";
 import type {
+  ToolDescriptorDto,
   TurnNodeParamsDto,
   WorkflowEdgeConditionDto,
   WorkflowEdgeDto,
@@ -9,6 +10,7 @@ import type {
   WorkflowNodeKindDto,
 } from "@/types/protocol.contract";
 import { allowedConditionsOf } from "./draftOps";
+import { NodeToolOverrideSection } from "./NodeToolOverrideSection";
 import styles from "./orchestration.module.css";
 
 const { TextArea } = Input;
@@ -28,6 +30,8 @@ export interface ParamPanelProps {
   modeOptions: readonly ParamOption[];
   providerOptions: readonly ParamOption[];
   modelOptions: readonly ParamOption[];
+  /** 工具目录：由页面注入，面板只透传给覆盖区（U1 / U4）。 */
+  toolOptions: readonly ToolDescriptorDto[];
   disabled: boolean;
   onTitle: (title: string) => void;
   onParams: (patch: Partial<TurnNodeParamsDto>) => void;
@@ -51,6 +55,7 @@ export function ParamPanel({
   modeOptions,
   providerOptions,
   modelOptions,
+  toolOptions,
   disabled,
   onTitle,
   onParams,
@@ -159,6 +164,13 @@ export function ParamPanel({
             aria-label={t("orch.panel.model")}
             options={[...modelOptions]}
             onChange={(value?: string) => onParams({ modelId: value ?? null })}
+          />
+
+          <NodeToolOverrideSection
+            value={params.toolOverride ?? null}
+            tools={toolOptions}
+            disabled={disabled}
+            onChange={(toolOverride) => onParams({ toolOverride })}
           />
         </>
       )}

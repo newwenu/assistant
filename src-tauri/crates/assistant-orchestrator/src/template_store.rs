@@ -5,6 +5,7 @@ use assistant_storage::orchestration as store;
 use assistant_storage::orchestration::{SharedConn, TemplateRow};
 
 use crate::model::WorkflowTemplate;
+use crate::template_compat::{summarize, TemplateSummary};
 use crate::validate::{load_template, validate, LoadError, ValidateError};
 
 #[derive(Debug, Clone, thiserror::Error)]
@@ -36,6 +37,20 @@ impl TemplateStore {
         let rows =
             store::with_conn(&self.conn, store::list_templates).map_err(TemplateError::Backend)?;
         rows.iter().map(row_template).collect()
+    }
+
+    /// 列表容错入口（I90 §10 M1）：直接取原始行、逐行判定兼容性，不反序列化整份模板；
+    /// 单行版本不等或 JSON 损坏只标记该行，不得中断整表（J15）。
+    pub fn list_summaries(&self) -> Result<Vec<TemplateSummary>, TemplateError> {
+        let rows =
+            store::with_conn(&self.conn, store::list_templates).map_err(TemplateError::Backend)?;
+        Ok(rows.iter().map(summarize).collect())
+    }
+
+    /// 删除（I90 §10 M5）：硬删，只删模板行，不级联 run 台账；`false` 表示目标不存在。
+    pub fn delete(&self, id: &str) -> Result<bool, TemplateError> {
+        store::with_conn(&self.conn, |conn| store::delete_template(conn, id))
+            .map_err(TemplateError::Backend)
     }
 
     /// 只读模板名（run 概览的 `templateName` join）：不反序列化、不校验，

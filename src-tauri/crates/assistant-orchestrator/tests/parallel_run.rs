@@ -9,7 +9,7 @@ use std::time::Duration;
 use assistant_orchestrator::{
     EdgeCondition, LaunchError, LaunchTurnSpec, MemoryLedger, NodeKind, NodeRunState, Orchestrator,
     RunHost, RunStartInput, RunState, StartedTurn, TurnNodeParams, TurnStatusTap, TurnTap,
-    WorkflowEdge, WorkflowLayout, WorkflowNode, WorkflowTemplate,
+    WorkflowEdge, WorkflowLayout, WorkflowNode, WorkflowTemplate, SCHEMA_VERSION,
 };
 
 /// 延迟宿主：发起后立即返回归属键，到点再回调终态，用来观测真实并行重叠。
@@ -199,6 +199,7 @@ fn node(id: &str, content: &str) -> WorkflowNode {
             mode_id: None,
             provider_id: None,
             model_id: None,
+            tool_override: None,
         }),
         group_id: None,
     }
@@ -217,7 +218,7 @@ fn template(nodes: Vec<WorkflowNode>, edges: Vec<WorkflowEdge>) -> WorkflowTempl
     WorkflowTemplate {
         id: "tpl".to_string(),
         name: "parallel".to_string(),
-        version: 1,
+        version: SCHEMA_VERSION,
         nodes,
         edges,
         groups: Vec::new(),

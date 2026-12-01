@@ -712,7 +712,12 @@ export type ToolResultCompactDto = { head: string, truncated: TruncatedDto | nul
 export type ToolTierDto = "sandbox" | "os" | "external";
 export type TruncatedDto = { unit: TruncatedUnitDto, returned: number | null, total: number | null, };
 export type TruncatedUnitDto = "lines" | "items" | "bytes" | "unknown";
-export type TurnNodeParamsDto = { content: string, modeId: string | null, providerId: string | null, modelId: string | null, };
+export type TurnNodeParamsDto = { content: string, modeId: string | null, providerId: string | null, modelId: string | null, 
+/**
+ * 继承态写 `null`（P4 / P5）；与同结构另外四字段一致，前端声明为必填可空。
+ */
+toolOverride: TurnNodeToolOverrideDto | null, };
+export type TurnNodeToolOverrideDto = { maxToolTier?: ToolTierDto | null, approvalLevel?: ApprovalLevelDto | null, enabledTools?: Array<string> | null, };
 export type TurnPhaseDto = "starting" | "compacting" | "thinking" | "streaming" | "toolCalling" | "awaitingApproval" | "finalizing";
 export type WindowModeChangedPayloadDto = { mode: WindowModeDto, };
 export type WindowModeDto = "normal" | "mini";
@@ -735,9 +740,10 @@ export type WorkflowRunStartInputDto = { templateId: string, originConversationI
 export type WorkflowRunStateDto = "pending" | "running" | "waiting" | "finished" | "failed" | "cancelled" | "orphaned";
 export type WorkflowSpecDto = { nodes: Array<WorkflowNodeDto>, edges: Array<WorkflowEdgeDto>, groups: Array<WorkflowGroupDto>, };
 export type WorkflowTemplateDto = { id: string, name: string, version: number, spec: WorkflowSpecDto, layout: WorkflowLayoutDto, };
+export type WorkflowTemplateIncompatibilityDto = "versionMismatch" | "malformed";
 export type WorkflowTemplateSaveInputDto = { id: string, name: string, spec: WorkflowSpecDto, layout: WorkflowLayoutDto, };
 export type WorkflowTemplateSaveResultDto = { template: WorkflowTemplateDto | null, issues: Array<WorkflowValidationIssueDto>, };
-export type WorkflowTemplateSummaryDto = { id: string, name: string, version: number, nodeCount: number, edgeCount: number, };
+export type WorkflowTemplateSummaryDto = { id: string, name: string, version: number, nodeCount: number | null, edgeCount: number | null, compatible: boolean, incompatibleReason: WorkflowTemplateIncompatibilityDto | null, };
 export type WorkflowTokenUsageDto = { promptTokens: number, completionTokens: number, totalTokens: number, };
 export type WorkflowValidationIssueDto = { kind: WorkflowValidationIssueKindDto, nodeId: string | null, edgeId: string | null, groupId: string | null, message: string, };
 export type WorkflowValidationIssueKindDto = "duplicateId" | "danglingEdge" | "cycle" | "missingRequiredParams" | "unknownNodeKind" | "conditionKindMismatch" | "groupReferencesUnknownNode" | "emptyGroup" | "duplicateGroup" | "nodeInMultipleGroups";

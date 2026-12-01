@@ -26,6 +26,7 @@ export const commandGroups = {
     "delete_mcp_server",
     "delete_message_persist",
     "delete_provider",
+    "delete_workflow_template",
     "duplicate_conversation",
     "expand_orb_panel",
     "export_conversation",

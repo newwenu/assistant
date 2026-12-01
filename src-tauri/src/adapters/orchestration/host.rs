@@ -12,7 +12,9 @@ use assistant_orchestrator::{
 use assistant_providers::types::ContentBlock;
 use tauri::{AppHandle, Manager};
 
-use crate::protocol::{CommandErrorCodeDto, CommandErrorDto, SendChatMessageArgsDto};
+use crate::protocol::{
+    CommandErrorCodeDto, CommandErrorDto, SendChatMessageArgsDto, TurnNodeToolOverrideDto,
+};
 
 /// 编排节点的 `content` 是纯文本常量（I69b §2.1），而 `start_turn` 的入参是
 /// ContentBlock JSON 数组；包装只在宿主适配层做一次，编排层仍只见纯文本。
@@ -21,6 +23,24 @@ fn text_content_json(text: &str) -> Result<String, LaunchError> {
         text: text.to_string(),
     }])
     .map_err(|_| LaunchError::InvalidInput)
+}
+
+/// 节点工具覆盖的解码点（I90 §6 S4）：全仓唯一，编排层只搬运不透明 JSON。
+///
+/// 解码失败即 `InvalidInput`，不静默丢弃覆盖——丢弃会让「模板写着收紧」与
+/// 「实际装配」分叉，且同一模板每次 run 都在同一节点上失败（F7）。
+fn decode_tool_override(
+    value: Option<&serde_json::Value>,
+) -> Result<Option<TurnNodeToolOverrideDto>, LaunchError> {
+    match value {
+        Some(value) => serde_json::from_value::<TurnNodeToolOverrideDto>(value.clone())
+            .map(Some)
+            .map_err(|e| {
+                log::warn!("节点工具覆盖解码失败: {e}");
+                LaunchError::InvalidInput
+            }),
+        None => Ok(None),
+    }
 }
 
 /// 事件旁路：先把事件原样转发给内核既有 sink，再通知 tap。
@@ -140,6 +160,8 @@ impl RunHost for TauriRunHost {
             .provider_id
             .or(row.provider_id.clone())
             .ok_or(LaunchError::InvalidInput)?;
+        // 解码点唯一在宿主（I90 §6 S4）：失败即拒绝发起，不静默丢弃覆盖。
+        let overlay = decode_tool_override(spec.tool_override.as_ref())?;
 
         let args = SendChatMessageArgsDto {
             content: text_content_json(&spec.content)?,
@@ -158,6 +180,7 @@ impl RunHost for TauriRunHost {
             &spec.conversation_id,
             None,
             spec.mode_id.as_deref(),
+            overlay.as_ref(),
         )
         .await
         .map_err(map_launch_error)?;
@@ -220,5 +243,49 @@ mod tests {
             ContentBlock::Text { text } => assert_eq!(text, raw),
             other => panic!("期望 text 块，实得 {other:?}"),
         }
+    }
+
+    /// A5：缺省覆盖解码为 `None`，编排节点按有效配置原样装配。
+    #[test]
+    fn missing_override_decodes_to_none() {
+        assert_eq!(decode_tool_override(None).expect("无覆盖应合法"), None);
+    }
+
+    /// A5：合法覆盖被解码为三段（不透明 JSON 只在此处解释，I90 §6 S4）。
+    #[test]
+    fn valid_override_decodes_into_three_fields() {
+        let value = serde_json::json!({
+            "maxToolTier": "os",
+            "approvalLevel": "dangerous_only",
+            "enabledTools": ["read_file"],
+        });
+        let overlay = decode_tool_override(Some(&value))
+            .expect("合法覆盖应可解码")
+            .expect("应有覆盖");
+        assert_eq!(
+            overlay.max_tool_tier,
+            Some(crate::protocol::ToolTierDto::Os)
+        );
+        assert_eq!(
+            overlay.approval_level,
+            Some(crate::protocol::ApprovalLevelDto::DangerousOnly)
+        );
+        assert_eq!(overlay.enabled_tools, Some(vec!["read_file".to_string()]));
+    }
+
+    /// A5：非法覆盖（未知键 / 非法枚举值）即 `InvalidInput`，不静默丢弃。
+    #[test]
+    fn invalid_override_is_rejected_as_invalid_input() {
+        let unknown_key = serde_json::json!({ "disabledTools": ["run_shell"] });
+        assert!(matches!(
+            decode_tool_override(Some(&unknown_key)),
+            Err(LaunchError::InvalidInput)
+        ));
+
+        let bad_tier = serde_json::json!({ "maxToolTier": "network" });
+        assert!(matches!(
+            decode_tool_override(Some(&bad_tier)),
+            Err(LaunchError::InvalidInput)
+        ));
     }
 }

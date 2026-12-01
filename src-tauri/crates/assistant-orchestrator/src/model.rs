@@ -7,7 +7,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 /// 模板 schema 版本；`WorkflowTemplate::version` 必须与之相等才可加载（§6.2 第 8 条 / D22）。
-pub const SCHEMA_VERSION: i64 = 1;
+/// I90 §4 P1：升为 2（节点级工具覆盖进 schema），v1 一律 `VersionMismatch` 拒载。
+pub const SCHEMA_VERSION: i64 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,13 +44,18 @@ pub enum NodeKind {
 }
 
 /// turn 节点参数：只接受常量，不接受对上游输出的引用（D11）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// `tool_override` 是不透明 JSON（I90 §4 P7）：编排层只转发、不解码，
+/// 解码点唯一落在宿主的装配入口。因 `Value` 只有 `PartialEq`，本结构不再 derive `Eq`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnNodeParams {
     pub content: String,
     pub mode_id: Option<String>,
     pub provider_id: Option<String>,
     pub model_id: Option<String>,
+    /// 键缺失同样归 `None`（继承），兼容手写模板（I90 §4 P5）。
+    pub tool_override: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

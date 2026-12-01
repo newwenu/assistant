@@ -12,6 +12,7 @@ mod reconcile;
 mod run;
 mod schedule;
 mod tap;
+mod template_compat;
 mod template_store;
 mod transition;
 mod validate;
@@ -28,6 +29,7 @@ pub use orchestrator::{Orchestrator, RunBudgets, RunStartInput};
 pub use port::{LaunchError, LaunchTurnSpec, RunHost, StartedTurn, TurnStatusTap, TurnTap};
 pub use run::{transition_node, transition_run, NodeRunState, RunState};
 pub use schedule::{admit, edge_holds, plan, ReadySet, Slot, Verdict};
+pub use template_compat::{TemplateIncompatibility, TemplateSummary};
 pub use template_store::{TemplateError, TemplateStore};
 pub use validate::{
     load_template, validate, LoadError, ValidateError, ValidateErrorKind, VALIDATE_ERROR_KINDS,

@@ -44,6 +44,16 @@ export interface RunFormState extends RunBudgetFields {
   templateId: string;
   /** 前端生成，同一表单重复提交复用同一键（§4.5）；成功后换新键。 */
   clientRunKey: string;
+  /**
+   * 节点会话绑定（I90 §7 D1）：键为 `turn` 节点 id、值为既有会话 id；
+   * 空映射即「无绑定」，下发时按 D3 归一成 `null`。绑定是 run 级事实，不写进模板。
+   */
+  nodeConversations: Readonly<Record<string, string>>;
+  /**
+   * 来源会话工作区（I90 §7 D6）：`null` 即未配置；空串同样按未配置处理。
+   * 它不进 `RunStartDraft`，由页面在建来源会话时单独传（U8）。
+   */
+  originWorkspaceRoot: string | null;
 }
 
 /**
@@ -57,6 +67,8 @@ export function createRunForm(
   return {
     templateId,
     clientRunKey,
+    nodeConversations: {},
+    originWorkspaceRoot: null,
     ...DEFAULT_BUDGET_FIELDS,
   };
 }
@@ -69,11 +81,70 @@ export function renewRunFormKey(
   return { ...form, clientRunKey };
 }
 
+/** 可改字段：幂等键只由 `renewRunFormKey` 换，表单不能顺手改它。 */
+export type RunFormPatch = Partial<RunBudgetFields> &
+  Partial<
+    Pick<
+      RunFormState,
+      "templateId" | "nodeConversations" | "originWorkspaceRoot"
+    >
+  >;
+
 export function withRunFormFields(
   form: RunFormState,
-  patch: Partial<RunBudgetFields> & Partial<Pick<RunFormState, "templateId">>,
+  patch: RunFormPatch,
 ): RunFormState {
   return { ...form, ...patch };
+}
+
+/**
+ * 绑定 / 解绑单个节点（I90 §7 D4）：`null` 即解绑，回落到来源会话。
+ * 只改表单状态，不调命令、不写模板。
+ */
+export function withNodeBinding(
+  form: RunFormState,
+  nodeId: string,
+  conversationId: string | null,
+): RunFormState {
+  const next: Record<string, string> = { ...form.nodeConversations };
+  if (conversationId === null) {
+    delete next[nodeId];
+  } else {
+    next[nodeId] = conversationId;
+  }
+  return { ...form, nodeConversations: next };
+}
+
+/** 重复绑定分组（I90 §7 D5）：同一会话被 ≥ 2 个节点绑定时给出警告，但仍允许提交。 */
+export interface DuplicateBinding {
+  conversationId: string;
+  nodeIds: readonly string[];
+}
+
+export function duplicateBindingsOf(form: RunFormState): DuplicateBinding[] {
+  const groups = new Map<string, string[]>();
+  for (const [nodeId, conversationId] of Object.entries(
+    form.nodeConversations,
+  )) {
+    const list = groups.get(conversationId);
+    if (list === undefined) {
+      groups.set(conversationId, [nodeId]);
+    } else {
+      list.push(nodeId);
+    }
+  }
+  const duplicates: DuplicateBinding[] = [];
+  for (const [conversationId, nodeIds] of groups) {
+    if (nodeIds.length > 1) duplicates.push({ conversationId, nodeIds });
+  }
+  return duplicates;
+}
+
+/** 来源会话工作区归一（I90 §7 D6）：空白一律视为未配置，不下发空串。 */
+export function originWorkspaceOf(form: RunFormState): string | null {
+  const root = form.originWorkspaceRoot;
+  if (root === null || root.trim() === "") return null;
+  return root;
 }
 
 export type BudgetFieldParse =
@@ -160,8 +231,21 @@ export function startInputOf(form: RunFormState): StartAttempt {
       templateId: form.templateId,
       clientRunKey: form.clientRunKey,
       budgets: budget.budgets,
+      nodeConversations: nodeConversationsOf(form),
     },
   };
+}
+
+/**
+ * 绑定映射下发形状（I90 §7 D3）：无绑定下发 `null` 而非空对象，
+ * 避免「空映射」与「未配置」两种形状并存。
+ */
+export function nodeConversationsOf(
+  form: RunFormState,
+): Record<string, string> | null {
+  const entries = Object.entries(form.nodeConversations);
+  if (entries.length === 0) return null;
+  return Object.fromEntries(entries);
 }
 
 export interface BudgetSummary {

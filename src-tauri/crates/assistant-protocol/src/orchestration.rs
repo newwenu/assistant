@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::agent::{ApprovalLevelDto, ToolTierDto};
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum WorkflowNodeKindDto {
@@ -92,6 +94,19 @@ pub struct WorkflowTokenUsageDto {
     pub total_tokens: i64,
 }
 
+/// 节点级工具覆盖（I90 §4 P2–P3）：输入 DTO，三段均可缺省，缺省即继承；
+/// 未知键在命令反序列化阶段即被拒（P9），不做宽松忽略。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TurnNodeToolOverrideDto {
+    #[ts(optional = nullable)]
+    pub max_tool_tier: Option<ToolTierDto>,
+    #[ts(optional = nullable)]
+    pub approval_level: Option<ApprovalLevelDto>,
+    #[ts(optional = nullable)]
+    pub enabled_tools: Option<Vec<String>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnNodeParamsDto {
@@ -99,6 +114,8 @@ pub struct TurnNodeParamsDto {
     pub mode_id: Option<String>,
     pub provider_id: Option<String>,
     pub model_id: Option<String>,
+    /// 继承态写 `null`（P4 / P5）；与同结构另外四字段一致，前端声明为必填可空。
+    pub tool_override: Option<TurnNodeToolOverrideDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -184,8 +201,18 @@ pub struct WorkflowTemplateSummaryDto {
     pub id: String,
     pub name: String,
     pub version: i64,
-    pub node_count: i64,
-    pub edge_count: i64,
+    pub node_count: Option<i64>,
+    pub edge_count: Option<i64>,
+    pub compatible: bool,
+    pub incompatible_reason: Option<WorkflowTemplateIncompatibilityDto>,
+}
+
+/// 不兼容原因（I90 §10 M2）：三值闭集的非兼容两项；兼容行的 `incompatibleReason` 为 `null`。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum WorkflowTemplateIncompatibilityDto {
+    VersionMismatch,
+    Malformed,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

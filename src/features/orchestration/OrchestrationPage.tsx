@@ -1,15 +1,7 @@
-import { App, Button, Dropdown, Empty, Input, Select, Spin } from "antd";
+import { App, Button, Empty, Spin } from "antd";
 import type { MenuProps } from "antd";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { I18nPath } from "@/i18n";
 import type {
   CanvasBox,
   CanvasLabelView,
@@ -61,15 +53,12 @@ import type {
   WorkflowRunDto,
   WorkflowRunEventDto,
   WorkflowSpecDto,
-  WorkflowTemplateSummaryDto,
 } from "@/types/protocol.contract";
 import { orchestrationService } from "./orchestration.service";
-import {
-  EMPTY_DRAFT_STATE,
-  draftReducer,
-  isEditingLocked,
-  type DraftStatus,
-} from "./draft";
+import { errorMessageOf, useTemplateSession } from "./useTemplateSession";
+import { OrchestrationToolbar } from "./OrchestrationToolbar";
+import { TemplateManagerModal } from "./TemplateManagerModal";
+import { isEditingLocked } from "./draft";
 import { viewOfTemplate } from "./templateView";
 import {
   applyEditResult,
@@ -79,7 +68,12 @@ import {
   setTitle,
 } from "./draftOps";
 import { orchPaletteItemsOf } from "./cardKinds";
+import { chatService } from "@/services/chat/chatService";
+import { workspaceService } from "@/services/desktop/workspaceService";
+import type { Conversation } from "@/chat/core/chatTypes";
+import type { BindableNode } from "./NodeSessionBindingSection";
 import { ParamPanel, type ParamOption } from "./ParamPanel";
+import { useToolCatalog } from "@/chat/tool/useToolCatalog";
 import { IssueList } from "./IssueList";
 import {
   emptyIssueMarks,
@@ -90,7 +84,7 @@ import {
 import { eventLevelOf } from "./projection";
 import { reconcileRun, reconnectRun, syncRunView } from "./reconnect";
 import { subscribeWorkflowRunEvents } from "./events";
-import { RUN_STATE_KEYS, type RunStartDraft } from "./runForm";
+import type { RunStartDraft } from "./runForm";
 import { RunPanel, type GateTarget } from "./RunPanel";
 import {
   EMPTY_OVERLAY_STATE,
@@ -101,14 +95,6 @@ import {
   overlayOf,
 } from "./overlay";
 import styles from "./orchestration.module.css";
-
-const STATUS_KEYS: Record<DraftStatus, I18nPath> = {
-  loading: "orch.toolbar.status.loading",
-  clean: "orch.toolbar.status.clean",
-  dirty: "orch.toolbar.status.dirty",
-  saving: "orch.toolbar.status.saving",
-  invalid: "orch.toolbar.status.invalid",
-};
 
 const EMPTY_PHASES: ReadonlyMap<string, EdgePhase> = new Map();
 
@@ -215,25 +201,6 @@ function hitDockArea(
 
 const log = createLogger("orchestrationPage");
 
-/** 命令错误只取 `message`（后端已本地化）；非对象错误退回字符串形式。 */
-function errorMessageOf(error: unknown): string {
-  if (typeof error === "object" && error !== null) {
-    const message = (error as { message?: unknown }).message;
-    if (typeof message === "string" && message !== "") return message;
-  }
-  return String(error);
-}
-
-/** 新模板的空 spec / layout（§3.7）：每次新建都现造一份，避免共享可变数组。 */
-function emptyTemplateOf(id: string, name: string) {
-  return {
-    id,
-    name,
-    spec: { nodes: [], edges: [], groups: [] },
-    layout: { positions: {} },
-  };
-}
-
 /**
  * 汇总列表点击后的定位盒（§3.6）：节点取卡片盒、边取两端中点、分组取标签盒。
  * 目标在视图里不存在（如悬空成员指向的节点）时返回 `null`，只保留列表项。
@@ -286,17 +253,12 @@ function issueTargetBoxOf(
  */
 export function OrchestrationPage() {
   const { t } = useTranslation();
-  const { message, modal } = App.useApp();
-  const [state, dispatch] = useReducer(draftReducer, EMPTY_DRAFT_STATE);
-  const [templates, setTemplates] = useState<
-    WorkflowTemplateSummaryDto[] | null
-  >(null);
+  const { message } = App.useApp();
   const [runs, setRuns] = useState<WorkflowRunDto[] | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [overlayState, setOverlayState] = useState(EMPTY_OVERLAY_STATE);
   const [drifted, setDrifted] = useState(false);
   const [runBusy, setRunBusy] = useState(false);
-  const [pageError, setPageError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** 已定位的校验项：再点同一项即取消选中，避免「选了没法退」。 */
   const [activeIssueKeyState, setActiveIssueKey] = useState<string | null>(
@@ -360,6 +322,40 @@ export function OrchestrationPage() {
   /** 恢复默认视图的令牌：变化即让画布回到基线视口（I89 J24 / A19）。 */
   const [viewReset, setViewReset] = useState<{ token: number } | null>(null);
 
+  /** 模板会话（§15 K4）：草稿、摘要表与装载 / 保存 / 切换都在钩子内，页面只收通知。 */
+  const {
+    state,
+    dispatch,
+    templates,
+    noCompatible,
+    pageError,
+    createTemplate,
+    switchTemplate,
+    discardChanges,
+    saveDraft,
+    deleteTemplate,
+  } = useTemplateSession({
+    onTemplateLoaded: () => {
+      setSelectedId(null);
+      setFocusRequest(null);
+      setCanvasKey((key) => key + 1);
+    },
+    onTemplateSaved: () => {
+      setSelectedId(null);
+      setFocusRequest(null);
+    },
+  });
+  /** 管理弹窗开关：页面只持有开关与命令派发（§15 K5）。 */
+  const [managerOpen, setManagerOpen] = useState(false);
+  /** 下拉与发起表单只列可打开的行（§10 M8）；管理弹窗才展示全量（含不兼容行）。 */
+  const compatibleTemplates = useMemo(
+    () => (templates ?? []).filter((row) => row.compatible),
+    [templates],
+  );
+  const incompatibleCount = (templates ?? []).filter(
+    (row) => !row.compatible,
+  ).length;
+
   const providers = useProviderStore((store) => store.providers);
   const loadProviders = useProviderStore((store) => store.loadProviders);
   const modes = useAgentModeStore((store) => store.modes);
@@ -380,60 +376,46 @@ export function OrchestrationPage() {
     if (modes.length === 0) void loadModes();
   }, [loadModes, modes.length]);
 
-  const loadTemplate = useCallback(
-    async (id: string) => {
-      try {
-        const template = await orchestrationService.getTemplate(id);
-        if (!aliveRef.current) return;
-        dispatch({ type: "loaded", template });
-        setSelectedId(null);
-        setFocusRequest(null);
-        setCanvasKey((key) => key + 1);
-        setPageError(null);
-      } catch (error) {
-        // 版本不等（D22）等读取失败一律停在 loading，不进入 clean。
-        if (aliveRef.current) {
-          setPageError(
-            `${t("orch.page.loadFailed")}: ${errorMessageOf(error)}`,
-          );
-        }
-      }
-    },
-    [t],
+  const draft = state.draft;
+  const draftId = draft?.id ?? null;
+  /** 节点工具覆盖的白名单候选：模板打开后拉一次目录，区块只做勾选（U4）。 */
+  const { tools: toolCatalog } = useToolCatalog(draft !== null);
+
+  /** 绑定候选会话（I90 §7 D4）：只列既有会话，模板打开时拉一次，不提供新建入口。 */
+  const [conversations, setConversations] = useState<readonly Conversation[]>(
+    [],
   );
-
-  const refreshTemplates = useCallback(async () => {
-    try {
-      const list = await orchestrationService.listTemplates();
-      if (aliveRef.current) setTemplates(list);
-    } catch {
-      // 摘要表刷新失败不改草稿状态：保存结果已由 save 响应确认。
-    }
-  }, []);
-
+  const hasDraft = draft !== null;
   useEffect(() => {
+    if (!hasDraft) {
+      setConversations([]);
+      return;
+    }
     let cancelled = false;
     void (async () => {
       try {
-        const list = await orchestrationService.listTemplates();
-        if (cancelled || !aliveRef.current) return;
-        setTemplates(list);
-        if (list.length > 0) await loadTemplate(list[0].id);
-      } catch (error) {
-        if (!cancelled && aliveRef.current) {
-          setPageError(
-            `${t("orch.page.loadFailed")}: ${errorMessageOf(error)}`,
-          );
-        }
+        const list = await chatService.listConversations();
+        if (!cancelled && aliveRef.current) setConversations(list);
+      } catch {
+        // 候选表拉取失败不影响编辑：绑定区保持空表，仍可用来源会话。
+        if (!cancelled && aliveRef.current) setConversations([]);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [loadTemplate, t]);
+  }, [hasDraft]);
 
-  const draft = state.draft;
-  const draftId = draft?.id ?? null;
+  /** 可绑定节点清单（I90 §8 U6）：只列 `turn` 节点，标题空则按类别默认名兜底。 */
+  const bindableNodes = useMemo<BindableNode[]>(() => {
+    if (draft === null) return [];
+    return draft.spec.nodes
+      .filter((node) => node.kind === "turn")
+      .map((node) => ({
+        id: node.id,
+        title: node.title.trim() === "" ? t("orch.card.name.turn") : node.title,
+      }));
+  }, [draft, t]);
 
   /** 事件落点白名单随模板走；订阅本身只建一次，编辑不重订阅。 */
   const knownNodeIdsRef = useRef<ReadonlySet<string>>(new Set());
@@ -468,7 +450,10 @@ export function OrchestrationPage() {
    * provider / model 取第一个配了默认模型的提供商，mode 取内置 agent 模式。
    */
   const createOriginConversation = useCallback(
-    async (templateId: string): Promise<string | null> => {
+    async (
+      templateId: string,
+      workspaceRoot: string | null,
+    ): Promise<string | null> => {
       const provider =
         providers.find((item) => item.defaultModel.trim() !== "") ??
         providers[0];
@@ -488,6 +473,7 @@ export function OrchestrationPage() {
           provider.id,
           modelId,
           NEW_AGENT_MODE_ID,
+          workspaceRoot,
         );
       } catch (error: unknown) {
         log.warn("新建来源会话失败", error);
@@ -746,7 +732,7 @@ export function OrchestrationPage() {
       type: "edit",
       patch: { layout: { positions: view.positions } },
     });
-  }, [draft, selectedRunId, state.status, view]);
+  }, [dispatch, draft, selectedRunId, state.status, view]);
 
   const handleEditResult = useCallback(
     (result: CanvasEditResult) => {
@@ -757,7 +743,7 @@ export function OrchestrationPage() {
         patch: { spec: next.spec, layout: next.layout },
       });
     },
-    [draft],
+    [dispatch, draft],
   );
 
   const handleDropCard = useCallback(
@@ -777,7 +763,7 @@ export function OrchestrationPage() {
         setActiveIssueKey(null);
       }
     },
-    [draft],
+    [dispatch, draft],
   );
 
   const requestPlace = useCallback((kind: string) => {
@@ -1268,7 +1254,7 @@ export function OrchestrationPage() {
       if (next !== draft)
         dispatch({ type: "edit", patch: { spec: next.spec } });
     },
-    [draft, selectedId],
+    [dispatch, draft, selectedId],
   );
 
   const handleParams = useCallback(
@@ -1278,7 +1264,7 @@ export function OrchestrationPage() {
       if (next !== draft)
         dispatch({ type: "edit", patch: { spec: next.spec } });
     },
-    [draft, selectedId],
+    [dispatch, draft, selectedId],
   );
 
   const handleCondition = useCallback(
@@ -1288,44 +1274,21 @@ export function OrchestrationPage() {
       if (next !== draft)
         dispatch({ type: "edit", patch: { spec: next.spec } });
     },
-    [draft, selectedId],
+    [dispatch, draft, selectedId],
   );
 
-  /** 保存草稿；返回 `true` 仅表示「已落库且无 issue」，「保存并启动」据此决定是否发起。 */
-  const saveDraft = useCallback(async (): Promise<boolean> => {
-    if (draft === null) return false;
-    if (state.status !== "dirty" && state.status !== "invalid") return false;
-    dispatch({ type: "saveStart" });
+  /**
+   * 来源会话工作区选择（I90 §8 U7）：只弹目录对话框、不登记目录簿（D8）。
+   * 用户取消返回 `null`，面板据此保持原值。
+   */
+  const pickWorkspace = useCallback(async (): Promise<string | null> => {
     try {
-      const result = await orchestrationService.saveTemplate({
-        id: draft.id,
-        name: draft.name,
-        spec: draft.spec,
-        layout: draft.layout,
-      });
-      if (!aliveRef.current) return false;
-      if (result.issues.length > 0) {
-        // 校验不通过：草稿原样保留，一次标全部 issues，停在 invalid。
-        dispatch({ type: "saveIssues", issues: result.issues });
-        return false;
-      }
-      if (result.template === null) {
-        dispatch({ type: "saveFail", error: t("orch.toolbar.saveFailed") });
-        return false;
-      }
-      dispatch({ type: "saveOk", template: result.template });
-      setSelectedId(null);
-      setFocusRequest(null);
-      await refreshTemplates();
-      return true;
-    } catch (error) {
-      // 非校验类失败（含版本不等 D22）：回 dirty 并提示，绝不静默进 clean。
-      if (aliveRef.current) {
-        dispatch({ type: "saveFail", error: errorMessageOf(error) });
-      }
-      return false;
+      return await workspaceService.chooseDir();
+    } catch (error: unknown) {
+      log.warn("选择来源会话工作区失败", error);
+      return null;
     }
-  }, [draft, refreshTemplates, state.status, t]);
+  }, []);
 
   /**
    * 保存并启动（U12）：运行目标就是当前模板且草稿未落库时，先保存再发起。
@@ -1333,7 +1296,10 @@ export function OrchestrationPage() {
    * 运行目标换成别的模板时没有要保存的草稿，直接发起。
    */
   const startRun = useCallback(
-    async (input: RunStartDraft): Promise<boolean> => {
+    async (
+      input: RunStartDraft,
+      originWorkspaceRoot: string | null,
+    ): Promise<boolean> => {
       if (
         draft !== null &&
         draft.id === input.templateId &&
@@ -1346,6 +1312,7 @@ export function OrchestrationPage() {
       try {
         const originConversationId = await createOriginConversation(
           input.templateId,
+          originWorkspaceRoot,
         );
         if (originConversationId === null || !aliveRef.current) return false;
         const run = await orchestrationService.startRun({
@@ -1382,33 +1349,6 @@ export function OrchestrationPage() {
     ],
   );
 
-  const createTemplate = useCallback(async () => {
-    const input = emptyTemplateOf(
-      `tpl-${crypto.randomUUID()}`,
-      t("orch.template.defaultName"),
-    );
-    try {
-      const result = await orchestrationService.saveTemplate(input);
-      if (!aliveRef.current) return;
-      if (result.template === null) {
-        setPageError(t("orch.toolbar.saveFailed"));
-        return;
-      }
-      dispatch({ type: "loaded", template: result.template });
-      setSelectedId(null);
-      setFocusRequest(null);
-      setCanvasKey((key) => key + 1);
-      setPageError(null);
-      await refreshTemplates();
-    } catch (error) {
-      if (aliveRef.current) {
-        setPageError(
-          `${t("orch.toolbar.saveFailed")}: ${errorMessageOf(error)}`,
-        );
-      }
-    }
-  }, [refreshTemplates, t]);
-
   const locateIssue = useCallback(
     (entry: IssueEntry) => {
       if (draft === null || view === null) return;
@@ -1443,32 +1383,19 @@ export function OrchestrationPage() {
     setActiveIssueKey(null);
   }, []);
 
-  const discardChanges = useCallback(() => {
-    if (draft === null) return;
-    modal.confirm({
-      title: t("orch.toolbar.discardConfirm"),
-      okText: t("orch.toolbar.discardOk"),
-      cancelText: t("orch.toolbar.discardCancel"),
-      // 丢弃即重新拉取（§3.4）：草稿、issues 与画布位置一并回到已存版本。
-      onOk: () => void loadTemplate(draft.id),
-    });
-  }, [draft, loadTemplate, modal, t]);
-
-  const switchTemplate = useCallback(
-    (nextId: string) => {
-      if (nextId === draft?.id) return;
-      if (state.status === "dirty" || state.status === "invalid") {
-        modal.confirm({
-          title: t("orch.toolbar.discardConfirm"),
-          okText: t("orch.toolbar.discardOk"),
-          cancelText: t("orch.toolbar.discardCancel"),
-          onOk: () => loadTemplate(nextId),
-        });
-        return;
-      }
-      void loadTemplate(nextId);
-    },
-    [draft?.id, loadTemplate, modal, state.status, t],
+  /** 管理弹窗（§10 M9）：展示全量摘要，含不可打开的行；「打开」复用 `switchTemplate`。 */
+  const managerModal = (
+    <TemplateManagerModal
+      open={managerOpen}
+      templates={templates}
+      currentId={draftId}
+      onClose={() => setManagerOpen(false)}
+      onOpen={(id) => {
+        setManagerOpen(false);
+        switchTemplate(id);
+      }}
+      onDelete={deleteTemplate}
+    />
   );
 
   if (pageError !== null) {
@@ -1490,6 +1417,28 @@ export function OrchestrationPage() {
             {t("orch.page.newTemplate")}
           </Button>
         </Empty>
+      </div>
+    );
+  }
+
+  // 库内只有不兼容行（§10 M12）：给「新建」与「管理」两个出口，不再整页报错。
+  if (draft === null && noCompatible) {
+    return (
+      <div className={styles.centerPage}>
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={t("orch.page.noCompatible")}
+        >
+          <div className={styles.emptyActions}>
+            <Button type="primary" onClick={() => void createTemplate()}>
+              {t("orch.page.newTemplate")}
+            </Button>
+            <Button onClick={() => setManagerOpen(true)}>
+              {t("orch.manager.entry")}
+            </Button>
+          </div>
+        </Empty>
+        {managerModal}
       </div>
     );
   }
@@ -1552,6 +1501,7 @@ export function OrchestrationPage() {
         modeOptions={modeOptions}
         providerOptions={providerOptions}
         modelOptions={modelOptions}
+        toolOptions={toolCatalog}
         disabled={locked}
         onTitle={handleTitle}
         onParams={handleParams}
@@ -1587,94 +1537,26 @@ export function OrchestrationPage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.toolbar}>
-        <Input
-          size="small"
-          className={styles.templateName}
-          value={draft.name}
-          disabled={locked}
-          aria-label={t("orch.toolbar.name")}
-          placeholder={t("orch.toolbar.namePlaceholder")}
-          onChange={(event) =>
-            dispatch({ type: "edit", patch: { name: event.target.value } })
-          }
-          onPressEnter={(event) => event.currentTarget.blur()}
-        />
-        <span className={styles.toolbarLabel}>
-          {t("orch.toolbar.templates")}
-        </span>
-        <Select
-          size="small"
-          value={draft.id}
-          className={styles.templateSelect}
-          disabled={templates === null}
-          aria-label={t("orch.toolbar.templates")}
-          placeholder={t("orch.toolbar.noTemplate")}
-          options={(templates ?? []).map((template) => ({
-            value: template.id,
-            label:
-              template.name.trim() === ""
-                ? t("orch.template.unnamed")
-                : template.name,
-          }))}
-          onChange={(value: string) => switchTemplate(value)}
-        />
-        <span className={styles.toolbarLabel}>{t("orch.toolbar.runs")}</span>
-        <Select
-          size="small"
-          allowClear
-          value={selectedRunId ?? undefined}
-          className={styles.runSelect}
-          disabled={runs === null}
-          aria-label={t("orch.toolbar.runs")}
-          placeholder={t("orch.toolbar.noRun")}
-          options={(runs ?? []).map((run) => ({
-            value: run.id,
-            label: `${t(RUN_STATE_KEYS[run.state])} · ${run.id.slice(0, 8)}`,
-          }))}
-          onChange={(value: string | undefined) =>
-            setSelectedRunId(value ?? null)
-          }
-        />
-        <span className={styles.status} data-status={state.status}>
-          {t(STATUS_KEYS[state.status])}
-        </span>
-        {state.status === "invalid" && (
-          <span className={styles.issueCount}>
-            {t("orch.toolbar.issueCount", { count: marks.count })}
-          </span>
-        )}
-        {state.error !== null && (
-          <span className={styles.saveError} role="alert">
-            {`${t("orch.toolbar.saveFailed")}: ${state.error}`}
-          </span>
-        )}
-        <Button
-          size="small"
-          type="primary"
-          loading={state.status === "saving"}
-          disabled={
-            locked || (state.status !== "dirty" && state.status !== "invalid")
-          }
-          onClick={() => void saveDraft()}
-        >
-          {t("orch.toolbar.save")}
-        </Button>
-        <Button
-          size="small"
-          disabled={
-            locked || (state.status !== "dirty" && state.status !== "invalid")
-          }
-          onClick={discardChanges}
-        >
-          {t("orch.toolbar.discard")}
-        </Button>
-        <Dropdown menu={viewMenu} trigger={["click"]} placement="bottomRight">
-          <Button size="small" aria-haspopup="menu">
-            {t("orch.view.menu")}
-          </Button>
-        </Dropdown>
-      </div>
+      <OrchestrationToolbar
+        name={draft.name}
+        draftId={draft.id}
+        locked={locked}
+        templates={compatibleTemplates}
+        incompatibleCount={incompatibleCount}
+        runs={runs}
+        selectedRunId={selectedRunId}
+        status={state.status}
+        issueCount={marks.count}
+        saveError={state.error}
+        viewMenu={viewMenu}
+        onNameChange={(name) => dispatch({ type: "edit", patch: { name } })}
+        onSwitchTemplate={switchTemplate}
+        onSelectRun={setSelectedRunId}
+        onOpenManager={() => setManagerOpen(true)}
+        onSave={() => void saveDraft()}
+        onDiscard={discardChanges}
+      />
+      {managerModal}
 
       <div className={styles.body} ref={bodyRef}>
         <DockArea
@@ -1720,7 +1602,10 @@ export function OrchestrationPage() {
         >
           <RunPanel
             templateId={draft.id}
-            templates={templates ?? []}
+            templates={compatibleTemplates}
+            bindableNodes={bindableNodes}
+            conversations={conversations}
+            onPickWorkspace={pickWorkspace}
             run={selectedRun}
             drifted={drifted}
             busy={runBusy}

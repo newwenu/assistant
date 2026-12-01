@@ -2,7 +2,10 @@ import type { CanvasEditResult } from "../canvas/CanvasViewport";
 import type { PlaceSource } from "../canvas/types";
 import { CARD_METRICS } from "../canvas/presets/metrics";
 import type {
+  ApprovalLevelDto,
+  ToolTierDto,
   TurnNodeParamsDto,
+  TurnNodeToolOverrideDto,
   WorkflowEdgeConditionDto,
   WorkflowEdgeDto,
   WorkflowGroupDto,
@@ -130,7 +133,13 @@ export function placeNode(
     title: "",
     params:
       input.kind === "turn"
-        ? { content: "", modeId: null, providerId: null, modelId: null }
+        ? {
+            content: "",
+            modeId: null,
+            providerId: null,
+            modelId: null,
+            toolOverride: null,
+          }
         : null,
     groupId: null,
   };
@@ -269,9 +278,104 @@ export function setParams(
           : patch.providerId,
       modelId:
         patch.modelId === undefined ? node.params.modelId : patch.modelId,
+      toolOverride:
+        patch.toolOverride === undefined
+          ? node.params.toolOverride
+          : patch.toolOverride,
     };
     return { ...node, params };
   });
+}
+
+/**
+ * 节点工具覆盖的取值构造（I90 §8 U2–U3）：与 `setParams` 同一套草稿语义的纯函数，
+ * 供参数面板与用例共用。
+ *
+ * 继承态一律写 `null` 而非镜像值（T6）：单维度继承 → 该键为 `null`；
+ * 三段全继承 → 整个 `toolOverride` 归 `null`，模板里不留空对象。
+ */
+export function normalizeToolOverride(
+  override: TurnNodeToolOverrideDto | null,
+): TurnNodeToolOverrideDto | null {
+  if (override === null) return null;
+  if (
+    (override.maxToolTier ?? null) === null &&
+    (override.approvalLevel ?? null) === null &&
+    (override.enabledTools ?? null) === null
+  ) {
+    return null;
+  }
+  return override;
+}
+
+/**
+ * 审批级别的默认档（U2）：取四档里最宽的一档，它与「继承」在合成上等价
+ * （C3 取更严，`none` 永不改变有效值），所以「默认填充」不会改变任何节点的运行行为；
+ * 更严的默认会让无人值守的编排节点卡在审批超时上被拒（编排页没有审批界面）。
+ */
+export const DEFAULT_APPROVAL_LEVEL: ApprovalLevelDto = "none";
+
+/** 改审批级别：选到默认档即回到继承（等价于不写），避免模板里留下空转字段。 */
+export function withOverrideLevel(
+  current: TurnNodeToolOverrideDto | null,
+  level: ApprovalLevelDto,
+): TurnNodeToolOverrideDto | null {
+  return normalizeToolOverride({
+    maxToolTier: current?.maxToolTier ?? null,
+    approvalLevel: level === DEFAULT_APPROVAL_LEVEL ? null : level,
+    enabledTools: current?.enabledTools ?? null,
+  });
+}
+
+/**
+ * 改白名单（U2）：列表默认不勾选；一旦勾选就写显式名单（C4 取交集），
+ * 全部取消勾选同样写显式空名单——「一个都没勾」= 本节点没有工具，不是继承会话（C4 空交集）。
+ * 回到继承只走「跟随会话」这一显式动作（写 `null`），两种可见状态不能互相折叠。
+ */
+export function withOverrideTools(
+  current: TurnNodeToolOverrideDto | null,
+  selected: readonly string[],
+): TurnNodeToolOverrideDto | null {
+  return normalizeToolOverride({
+    maxToolTier: current?.maxToolTier ?? null,
+    approvalLevel: current?.approvalLevel ?? null,
+    enabledTools: [...selected],
+  });
+}
+
+/** 白名单回到继承（U2）：只清该维度，审批级别等其它维度的收紧保留。 */
+export function clearOverrideTools(
+  current: TurnNodeToolOverrideDto | null,
+): TurnNodeToolOverrideDto | null {
+  return normalizeToolOverride({
+    maxToolTier: current?.maxToolTier ?? null,
+    approvalLevel: current?.approvalLevel ?? null,
+    enabledTools: null,
+  });
+}
+
+/** 层级序：数值越大越靠外，只用于比较「最高层级」，不参与下发值。 */
+const TIER_ORDER: readonly ToolTierDto[] = ["sandbox", "os", "external"];
+
+/** 层级上限的自动推理（U2）：覆盖名单里所选工具的最高层级，即该节点能用到的最大暴露面。 */
+export function inferredTierOf(
+  enabledTools: readonly string[] | null,
+  tools: readonly { readonly id: string; readonly tier: ToolTierDto }[],
+): ToolTierDto | null {
+  if (enabledTools === null) return null;
+  const tierById = new Map(tools.map((tool) => [tool.id, tool.tier]));
+  let widest: ToolTierDto | null = null;
+  for (const id of enabledTools) {
+    const tier = tierById.get(id);
+    if (tier === undefined) continue;
+    if (
+      widest === null ||
+      TIER_ORDER.indexOf(tier) > TIER_ORDER.indexOf(widest)
+    ) {
+      widest = tier;
+    }
+  }
+  return widest;
 }
 
 /**

@@ -23,6 +23,7 @@ function templateOf(name = "模板"): WorkflowTemplateDto {
             modeId: null,
             providerId: null,
             modelId: null,
+            toolOverride: null,
           },
           groupId: null,
         },
