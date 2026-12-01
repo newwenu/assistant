@@ -518,7 +518,7 @@ workspace 段声明 22 个 `windows` feature，其中 9 个在四个消费方的
 
 ## 5. 判据：何时该拆出新 crate
 
-> 文件 / 模块尺度的拆分判据见 `docs/principle/CODE-SPLIT-PRINCIPLE.md`（§1 职责边界、§4 目录模块模式、§6 依赖方向）。**crate 尺度**的判据不在该文件内，记于本节；两者同源于「一个单元只对应一个变化原因」，crate 只是把边界落到 `Cargo.toml`、由编译器强制。
+> 文件 / 模块尺度的拆分判据见 `docs/principle/CODE-SPLIT-PRINCIPLE.md`（§1 职责边界、§4 目录模式、§6 依赖方向）。**crate 尺度**的判据不在该文件内，记于本节；两者同源于「一个单元只对应一个变化原因」，crate 只是把边界落到 `Cargo.toml`、由编译器强制。
 
 **命中任一即值得独立成 crate；全部不命中则留在主 app**（示例按 2026-11-28 实测）：
 
@@ -635,7 +635,7 @@ workspace 段声明 22 个 `windows` feature，其中 9 个在四个消费方的
 
 其余零 tauri 文件不推荐下沉：`tool_exec.rs`（552 行）与 `tool_escalation.rs`（172 行）是 `assistant-agent` 端口与 `assistant-tools` 策略之间的桥，且依赖 app 侧 `ApprovalWaitRegistry`，任一方向下沉都会新增反向依赖边；`orchestration/template.rs`（250 行）需 `assistant-orchestrator` 新增 `assistant-protocol` 依赖（该 crate 现仅依赖 storage）。
 
-> **DTO 补充（旧文此处已过期）**：`ts-rs` 已从主 app `Cargo.toml` 移除，提升为 workspace 依赖并被 `assistant-protocol` 独占声明；`src/types/protocol.contract.ts` 由该 crate 的集成测试 `tests/protocol_bindings.rs` 生成，一致性门禁同在该 crate。vault 侧仍是独立 `dto/` 体系（`ts-rs` 在 vault 自身声明）。契约生成已拆为三段：`contract:gen:vault` / `contract:gen:protocol` / `contract:gen:shortcuts`。
+> **DTO 补充（旧文此处已过期）**：`ts-rs` 已从主 app `Cargo.toml` 移除，提升为 workspace 依赖并被 `assistant-protocol` 独占声明；`src/types/protocol.contract.ts` 由该 crate 的集成测试 `tests/protocol_bindings.rs` 生成，一致性门禁同在该 crate。vault 侧仍是独立 `dto/` 体系（`ts-rs` 在 vault 自身声明）。契约生成入口为 `npm run contract:gen`（= `contract:gen:vault` + `contract:gen:rust` + `contract:gen:features`）：Rust 侧 6 个契约测试由 `contract:gen:rust` 一次跑完（含 `protocol_bindings`），vault 与特性装配面各有一条。单项测试目标只保留 `contract:gen:commands`（gate 探针在用），其余不再设单测别名。
 
 #### 5.2.4 零 tauri 但仍留主 app：跨域读取侧 `tool_setup.rs`
 

@@ -194,6 +194,7 @@ export default defineConfig(
       "temp-backup",
       "for_generate",
       "stylelint.config.mjs",
+      ".dependency-cruiser.cjs",
     ],
   },
   js.configs.recommended,

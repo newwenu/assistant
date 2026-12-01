@@ -351,7 +351,7 @@ pub struct ExtConfEntryDto {
 - 无版本字段：格式归工具，应用不引入 schema（N4）。
 - 放 `assistant-protocol` 自己的领域模块（同 `serial_debug.rs` / `orb.rs`），不在 core 里另开 DTO 域。
 - 注册三处（缺一即编译或测试失败）：`assistant-protocol/src/lib.rs` 加 `pub mod ext_conf;` + `pub use ext_conf::*;`；`assistant-protocol/tests/protocol_bindings.rs` 的 `use` 列表加 `ExtConfEntryDto`，`declarations` 数组加 `ExtConfEntryDto::decl(&cfg)`——该测试会枚举 `src/` 下所有带 `#[derive(..., TS)]` 的结构体并与 `declarations` 做差集，漏注册直接 panic。
-- 然后跑 `npm run contract:gen`（= `contract:gen:vault` + `:protocol` + `:shortcuts` + `:windows` + `:commands`）。
+- 然后跑 `npm run contract:gen`（= `contract:gen:vault` + `contract:gen:rust` + `contract:gen:features`，Rust 侧 6 个契约测试由 `:rust` 一次跑完）。
 
 ### 6.3 注册
 
