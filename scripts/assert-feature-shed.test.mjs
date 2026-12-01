@@ -1,3 +1,4 @@
+import "./test-runner-guard.mjs";
 import { describe, expect, it } from "vitest";
 import {
   disabledDepCrates,
