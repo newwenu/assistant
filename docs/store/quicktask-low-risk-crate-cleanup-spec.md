@@ -1,7 +1,7 @@
 # 低风险 crate 结构清理
 
 > 性质：轻量任务（quicktask）。单议题：把 `assistant-clock` / `assistant-i18n` / `assistant-orb` / `assistant-crash` / `assistant-config` 五个低风险 crate 的结构债一次性清理，且**不改 wire 契约（DTO）与前端类型**；不动构建链、不放宽关闭态与双语对齐门禁、无新增第三方依赖；源码落点 5 个 crate 的 `src` 目录 + 1 个调用点目录（`src-tauri/src/cmd/timekeeper`）；内联清单 15 项。
-> 状态：待实施。
+> 状态：已完成（B1–B5 已落地；五个 crate 的 `cargo test` 全绿）。
 > 依据：[doc-naming-spec](./doc-naming-spec.md) §7、[tasklist-writing-spec](./tasklist-writing-spec.md)、[crate-architecture](./crate-architecture.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（单一职责与去重复实现）。
 > 关联：[quicktask-conf-group-mechanism-spec](./quicktask-conf-group-mechanism-spec.md)（本文 `assistant-config` 三项沿用其机制层口径，不推翻既有设计）。
 
@@ -109,33 +109,33 @@
 
 ### B1 assistant-clock
 
-- [ ] B1-1 `reset` 改为 `reset(&self, now_ms: Millis)`，`timekeeper_reset` 传 `now_ms()`，`tests/clock_runtime.rs` 两处改传固定值并补 `started_at_ms == None` 断言。验收：`cargo test -p assistant-clock` 全绿，且测试中不再出现无参 `reset()`
-- [ ] B1-2 `elapsed_for` / `pause` 改 `saturating_sub`，`snapshot_inner` 剩余时间改先 `saturating_sub` 再 `clamp`。验收：新增一条「`now_ms < started_at_ms` 时 elapsed 为 0 且不 panic」的用例
-- [ ] B1-3 `generation` 移入 `ClockInner`，持锁递增，删除 `AtomicU64` 与 `Ordering`；`generation()` 加锁读取。验收：既有 `generation_changes_on_state_commands` 通过，`ClockSnapshot` 字段零变化
+- [x] B1-1 `reset` 改为 `reset(&self, now_ms: Millis)`，`timekeeper_reset` 传 `now_ms()`，`tests/clock_runtime.rs` 两处改传固定值并补 `started_at_ms == None` 断言。验收：`cargo test -p assistant-clock` 全绿，且测试中不再出现无参 `reset()`
+- [x] B1-2 `elapsed_for` / `pause` 改 `saturating_sub`，`snapshot_inner` 剩余时间改先 `saturating_sub` 再 `clamp`。验收：新增一条「`now_ms < started_at_ms` 时 elapsed 为 0 且不 panic」的用例
+- [x] B1-3 `generation` 移入 `ClockInner`，持锁递增，删除 `AtomicU64` 与 `Ordering`；`generation()` 加锁读取。验收：既有 `generation_changes_on_state_commands` 通过，`ClockSnapshot` 字段零变化
 
 ### B2 assistant-i18n
 
-- [ ] B2-1 `catalog()` 加载期 leak 全部键值，`text()` 命中路径直查、不建缓存键、不取锁。验收：`tests/i18n.rs` 不改即全绿，未知 key 仍返回 key 本身
-- [ ] B2-2 `locale_code()` 增加零分配快路径。验收：`locale_code("zh-CN")` / `locale_code("en-US")` / `locale_code("zh_CN")` / `locale_code("fr-FR")` 四条断言
+- [x] B2-1 `catalog()` 加载期 leak 全部键值，`text()` 命中路径直查、不建缓存键、不取锁。验收：`tests/i18n.rs` 不改即全绿，未知 key 仍返回 key 本身
+- [x] B2-2 `locale_code()` 增加零分配快路径。验收：`locale_code("zh-CN")` / `locale_code("en-US")` / `locale_code("zh_CN")` / `locale_code("fr-FR")` 四条断言
 
 ### B3 assistant-orb
 
-- [ ] B3-1 引入 `Rect`，`ScreenBounds` / `WindowBounds` 改为类型别名，`window_edges` / `screen_edges` 合并。验收：`src-tauri/src/screenshot/capture` 与 `placement.rs` 无编译错误
-- [ ] B3-2 `snap_orb_to_edge` 单次判定屏内。验收：`tests/placement.rs` 全绿，行为结果与改前一致
-- [ ] B3-3 `PointerHoverObservation` 拆 `now` / `delta`，状态机按新语义推进。验收：`tests/hover.rs`（含 proptest）全绿
-- [ ] B3-4 `opacity()` 删除 `fade_secs == 0` 死分支。验收：`tests/hover.rs` 不透明度断言全绿
+- [x] B3-1 引入 `Rect`，`ScreenBounds` / `WindowBounds` 改为类型别名，`window_edges` / `screen_edges` 合并。验收：`src-tauri/src/screenshot/capture` 与 `placement.rs` 无编译错误
+- [x] B3-2 `snap_orb_to_edge` 单次判定屏内。验收：`tests/placement.rs` 全绿，行为结果与改前一致
+- [x] B3-3 `PointerHoverObservation` 拆 `now` / `delta`，状态机按新语义推进。验收：`tests/hover.rs`（含 proptest）全绿
+- [x] B3-4 `opacity()` 删除 `fade_secs == 0` 死分支。验收：`tests/hover.rs` 不透明度断言全绿
 
 ### B4 assistant-crash
 
-- [ ] B4-1 `walk_stats` 改显式栈，保留符号链接 / 非常规文件 / NotFound 三条语义。验收：`dump_stats_skips_symlinks`、`dump_stats_missing_directory_is_empty_state` 全绿
-- [ ] B4-2 handler 改 `OnceLock` 持有，去掉 `mem::forget`。验收：`panic_hook_writes_into_given_directory` 仍只命中 1 份 `panic_*.log`
-- [ ] B4-3 三平台 `write_dump` 抽 `report_dump` 公共分支。验收：本机平台的 `cfg` 分支编译通过，且三个分支的日志文案与改前逐字一致
+- [x] B4-1 `walk_stats` 改显式栈，保留符号链接 / 非常规文件 / NotFound 三条语义。验收：`dump_stats_skips_symlinks`、`dump_stats_missing_directory_is_empty_state` 全绿
+- [x] B4-2 handler 改 `OnceLock` 持有，去掉 `mem::forget`。验收：`panic_hook_writes_into_given_directory` 仍只命中 1 份 `panic_*.log`
+- [x] B4-3 三平台 `write_dump` 抽 `report_dump` 公共分支。验收：本机平台的 `cfg` 分支编译通过，且三个分支的日志文案与改前逐字一致
 
 ### B5 assistant-config
 
-- [ ] B5-1 `amend_json_config` 去 `BTreeMap` 往返，`serde_ignored` 段落保留。验收：`unknown config key` 报错与合并语义的既有用例全绿
-- [ ] B5-2 `recover_temp` 读取失败保留 `.tmp` 并告警。验收：`tests/atomic_write.rs` 四个用例全绿，新增「目录占位」用例仍返回 `None` 且文件不被删除
-- [ ] B5-3 `AppConf::new()` 复用 `default_*` 与 `default_keybindings()`，删除手写常量。验收：`tests/app_conf.rs` 全部用例不改即通过（尤其 `deserialize_missing_optional_fields_use_defaults` 保持 `close_to_tray == false`）
+- [x] B5-1 `amend_json_config` 去 `BTreeMap` 往返，`serde_ignored` 段落保留。验收：`unknown config key` 报错与合并语义的既有用例全绿
+- [x] B5-2 `recover_temp` 读取失败保留 `.tmp` 并告警。验收：`tests/atomic_write.rs` 四个用例全绿，新增「目录占位」用例仍返回 `None` 且文件不被删除
+- [x] B5-3 `AppConf::new()` 复用 `default_*` 与 `default_keybindings()`，删除手写常量。验收：`tests/app_conf.rs` 全部用例不改即通过（尤其 `deserialize_missing_optional_fields_use_defaults` 保持 `close_to_tray == false`）
 
 ---
 

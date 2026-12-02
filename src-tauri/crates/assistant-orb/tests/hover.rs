@@ -4,11 +4,22 @@ use assistant_orb::hover::{
 use std::time::Duration;
 
 fn obs(enabled: bool, inside: bool, now_ms: u64, delay_ms: u64) -> PointerHoverObservation {
+    obs_at(enabled, inside, now_ms, now_ms, delay_ms)
+}
+
+fn obs_at(
+    enabled: bool,
+    inside: bool,
+    now_ms: u64,
+    delta_ms: u64,
+    delay_ms: u64,
+) -> PointerHoverObservation {
     PointerHoverObservation {
         enabled,
         delay: Duration::from_millis(delay_ms),
         pointer_inside: inside,
         now: Duration::from_millis(now_ms),
+        delta: Duration::from_millis(delta_ms),
     }
 }
 
@@ -142,6 +153,23 @@ fn fading_in_completes_to_visible() {
         elapsed: Duration::from_millis(200),
     };
     assert_eq!(state.update(&obs(true, false, 100, 0)), HoverState::Visible);
+}
+
+#[test]
+fn fade_progress_uses_delta_not_absolute_now() {
+    let state = HoverState::FadingOut {
+        elapsed: Duration::from_millis(100),
+    };
+    assert_eq!(
+        state.update(&obs_at(true, true, 500, 20, 0)),
+        HoverState::FadingOut {
+            elapsed: Duration::from_millis(120)
+        }
+    );
+    assert_eq!(
+        HoverState::Visible.update(&obs_at(true, true, 500, 0, 600)),
+        HoverState::Visible
+    );
 }
 
 #[test]

@@ -2,22 +2,23 @@
 
 use std::time::Duration;
 
+use super::rect::Rect;
+
+pub type ScreenBounds = Rect;
+
 pub const HOVER_FADE_DURATION: Duration = Duration::from_millis(300);
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ScreenBounds {
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-}
+const _: () = assert!(!HOVER_FADE_DURATION.is_zero());
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointerHoverObservation {
     pub enabled: bool,
     pub delay: Duration,
     pub pointer_inside: bool,
+    /// 绝对时刻，仅用于与 `delay` 比较。
     pub now: Duration,
+    /// 距上次更新的增量，仅用于推进淡入淡出。
+    pub delta: Duration,
 }
 
 pub fn pointer_inside_window(
@@ -59,7 +60,7 @@ impl HoverState {
                 }
             }
             HoverState::FadingOut { elapsed } => {
-                let new_elapsed = elapsed + obs.now;
+                let new_elapsed = elapsed + obs.delta;
                 if new_elapsed >= HOVER_FADE_DURATION {
                     HoverState::Hidden
                 } else {
@@ -83,7 +84,7 @@ impl HoverState {
                         elapsed: HOVER_FADE_DURATION - elapsed,
                     }
                 } else {
-                    let new_elapsed = elapsed + obs.now;
+                    let new_elapsed = elapsed + obs.delta;
                     if new_elapsed >= HOVER_FADE_DURATION {
                         HoverState::Visible
                     } else {
@@ -100,21 +101,9 @@ impl HoverState {
         let fade_secs = HOVER_FADE_DURATION.as_secs_f32();
         match self {
             HoverState::Visible => 1.0,
-            HoverState::FadingOut { elapsed } => {
-                if fade_secs > 0.0 {
-                    1.0 - (elapsed.as_secs_f32() / fade_secs)
-                } else {
-                    0.0
-                }
-            }
+            HoverState::FadingOut { elapsed } => 1.0 - (elapsed.as_secs_f32() / fade_secs),
             HoverState::Hidden => 0.0,
-            HoverState::FadingIn { elapsed } => {
-                if fade_secs > 0.0 {
-                    elapsed.as_secs_f32() / fade_secs
-                } else {
-                    1.0
-                }
-            }
+            HoverState::FadingIn { elapsed } => elapsed.as_secs_f32() / fade_secs,
         }
     }
 }

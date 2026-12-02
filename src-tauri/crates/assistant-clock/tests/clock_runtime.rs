@@ -69,7 +69,7 @@ fn generation_changes_on_state_commands() {
     let (_, resumed, was_resumed) = rt.resume(3_000);
     assert!(was_resumed);
     assert_eq!(resumed, rt.generation());
-    let _ = rt.reset();
+    let _ = rt.reset(4_000);
     assert!(rt.generation() > resumed);
 }
 
@@ -77,9 +77,10 @@ fn generation_changes_on_state_commands() {
 fn reset_keeps_last_duration() {
     let rt = ClockRuntime::new();
     let _ = rt.start(Some(60_000), 1_000).unwrap();
-    let reset = rt.reset();
+    let reset = rt.reset(2_000);
     assert_eq!(reset.status, ClockStatus::Idle);
     assert_eq!(reset.remaining_ms, Some(60_000));
+    assert_eq!(reset.started_at_ms, None);
 }
 
 #[test]
@@ -173,4 +174,14 @@ fn mode_change_resets_elapsed_and_keeps_duration() {
     assert_eq!(countdown.status, ClockStatus::Idle);
     assert_eq!(countdown.elapsed_ms, 0);
     assert_eq!(countdown.remaining_ms, Some(60_000));
+}
+
+#[test]
+fn clock_rewind_does_not_go_negative() {
+    let rt = ClockRuntime::new();
+    let _ = rt.start(Some(60_000), 10_000).unwrap();
+    let rewound = rt.snapshot(5_000);
+    assert_eq!(rewound.elapsed_ms, 0);
+    assert_eq!(rewound.remaining_ms, Some(60_000));
+    assert_eq!(rt.pause(5_000).elapsed_ms, 0);
 }

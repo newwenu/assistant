@@ -26,8 +26,12 @@ pub fn recover_temp(path: &Path) -> Option<Vec<u8>> {
             let _ = fs::remove_file(&temp);
             Some(bytes)
         }
-        Err(_) => {
-            let _ = fs::remove_file(&temp);
+        Err(e) => {
+            log::warn!(
+                "recover_temp: cannot read '{}': {}; keeping the file for a later retry",
+                temp.display(),
+                e
+            );
             None
         }
     }

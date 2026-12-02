@@ -15,7 +15,7 @@ pub const SHIPPED_LOCALES: [&str; 2] = ["zh-CN", "en-US"];
 static ZH_CN: &str = include_str!("../locales/zh-CN.json");
 static EN_US: &str = include_str!("../locales/en-US.json");
 
-fn flatten_json(value: &Value, prefix: &str, out: &mut HashMap<String, String>) {
+fn flatten_json(value: &Value, prefix: &str, out: &mut HashMap<&'static str, &'static str>) {
     match value {
         Value::Object(map) => {
             for (k, v) in map {
@@ -28,15 +28,19 @@ fn flatten_json(value: &Value, prefix: &str, out: &mut HashMap<String, String>) 
             }
         }
         Value::String(s) => {
-            out.insert(prefix.to_string(), s.clone());
+            let key: &'static str = Box::leak(prefix.to_string().into_boxed_str());
+            let text: &'static str = Box::leak(s.clone().into_boxed_str());
+            out.insert(key, text);
         }
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) => {
-            out.insert(prefix.to_string(), value.to_string());
+            let key: &'static str = Box::leak(prefix.to_string().into_boxed_str());
+            let text: &'static str = Box::leak(value.to_string().into_boxed_str());
+            out.insert(key, text);
         }
     }
 }
 
-fn load_catalog(raw: &str) -> HashMap<String, String> {
+fn load_catalog(raw: &str) -> HashMap<&'static str, &'static str> {
     let parsed: Value = serde_json::from_str(raw).expect("parse locale JSON");
     let mut flat = HashMap::new();
     flatten_json(&parsed, "", &mut flat);
@@ -44,8 +48,8 @@ fn load_catalog(raw: &str) -> HashMap<String, String> {
 }
 
 struct Catalog {
-    zh_cn: HashMap<String, String>,
-    en_us: HashMap<String, String>,
+    zh_cn: HashMap<&'static str, &'static str>,
+    en_us: HashMap<&'static str, &'static str>,
 }
 
 static CATALOG: OnceLock<Catalog> = OnceLock::new();
@@ -58,35 +62,44 @@ fn catalog() -> &'static Catalog {
 }
 
 pub fn locale_code(code: &str) -> &str {
+    if let Some(shipped) = SHIPPED_LOCALES
+        .iter()
+        .copied()
+        .find(|shipped| code.eq_ignore_ascii_case(shipped))
+    {
+        return shipped;
+    }
     let normalized = code.replace('_', "-").to_ascii_lowercase();
     SHIPPED_LOCALES
         .iter()
         .copied()
-        .find(|shipped| shipped.to_ascii_lowercase() == normalized)
+        .find(|shipped| shipped.eq_ignore_ascii_case(&normalized))
         .unwrap_or(DEFAULT_LOCALE)
 }
 
 pub fn text(locale: &str, key: &str) -> &'static str {
-    static CACHE: OnceLock<RwLock<HashMap<String, &'static str>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| RwLock::new(HashMap::new()));
     let resolved = locale_code(locale);
+    let cat = catalog();
+    let hit = match resolved {
+        "zh-CN" => cat.zh_cn.get(key),
+        "en-US" => cat.en_us.get(key),
+        _ => cat.zh_cn.get(key),
+    };
+    if let Some(value) = hit {
+        return value;
+    }
+    static MISSES: OnceLock<RwLock<HashMap<String, &'static str>>> = OnceLock::new();
+    let misses = MISSES.get_or_init(|| RwLock::new(HashMap::new()));
     let cache_key = format!("{resolved}\0{key}");
-    if let Some(value) = cache
+    if let Some(value) = misses
         .read()
         .expect("translation cache read lock")
         .get(&cache_key)
     {
         return value;
     }
-    let cat = catalog();
-    let value = match resolved {
-        "zh-CN" => cat.zh_cn.get(key),
-        "en-US" => cat.en_us.get(key),
-        _ => cat.zh_cn.get(key),
-    };
-    let raw = value.map(|s| s.as_str()).unwrap_or(key);
-    let leaked: &'static str = Box::leak(raw.to_string().into_boxed_str());
-    cache
+    let leaked: &'static str = Box::leak(key.to_string().into_boxed_str());
+    misses
         .write()
         .expect("translation cache write lock")
         .insert(cache_key, leaked);

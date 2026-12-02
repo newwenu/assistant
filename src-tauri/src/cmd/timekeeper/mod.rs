@@ -49,7 +49,7 @@ pub fn timekeeper_resume(
 
 #[command]
 pub fn timekeeper_reset(rt: State<'_, Arc<ClockRuntime>>) -> Result<ClockSnapshotDto, String> {
-    Ok(rt.reset().into())
+    Ok(rt.reset(now_ms()).into())
 }
 
 #[command]

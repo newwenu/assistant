@@ -131,10 +131,10 @@ impl AppConf {
             launch_at_login: false,
             close_to_tray: true,
             keybindings: default_keybindings(),
-            auto_compact: true,
-            compact_threshold_percent_of_budget: super::constant::COMPACTION_THRESHOLD_PERCENT,
+            auto_compact: default_true(),
+            compact_threshold_percent_of_budget: default_compaction_threshold(),
             compact_summary_prompt: None,
-            compact_summary_max_tokens: super::constant::MAX_SUMMARY_REQUEST_TOKENS as u16,
+            compact_summary_max_tokens: default_max_summary_tokens(),
             main_window_x: None,
             main_window_y: None,
             main_window_width: None,
@@ -144,8 +144,8 @@ impl AppConf {
             mini_window_y: None,
             approval_timeout_secs: None,
             user_question_timeout_secs: None,
-            result_retention_days: super::constant::RESULT_RETENTION_DAYS,
-            audit_retention_days: super::constant::AUDIT_RETENTION_DAYS,
+            result_retention_days: default_result_retention_days(),
+            audit_retention_days: default_audit_retention_days(),
         }
     }
 }

@@ -1,7 +1,6 @@
 use log::{error, warn};
 use serde::{de::DeserializeOwned, Serialize};
 use std::{
-    collections::BTreeMap,
     fs::File,
     io::Read,
     path::{Path, PathBuf},
@@ -218,13 +217,18 @@ where
     T: Serialize + DeserializeOwned,
 {
     let current_val = serde_json::to_value(current).map_err(|e| e.to_string())?;
-    let mut merged: BTreeMap<String, serde_json::Value> =
-        serde_json::from_value(current_val).map_err(|e| e.to_string())?;
-    let patch_map: BTreeMap<String, serde_json::Value> =
-        serde_json::from_value(patch).map_err(|e| format!("patch must be an object: {}", e))?;
+    let mut merged = match current_val {
+        serde_json::Value::Object(map) => map,
+        other => return Err(format!("current config must be an object: {}", other)),
+    };
+    let patch_map = match patch {
+        serde_json::Value::Object(map) => map,
+        other => return Err(format!("patch must be an object: {}", other)),
+    };
     merged.extend(patch_map);
 
-    let json = serde_json::to_string_pretty(&merged).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(&serde_json::Value::Object(merged))
+        .map_err(|e| e.to_string())?;
     let mut de = serde_json::Deserializer::from_str(&json);
     let mut ignored: Vec<String> = Vec::new();
     let conf: T = serde_ignored::deserialize(&mut de, |path: serde_ignored::Path<'_>| {

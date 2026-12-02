@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn timestamp_str() -> String {
@@ -42,38 +43,42 @@ fn is_crash_artifact(name: &str) -> bool {
 }
 
 fn walk_stats(dir: &Path, stats: &mut DirStats) -> std::io::Result<()> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(traversal_error(dir, error)),
-    };
-    for entry in entries {
-        let entry = entry.map_err(|error| traversal_error(dir, error))?;
-        let path = entry.path();
-        let meta = fs::symlink_metadata(&path).map_err(|error| traversal_error(&path, error))?;
-        if meta.file_type().is_symlink() {
-            continue;
-        }
-        if meta.is_dir() {
-            walk_stats(&path, stats)?;
-            continue;
-        }
-        if !meta.is_file() {
-            continue;
-        }
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        let entries = match fs::read_dir(&current) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(traversal_error(&current, error)),
         };
-        if !is_crash_artifact(name) {
-            continue;
-        }
-        stats.bytes = stats.bytes.saturating_add(meta.len());
-        stats.count = stats.count.saturating_add(1);
-        if let Ok(modified) = meta.modified() {
-            if let Ok(since_epoch) = modified.duration_since(UNIX_EPOCH) {
-                let seconds = i64::try_from(since_epoch.as_secs()).unwrap_or(i64::MAX);
-                stats.oldest_at = Some(stats.oldest_at.map_or(seconds, |cur| cur.min(seconds)));
-                stats.newest_at = Some(stats.newest_at.map_or(seconds, |cur| cur.max(seconds)));
+        for entry in entries {
+            let entry = entry.map_err(|error| traversal_error(&current, error))?;
+            let path = entry.path();
+            let meta =
+                fs::symlink_metadata(&path).map_err(|error| traversal_error(&path, error))?;
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if !meta.is_file() {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if !is_crash_artifact(name) {
+                continue;
+            }
+            stats.bytes = stats.bytes.saturating_add(meta.len());
+            stats.count = stats.count.saturating_add(1);
+            if let Ok(modified) = meta.modified() {
+                if let Ok(since_epoch) = modified.duration_since(UNIX_EPOCH) {
+                    let seconds = i64::try_from(since_epoch.as_secs()).unwrap_or(i64::MAX);
+                    stats.oldest_at = Some(stats.oldest_at.map_or(seconds, |cur| cur.min(seconds)));
+                    stats.newest_at = Some(stats.newest_at.map_or(seconds, |cur| cur.max(seconds)));
+                }
             }
         }
     }
@@ -146,6 +151,7 @@ fn install_panic_hook(dir: Option<PathBuf>) {
 }
 
 fn install_crash_handler(crash_dir: &Path) {
+    static HANDLER: OnceLock<crash_handler::CrashHandler> = OnceLock::new();
     let dir = crash_dir.to_path_buf();
     let handler = crash_handler::CrashHandler::attach(unsafe {
         crash_handler::make_crash_event(move |context: &crash_handler::CrashContext| {
@@ -167,7 +173,7 @@ fn install_crash_handler(crash_dir: &Path) {
     });
 
     if let Ok(h) = handler {
-        std::mem::forget(h);
+        let _ = HANDLER.set(h);
     }
 }
 
@@ -214,6 +220,13 @@ fn crash_fields(context: &crash_handler::CrashContext) -> String {
     info
 }
 
+fn report_dump<E: std::fmt::Display>(result: Result<(), E>, dump_path: &Path) {
+    match result {
+        Ok(()) => eprintln!("crash dump written to {}", dump_path.display()),
+        Err(e) => eprintln!("failed to write crash dump: {}", e),
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn write_dump(context: &crash_handler::CrashContext, file: &mut fs::File, dump_path: &Path) {
     let cc = crash_handler::CrashContext {
@@ -222,10 +235,10 @@ fn write_dump(context: &crash_handler::CrashContext, file: &mut fs::File, dump_p
         process_id: context.process_id,
         thread_id: context.thread_id,
     };
-    match minidump_writer::minidump_writer::MinidumpWriter::dump_crash_context(cc, None, file) {
-        Ok(()) => eprintln!("crash dump written to {}", dump_path.display()),
-        Err(e) => eprintln!("failed to write crash dump: {}", e),
-    }
+    report_dump(
+        minidump_writer::minidump_writer::MinidumpWriter::dump_crash_context(cc, None, file),
+        dump_path,
+    );
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -235,10 +248,7 @@ fn write_dump(context: &crash_handler::CrashContext, file: &mut fs::File, dump_p
     writer.set_crash_context(minidump_writer::crash_context::CrashContext {
         inner: context.clone(),
     });
-    match writer.dump(file) {
-        Ok(_) => eprintln!("crash dump written to {}", dump_path.display()),
-        Err(e) => eprintln!("failed to write crash dump: {}", e),
-    }
+    report_dump(writer.dump(file), dump_path);
 }
 
 #[cfg(target_os = "macos")]
@@ -250,10 +260,7 @@ fn write_dump(context: &crash_handler::CrashContext, file: &mut fs::File, dump_p
         exception: context.exception,
     };
     let mut writer = minidump_writer::minidump_writer::MinidumpWriter::with_crash_context(cc);
-    match writer.dump(file) {
-        Ok(_) => eprintln!("crash dump written to {}", dump_path.display()),
-        Err(e) => eprintln!("failed to write crash dump: {}", e),
-    }
+    report_dump(writer.dump(file), dump_path);
 }
 
 #[cfg(test)]

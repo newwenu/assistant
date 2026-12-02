@@ -104,4 +104,5 @@ fn recover_temp_directory_as_temp_returns_none() {
 
     let result = recover_temp(&path);
     assert!(result.is_none());
+    assert!(temp.exists(), "读取失败时保留 .tmp，留给下次重试");
 }

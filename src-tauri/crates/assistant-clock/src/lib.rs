@@ -1,6 +1,5 @@
 // 参考: stretchly/app/utils/scheduler.js — 以墙钟重算剩余时间，而不是递减计数
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use assistant_protocol::{ClockModeDto, ClockSnapshotDto, ClockStatusDto, Millis};
@@ -85,6 +84,7 @@ struct ClockInner {
     duration_ms: Millis,
     started_at_ms: Option<Millis>,
     elapsed_before_ms: Millis,
+    generation: u64,
 }
 
 impl Default for ClockInner {
@@ -95,13 +95,13 @@ impl Default for ClockInner {
             duration_ms: DEFAULT_DURATION_MS,
             started_at_ms: None,
             elapsed_before_ms: 0,
+            generation: 0,
         }
     }
 }
 
 pub struct ClockRuntime {
     inner: Mutex<ClockInner>,
-    generation: AtomicU64,
 }
 
 pub fn now_ms() -> Millis {
@@ -112,16 +112,11 @@ impl ClockRuntime {
     pub fn new() -> Self {
         Self {
             inner: Mutex::new(ClockInner::default()),
-            generation: AtomicU64::new(0),
         }
     }
 
     pub fn generation(&self) -> u64 {
-        self.generation.load(Ordering::SeqCst)
-    }
-
-    fn bump_generation(&self) -> u64 {
-        self.generation.fetch_add(1, Ordering::SeqCst) + 1
+        self.lock_inner().generation
     }
 
     fn lock_inner(&self) -> std::sync::MutexGuard<'_, ClockInner> {
@@ -132,7 +127,7 @@ impl ClockRuntime {
         let running_delta = if inner.status == ClockStatus::Running {
             inner
                 .started_at_ms
-                .map(|started| (now_ms - started).max(0))
+                .map(|started| now_ms.saturating_sub(started))
                 .unwrap_or(0)
         } else {
             0
@@ -144,7 +139,10 @@ impl ClockRuntime {
         let elapsed = Self::elapsed_for(inner, now_ms);
         let (remaining_ms, elapsed_ms) = match inner.mode {
             ClockMode::Countdown => {
-                let remaining = (inner.duration_ms - elapsed).clamp(0, inner.duration_ms);
+                let remaining = inner
+                    .duration_ms
+                    .saturating_sub(elapsed)
+                    .clamp(0, inner.duration_ms);
                 (Some(remaining), inner.duration_ms - remaining)
             }
             ClockMode::Stopwatch => (None, elapsed),
@@ -171,22 +169,19 @@ impl ClockRuntime {
 
     /// 切换模式并重置当前轮次；相同模式幂等；模式变化且 Running 时返回错误。
     pub fn set_mode(&self, mode: ClockMode, now_ms: Millis) -> Result<ClockSnapshot, String> {
-        let snapshot = {
-            let mut inner = self.lock_inner();
-            if inner.mode == mode {
-                return Ok(Self::snapshot_inner(&inner, now_ms));
-            }
-            if inner.status == ClockStatus::Running {
-                return Err("cannot switch clock mode while running".to_string());
-            }
-            inner.mode = mode;
-            inner.status = ClockStatus::Idle;
-            inner.started_at_ms = None;
-            inner.elapsed_before_ms = 0;
-            Self::snapshot_inner(&inner, now_ms)
-        };
-        self.bump_generation();
-        Ok(snapshot)
+        let mut inner = self.lock_inner();
+        if inner.mode == mode {
+            return Ok(Self::snapshot_inner(&inner, now_ms));
+        }
+        if inner.status == ClockStatus::Running {
+            return Err("cannot switch clock mode while running".to_string());
+        }
+        inner.mode = mode;
+        inner.status = ClockStatus::Idle;
+        inner.started_at_ms = None;
+        inner.elapsed_before_ms = 0;
+        inner.generation = inner.generation.wrapping_add(1);
+        Ok(Self::snapshot_inner(&inner, now_ms))
     }
 
     /// 开始或重开一轮计时；倒计时使用传入时长或当前时长，普通计时忽略时长。
@@ -195,23 +190,22 @@ impl ClockRuntime {
         duration_ms: Option<Millis>,
         now_ms: Millis,
     ) -> Result<(ClockSnapshot, u64), String> {
-        let snapshot = {
-            let mut inner = self.lock_inner();
-            if inner.mode == ClockMode::Countdown {
-                let duration = duration_ms.unwrap_or(inner.duration_ms);
-                if !(MIN_DURATION_MS..=MAX_DURATION_MS).contains(&duration) {
-                    return Err(format!(
-                        "duration_ms must be within {MIN_DURATION_MS}..={MAX_DURATION_MS}, got {duration}"
-                    ));
-                }
-                inner.duration_ms = duration;
+        let mut inner = self.lock_inner();
+        if inner.mode == ClockMode::Countdown {
+            let duration = duration_ms.unwrap_or(inner.duration_ms);
+            if !(MIN_DURATION_MS..=MAX_DURATION_MS).contains(&duration) {
+                return Err(format!(
+                    "duration_ms must be within {MIN_DURATION_MS}..={MAX_DURATION_MS}, got {duration}"
+                ));
             }
-            inner.status = ClockStatus::Running;
-            inner.started_at_ms = Some(now_ms);
-            inner.elapsed_before_ms = 0;
-            Self::snapshot_inner(&inner, now_ms)
-        };
-        Ok((snapshot, self.bump_generation()))
+            inner.duration_ms = duration;
+        }
+        inner.status = ClockStatus::Running;
+        inner.started_at_ms = Some(now_ms);
+        inner.elapsed_before_ms = 0;
+        inner.generation = inner.generation.wrapping_add(1);
+        let snapshot = Self::snapshot_inner(&inner, now_ms);
+        Ok((snapshot, inner.generation))
     }
 
     /// Running 时暂停；其它状态为空操作。普通计时不裁剪到倒计时时长。
@@ -221,50 +215,42 @@ impl ClockRuntime {
             let started = inner.started_at_ms.unwrap_or(now_ms);
             let elapsed = inner
                 .elapsed_before_ms
-                .saturating_add((now_ms - started).max(0));
+                .saturating_add(now_ms.saturating_sub(started));
             inner.elapsed_before_ms = match inner.mode {
                 ClockMode::Countdown => elapsed.clamp(0, inner.duration_ms),
                 ClockMode::Stopwatch => elapsed,
             };
             inner.started_at_ms = None;
             inner.status = ClockStatus::Paused;
-            let snapshot = Self::snapshot_inner(&inner, now_ms);
-            drop(inner);
-            self.bump_generation();
-            return snapshot;
+            inner.generation = inner.generation.wrapping_add(1);
+            return Self::snapshot_inner(&inner, now_ms);
         }
         Self::snapshot_inner(&inner, now_ms)
     }
 
     /// Paused 时继续；其它状态为空操作。返回值第三项表示是否真的从 Paused 恢复。
     pub fn resume(&self, now_ms: Millis) -> (ClockSnapshot, u64, bool) {
-        let (snapshot, resumed) = {
-            let mut inner = self.lock_inner();
-            let resumed = inner.status == ClockStatus::Paused;
-            if resumed {
-                inner.started_at_ms = Some(now_ms);
-                inner.status = ClockStatus::Running;
-            }
-            (Self::snapshot_inner(&inner, now_ms), resumed)
-        };
-        let generation = if resumed {
-            self.bump_generation()
-        } else {
-            self.generation()
-        };
-        (snapshot, generation, resumed)
+        let mut inner = self.lock_inner();
+        let resumed = inner.status == ClockStatus::Paused;
+        if resumed {
+            inner.started_at_ms = Some(now_ms);
+            inner.status = ClockStatus::Running;
+            inner.generation = inner.generation.wrapping_add(1);
+        }
+        (
+            Self::snapshot_inner(&inner, now_ms),
+            inner.generation,
+            resumed,
+        )
     }
 
-    pub fn reset(&self) -> ClockSnapshot {
-        let snapshot = {
-            let mut inner = self.lock_inner();
-            inner.status = ClockStatus::Idle;
-            inner.started_at_ms = None;
-            inner.elapsed_before_ms = 0;
-            Self::snapshot_inner(&inner, now_ms())
-        };
-        self.bump_generation();
-        snapshot
+    pub fn reset(&self, now_ms: Millis) -> ClockSnapshot {
+        let mut inner = self.lock_inner();
+        inner.status = ClockStatus::Idle;
+        inner.started_at_ms = None;
+        inner.elapsed_before_ms = 0;
+        inner.generation = inner.generation.wrapping_add(1);
+        Self::snapshot_inner(&inner, now_ms)
     }
 
     /// 仅倒计时 Running 时完成一次；普通计时与重复调用返回 None。

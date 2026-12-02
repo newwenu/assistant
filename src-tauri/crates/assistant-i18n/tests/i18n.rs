@@ -1,5 +1,13 @@
-use assistant_i18n::{current_locale, init_global, set_locale, t, t_with_args, text};
+use assistant_i18n::{current_locale, init_global, locale_code, set_locale, t, t_with_args, text};
 use std::collections::HashMap;
+
+#[test]
+fn locale_code_normalizes_shipped_locales() {
+    assert_eq!(locale_code("zh-CN"), "zh-CN");
+    assert_eq!(locale_code("en-US"), "en-US");
+    assert_eq!(locale_code("zh_CN"), "zh-CN");
+    assert_eq!(locale_code("fr-FR"), "zh-CN");
+}
 
 #[test]
 fn i18n_full_suite() {
