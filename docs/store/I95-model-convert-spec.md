@@ -4,7 +4,9 @@
 >
 > 上游约束（只引用不复述）：`docs/store/feature-gating-spec.md`（新增特性 11 步装配与 R1–R20）、`docs/principle/CODE-SPLIT-PRINCIPLE.md`（拆分判据）、`docs/store/doc-naming-spec.md`（命名与后缀）、`docs/store/tasklist-writing-spec.md`（规格与清单分离）。
 >
-> 相邻特性：`docs/store/I93-local-model-embedded-spec.md`（本地模型推理，只消费 GGUF）；`docs/store/I93b-disk-free-space-pre-spec.md`（磁盘余量，尚未落地）。
+> 相邻特性：`docs/store/I93-local-model-embedded-spec.md`（本地模型推理，只消费 GGUF）；`docs/store/I93b-disk-free-space-pre-spec.md`（磁盘余量，已落地）。
+>
+> 任务清单：[I95-model-convert-tasklist](./I95-model-convert-tasklist.md)（批次落点与执行状态，本文不承载）。
 
 ---
 
@@ -53,7 +55,7 @@
 | N10 | 长任务范式是「命令启动 + 事件推送」，事件常量定义在特性自己的命令目录内 | `src-tauri/src/cmd/serial_debug/mod.rs` |
 | N11 | 取文件**绝对路径**的唯一范式是订阅 `onDragDropEvent` 取 `paths`；`capabilities.fileDrop` 只给浏览器 `File`（无绝对路径） | `src/tools/fs-link/index.tsx`、`src/tools/ui/ToolCapabilityWrapper.tsx` |
 | N12 | `default` capability 已含 `dialog:default`、`core:event:default`、`opener:default`，窗口为 `["main", "orb"]` | `src-tauri/capabilities/default.json` |
-| N13 | 磁盘余量探针尚未落地，`windows` crate 已作为 workspace 依赖存在（`Win32_Storage_FileSystem`） | `docs/store/I93b-disk-free-space-pre-spec.md`、`src-tauri/Cargo.toml` |
+| N13 | 磁盘余量事实 `available_space()` 已落地（`assistant-resource-probe::disk`），`windows` crate 已作为 workspace 依赖存在（`Win32_Storage_FileSystem`） | `src-tauri/crates/assistant-resource-probe/src/disk.rs`、`src-tauri/Cargo.toml` |
 | N14 | 契约类型只能由 `npm run contract:gen` 生成，禁止手改 | `.trae/rules/project_rules.md` 类型安全规范 |
 | N15 | i18n 要求 `zh-CN` 与 `en-US` 的 `tools.json` 键对齐 | `scripts/check-i18n.mjs`、`src/i18n/locales/*/tools.json` |
 | N16 | 预置清单约束：`full` 必须等于清单全集，且**每个特性必须有单特性预置** | `scripts/feature-manifest.mjs` 的 `presetProblems()` |
@@ -162,9 +164,11 @@
 | `ModelConvertErrorCodeDto` | 见 §6.5（14 个封闭取值） |
 | `ModelConvertErrorDto` | `code`、`message`、`detail: String \| null` |
 | `ModelConvertJobDto` | `jobId`、`state`、`phase`、`bytesDone`、`bytesTotal`、`tensorDone`、`tensorTotal`、`currentTensor`、`sourceKind`、`targetKind`、`outputPath`、`error`、`startedAtMs`、`finishedAtMs` |
-| `ModelConvertProgressDto` | `jobId`、`phase`、`bytesDone`、`bytesTotal`、`tensorDone`、`tensorTotal`、`currentTensor` |
+| `ModelConvertProgressDto` | `jobId`、`phase`、`bytesDone`、`bytesTotal`、`tensorDone`、`tensorTotal`、`currentTensor`、`bytesPerSec`、`etaMs` |
 
 `warnings` 与 `requires` 是**开放字符串**（不窄化成枚举，前端兜底直显），错误码是**封闭枚举**（前端必须穷尽映射到文案键）。
+
+`bytesPerSec` 与 `etaMs` 只在 `ModelConvertProgressDto` 上出现，类型 `u64 | null`：样本不足时为 `null`，前端隐藏该区域而非显示 `0`。口径见 §5.3。
 
 ### 5.2 命令
 
@@ -184,6 +188,12 @@
 事件常量定义在 `src-tauri/src/cmd/model_convert/mod.rs`（同 N10 范式），不放全局常量表。
 
 **节流**：进度事件满足「距上次推送 ≥ 100 ms」**或**「累计张量 ≥ 64」任一条件即推送；**最后一个张量必须推送一次**，保证前端 100% 时不会卡在 99%。
+
+**速率与剩余时间**：由后端计算并随进度下发，不由前端按事件间隔自行推导（单次间隔抖动会让数字来回跳，且每个消费方各算一套口径）。
+
+- 窗口取最近 3 s 内的推送样本；窗口跨度不足 1 s 或窗口内 `bytesDone` 无增长 → 两者均为 `null`。
+- 速率 = 窗口内字节增量 / 窗口跨度，取整到字节每秒；`etaMs` = (`bytesTotal` − `bytesDone`) / 速率，速率 ≤ 0 时为 `null`。
+- `etaMs` 只在 `reading` / `writing` 阶段给出；`preparing` / `finalizing` 恒为 `null`（这两阶段没有稳定的字节推进速率）。
 
 ---
 
@@ -265,6 +275,7 @@ detect → inspect（校验方向状态）→ 规划布局 → 逐张量 [读 | 
 ### 6.6 资源与取消
 
 - 单作业槽：`Arc<ModelConvertRuntime>` 由特性 `on_setup` 注册，内含 `Mutex<Option<Job>>` + `Arc<AtomicBool>` 取消标志。
+- 速率与剩余时间随进度统计一起在 `job.rs` 内计算（口径见 §5.3），采样窗口只保存在作业内，不引入全局状态。
 - 后台执行用 `std::thread::spawn`（阻塞 IO + 纯计算，不占 async 执行器），通过 `AppHandle::emit` 推事件。
 - 取消检查点：每张量边界 + 每 16 MiB 块边界；取消后删除 `.part` 并推 `cancelled`。
 - `on_exit`：置取消标志并 join ≤ 1 s；超时放弃（进程退出，残留 `.part` 由 §4.4 的启动清理兜底）。
@@ -306,6 +317,8 @@ v1 架构白名单：`llama`、`qwen2`、`qwen3`、`mistral`、`gemma3`。白名
 `empty` → `inspected`（体检成功）→ `ready`（方向 `supported` 或 `conditional` 且输出路径已定）→ `running` → `cancelling` → `done` | `failed` | `cancelled`。
 
 - 方向状态为 `unsupported` 时禁用开始按钮并直显 `reason`；`conditional` 时把 `requires` 逐条列出（「还需同目录 `config.json`」这类可执行提示）。
+- 进度条两态：`preparing` / `finalizing` 用不确定态（不显示百分比、速率与剩余时间）；`reading` / `writing` 用确定态，`bytesDone / bytesTotal` 驱动百分比。
+- 速率与剩余时间为 `null` 时整块隐藏，不渲染 `0` 占位；剩余时间的单位分档由 §7.4 的文案键决定，组件内不拼字符串。
 - 体检失败不弹全局 toast，就地展示错误码文案 + `detail`（长文本折叠）。
 - 页面卸载时保留**最后一份结果**（含输出路径与「打开所在目录」按钮），避免用户跑完切走再切回看不到结果。
 
@@ -318,6 +331,8 @@ v1 架构白名单：`llama`、`qwen2`、`qwen3`、`mistral`、`gemma3`。白名
 ### 7.4 i18n
 
 新增键：`tools.model_convert.name`、`tools.model_convert.description`，以及 `tools.model_convert.*` 下的阶段名、方向状态、14 个错误码、按钮与提示。`zh-CN` 与 `en-US` 的 `tools.json` 必须同时补齐（N15）。
+
+速率与剩余时间另有四个键：`tools.model_convert.job.speed`、`tools.model_convert.job.eta.seconds`、`tools.model_convert.job.eta.minutes`、`tools.model_convert.job.eta.hours`；前端按 `etaMs` 落在哪一档选键，档位边界由前端常量给出，不在组件内拼接单位。
 
 ---
 
@@ -367,7 +382,7 @@ v1 架构白名单：`llama`、`qwen2`、`qwen3`、`mistral`、`gemma3`。白名
 | A7 | 无特性态产物既无代码也无文案 | `node scripts/assert-feature-absent.mjs --feature model_convert --prefix tools --dist dist` |
 | A8 | 工具顺序快照与计数更新 | `npm run test -- src/features/__tests__/toolRegistryOrder.test.ts` |
 | A9 | 边界测试含新探针前缀 | `npm run test -- src/features/__tests__/coreBoundary.test.ts` |
-| A10 | 工具落入 converter 分类 | `npm run test -- src/tools/framework/__tests__`（分类用例） |
+| A10 | 工具落入 converter 分类 | `npm run test -- src/tools/__tests__/categories.test.ts` |
 | A11 | 4 类源的 `inspect` 结果正确（张量数、dtype 分布、伴随文件布尔） | `cargo test -p assistant-model-convert`（fixture 用例） |
 | A12 | safetensors ↔ GGUF 双向转换后张量名、形状、dtype、字节逐一相等（F32 无损路径） | crate 内往返用例（`tempfile` 落盘） |
 | A13 | F16 / BF16 重编码为 RNE，误差在 1 ULP 内 | crate 内精度用例 |
@@ -378,6 +393,8 @@ v1 架构白名单：`llama`、`qwen2`、`qwen3`、`mistral`、`gemma3`。白名
 | A18 | 输出已存在时 `overwrite=false` 返回 `OutputExists`，不覆盖原文件 | 用例 |
 | A19 | `hf_dir` 重分片后 `index.json` 与分片内容一致 | 往返用例 |
 | A20 | 全量门禁通过 | `npm run check` + `npm run typecheck` + `npm run test` + `cargo test`（cwd = `src-tauri`） |
+| A21 | 速率与剩余时间按 §5.3 口径计算；样本不足时为 `null`；抖动样本不引起数字来回跳 | crate 内用例（构造样本序列断言输出） |
+| A22 | `preparing` / `finalizing` 阶段进度条为不确定态；`null` 的速率与剩余时间整块隐藏 | `npm run test -- src/features/model_convert/tool/modelConvert.test.ts` |
 
 ---
 
@@ -406,6 +423,7 @@ v1 架构白名单：`llama`、`qwen2`、`qwen3`、`mistral`、`gemma3`。白名
 | OQ2 | 待定 | `hf_dir` 默认分片阈值 5 GiB 是否与 I93 的受管分区策略对齐 |
 | OQ3 | 待定 | 是否暴露「只体检不转换」的批量模式（v1 按单文件不做） |
 | OQ4 | 待定 | `tensorLimit` 上限 5000 是否够用（超大 MoE 模型张量数可达数千） |
+| OQ5 | 待定 | 慢盘（网络盘、外接 USB）下 `etaMs` 可能给出十分钟以上甚至数小时的数值，是否改为「不显示」而非给数；v1 先按 §5.3 如实给数 |
 | TBR1 | 延后 P4 | GGUF → `hf_dir`：由 GGUF 词表合成 `tokenizer.json` |
 | TBR2 | 延后 P4 | 架构白名单扩展（`phi3`、`deepseek2` 等） |
 | TBR3 | 延后 | 转换历史记录（最近 N 次作业与输出路径） |
