@@ -181,7 +181,7 @@ assistant-app (根包, src-tauri/src)
 | `assistant-sync` | 能力 | Git 同步底层：仓库操作、SSH 凭据、敏感信息脱敏 |
 | `assistant-clock` | 能力 | 时钟与时区事件 DTO；由 `timekeeper` feature 门控 |
 | `assistant-serial` | 能力 | 串口调试能力；由 `serial_debug` feature 门控 |
-| `assistant-resource-probe` | 能力 | 资源采样（`sysinfo`）：CPU / 内存 / 进程分类，可脱 tauri 独立测试 |
+| `assistant-resource-probe` | 能力 | 资源采样（`sysinfo`）：CPU / 内存 / 进程分类，另有盘可用字节事实；可脱 tauri 独立测试 |
 | `assistant-agent` | 领域 | Agent 运行时与对话编排：kernel 抽象 + 循环执行 + 请求组装 |
 | `assistant-orchestrator` | 领域 | 工具调用编排：run / 节点台账、驱动与调度、事件 tap 与对账；只依赖 `assistant-storage` |
 | `assistant-security` | 领域 | 剪贴板 / 揭示守卫、SSH Agent、屏幕锁定、HIBP、原生解锁对话框 |

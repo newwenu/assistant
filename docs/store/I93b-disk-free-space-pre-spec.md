@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 设计规格（待实施） |
+| 状态 | 已实施（B1–B3，见 [I93b-disk-free-space-tasklist](./I93b-disk-free-space-tasklist.md)） |
 | 日期 | 2026-12-01 |
 | 类型 | 事实层新增（单函数 + 一个 crate feature 开关） |
 | 依据 | [I93-local-model-embedded-spec](./I93-local-model-embedded-spec.md)（唯一消费方）、[I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md)（同阶段前置，决定「根在哪」，本文件决定「根还剩多少」）、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
@@ -67,7 +67,7 @@ pub fn available_space(path: &Path) -> Option<u64>;
 |---|---|
 | 盘枚举 | `sysinfo::Disks`（`disk` feature）；取「挂载点最长且被 `path` 包含」的那块盘（避免 `/` 与 `/home` 双挂载时取错） |
 | 父目录上溯 | 最多上溯到根；每层只做 `metadata` 存在性判断，不遍历 |
-| 平台差异 | 三平台同一实现，无 `cfg` 分支（`sysinfo` 已屏蔽差异） |
+| 平台差异 | 盘枚举与余量读取三平台同一实现（`sysinfo` 已屏蔽）；仅挂载点比较有一对 `cfg` 分支：Windows 盘符大小写不敏感，而 `Path::starts_with` 只做精确组件比较（K3） |
 | 失败 | 枚举失败 / 无匹配 → `None`；不返回 `Err`（事实缺失与错误是两回事） |
 
 ---
@@ -79,7 +79,7 @@ pub fn available_space(path: &Path) -> Option<u64>;
 | C1 | `src-tauri/crates/assistant-resource-probe/Cargo.toml` | `sysinfo` features 加 `"disk"` |
 | C2 | `src-tauri/crates/assistant-resource-probe/src/disk.rs` | **新增**：`available_space()` + 挂载点匹配 + 父目录上溯 |
 | C3 | `src-tauri/crates/assistant-resource-probe/src/lib.rs` | `pub mod disk;`（不 `pub use`，避免与 `source` / `tree` 的采样 API 混在一个命名空间） |
-| C4 | 同 crate 的测试模块 | 临时目录 `Some`；深层不存在路径上溯；不可得路径 `None` |
+| C4 | `src-tauri/crates/assistant-resource-probe/tests/disk_available_space.rs`（新增）与同 crate `Cargo.toml` 的 `[dev-dependencies] tempfile` | 临时目录 `Some`；深层不存在路径上溯；不可得路径 `None` |
 
 **不得**改动：`ProcessSnapshotDto` / `ResourceTabDto` / `MAX_ENTRIES` / 采样间隔常量（J3）。
 
@@ -90,8 +90,8 @@ pub fn available_space(path: &Path) -> Option<u64>;
 | 编号 | 判据 |
 |---|---|
 | V1 | 对存在目录返回 `Some(n)` 且 `n > 0`（盘未满的机器上） |
-| V2 | 对「不存在的三层深路径」返回与最近存在父目录相同的值（J5） |
-| V3 | 对不可枚举路径（如不存在的盘符 / 未挂载路径）返回 `None`，不返回 `Some(0)`（J6 / T3） |
+| V2 | 对「不存在的三层深路径」返回与最近存在父目录相同的值（J5）；因不缓存（J4），两次读取间盘余量可漂移，用例成对读取、任一次相等即成立 |
+| V3 | 对不可枚举路径（如不存在的盘符 / 未挂载路径）返回 `None`，不返回 `Some(0)`（J6 / T3）；Unix 上该情形不可构造，用例仅在 Windows 执行 |
 | V4 | 同一进程内连续两次调用结果独立（无缓存，J4） |
 | V5 | 进程快照输出与改动前逐字段相同（J3） |
 | V6 | `cargo test -p assistant-resource-probe` 通过；`cargo build` 无新增 warning |

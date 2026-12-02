@@ -403,6 +403,7 @@ dependencies = [
  "assistant-protocol",
  "libc",
  "sysinfo",
+ "tempfile",
  "windows",
 ]
 

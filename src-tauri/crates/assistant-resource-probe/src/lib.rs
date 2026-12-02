@@ -11,6 +11,7 @@ use assistant_protocol::{
 
 pub mod classify;
 pub mod cpu;
+pub mod disk;
 pub mod mock;
 pub mod source;
 pub mod tree;

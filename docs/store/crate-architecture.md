@@ -357,13 +357,13 @@ timekeeper 特性的纯状态机：以**墙钟**重算剩余时间（不递减�
 
 | 项 | 值 |
 |---|---|
-| 行数 / 文件 | 1,712 / 9 |
-| 直接依赖 | 2（`sysinfo`，`default-features = false` 只带 `system`；macOS 段 `libc`） |
+| 行数 / 文件 | 1,775 / 10 |
+| 直接依赖 | 2（`sysinfo`，`default-features = false` 只带 `system` + `disk`；macOS 段 `libc`） |
 | 内部依赖 | `assistant-protocol` |
-| 模块 | `classify` `cpu` `mock` `source` `tree`；平台后端 `win` / `linux` / `macos` 按 `cfg(target_os)` 编译 |
-| 平台依赖 | macOS：`libc`（补取 `phys_footprint`）；Windows：`windows` 仅 dev-dependencies（实机断言） |
+| 模块 | `classify` `cpu` `disk` `mock` `source` `tree`；平台后端 `win` / `linux` / `macos` 按 `cfg(target_os)` 编译 |
+| 平台依赖 | macOS：`libc`（补取 `phys_footprint`）；Windows：`windows` 仅 dev-dependencies（实机断言）；dev：`tempfile`（盘余量用例） |
 
-进程资源采样（I76）：平台后端只做一轮全系统枚举产出 `RawSnapshot`，建树、角色判定、CPU 差分、合计全部是纯逻辑，任意平台可用 `MockSource` 假快照测试。唯一消费者是主 app 的 `cmd/resource.rs`。
+进程资源采样（I76）：平台后端只做一轮全系统枚举产出 `RawSnapshot`，建树、角色判定、CPU 差分、合计全部是纯逻辑，任意平台可用 `MockSource` 假快照测试。唯一消费者是主 app 的 `cmd/resource.rs`。另有盘可用字节事实 `disk::available_space`（I93b）：按路径取所在盘的可用字节，不改进程采样面、不新增命令，当前无消费者。
 
 ### 2.17 assistant-orchestrator
 

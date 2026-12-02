@@ -7,8 +7,9 @@ publish.workspace = true
 
 [dependencies]
 assistant-protocol = { workspace = true }
-# 一次枚举覆盖全部必需字段（I76 §2.2 约束 2）；默认特性关闭以只带 system 模块
-sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+# 一次枚举覆盖全部必需字段（I76 §2.2 约束 2）；默认特性关闭，只带实际用到的模块。
+# `disk` 仅由 `disk.rs` 的可用字节事实使用（I93b §2 J2），不改进程采样面（I93b §2 J3）
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # macOS 补取 phys_footprint：sysinfo 的 memory() 是 RSS 口径（I76 §2.4、§6.4「平台依赖」）
@@ -21,3 +22,7 @@ windows = { workspace = true, features = [
     "Win32_System_ProcessStatus",
     "Win32_System_Threading",
 ] }
+
+[dev-dependencies]
+# 盘余量用例（I93b §5 V1–V4）需要真实落盘目录
+tempfile = { workspace = true }
