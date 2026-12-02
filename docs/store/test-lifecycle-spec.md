@@ -12,7 +12,7 @@
 
 本文中的「必须 / 禁止」为可验收约束；「应当」为默认做法，偏离需在测试文件头注释写明理由。
 
-**编号约定**：`N1–N9` 现状事实、`C1–C15` 条款、`G1–G4` 门禁、`V1–V6` 验收判据、`T1–T3` 实施切片、`X1–X3` 拒绝方案、`OQ1–OQ3` 开放问题裁决。跨文档引用一律带文档前缀（`CODE-REVIEW-PRINCIPLE D13`、`I41 §1.2`），裸写 `§` 一律指本文。`D*` 沿用 CODE-REVIEW-PRINCIPLE 定义，本文不重复定义。
+**编号约定**：`N1–N9` 现状事实、`C1–C15` 条款、`G1–G4` 门禁、`V1–V6` 验收判据、`T1–T3` 实施切片、`X1–X3` 拒绝方案、`OQ1–OQ5` 开放问题裁决。跨文档引用一律带文档前缀（`CODE-REVIEW-PRINCIPLE D13`、`I41 §1.2`），裸写 `§` 一律指本文。`D*` 沿用 CODE-REVIEW-PRINCIPLE 定义，本文不重复定义。
 
 ---
 
@@ -52,12 +52,12 @@
 
 | 编号 | 事实 |
 |---|---|
-| N1 | 规模：前端 `src/**/*.test.{ts,tsx}` 98 个文件、`scripts/**/*.test.mjs` 2 个、Rust 集成测试 114 个文件、Rust 内联 `mod tests` 116 处 |
+| N1 | 规模：前端 `src/**/*.test.{ts,tsx}` 116 个文件（OQ4 / OQ5 回收后，含 I27 新增 2 个）、`scripts/**/*.test.mjs` 2 个、Rust 集成测试 114 个文件、Rust 内联 `mod tests` 116 处 |
 | N2 | 位置约定：前端测试在模块 `__tests__/`，跨模块门禁在 `src/__tests__/`；`src/tools/serial_debug` 的两处同目录破例已在整改 R1 归位，当前无破例 |
 | N3 | 测试不是 `npm run check` 的一环：`scripts/check.mjs` 只跑格式 / 类型 / 规则 / 吞没 / 文案 / 契约；测试单独 `npm run test`（`vitest run`）。「测试必须绿」目前靠人，不靠 check |
 | N4 | `vitest.config.ts` 的 include 为 `src/**/*.test.{ts,tsx}` 与 `scripts/**/*.test.mjs`，无 exclude；测试放在这两个 glob 之外等于不执行 |
-| N5 | 静态门禁测试 13 处用 `src/test-utils/paths.ts` 的 `readRepoFile`；`commandNames.test.ts` 自行 `fs` 递归扫描 |
-| N6 | 扫描型门禁的非空自检：`expectNonEmpty()` 已接入 6 处（`commandNames`、`orchestrationBoundary`、`nodeLayoutGates`、`coreBoundary`、`confSlotContract`、`dependencyDirection`），`chat/attachment/__tests__/structure.test.ts` 两处循环内联自检；`approvalPresentation` 以 `agentTools.size === 14` 硬值 fail-safe，`startupBoundary` / `panelStructure` 只读固定文件（`readRepoFile` 缺失即抛错），无需补 |
+| N5 | 17 个测试文件用 `src/test-utils/paths.ts` 的 `readRepoFile`（含非门禁用例；OQ4 / OQ5 回收后）；`commandNames.test.ts` 自行 `fs` 递归扫描 |
+| N6 | 扫描型门禁的非空自检：`expectNonEmpty()` 仅在 `coreBoundary`（2 处）与 `chat/attachment/__tests__/structure.test.ts`（2 处）调用；`commandNames` 用显式 `length > 0` 自检、`nodeLayoutGates` 在 `code()` 内断言剥离注释后非空；`dependencyDirection` 只读固定文件（`readRepoFile` 缺失即抛错）；`orchestrationBoundary` 存量扫描未接入自检，按 G3 评审口径核对；`approvalPresentation` 以硬值 fail-safe；`startupBoundary` / `panelStructure` 只读固定文件。`confSlotContract` 已随 OQ4 回收 |
 | N7 | `chatStreamCharacterization.test.ts` 已回收（R5）：11 个 `describe` 中 9 个与 `chatStreamStore.test.ts` 同名同断言；独有的 `manualCompact` 运行期取消 / 失败两例迁入 `chatManualCompact.test.ts`，其余 11 例随文件删除 |
 | N8 | `settingsSnapshot.golden.test.ts` 用两份文件快照（`snapshot.vaultless.json` 337 行 / `snapshot.full.json` 423 行）；`diff` 由前两份按构造推导，改用显式 `toEqual` 对账，`snapshot.diff.json` 已删除 |
 | N9 | 该投影已刻意收窄：只含 `id` / `order` / `visibility` / `navParent` / `type` / `section` / `group` 等结构字段，不含任何文案 |
@@ -123,7 +123,9 @@
 |---|---|---|---|
 | OQ1 | `src/stores/__tests__/chatStreamCharacterization.test.ts` | **回收（R5 已执行）** | N7：9/11 个 `describe` 与 `chatStreamStore.test.ts` 同名同断言，属 C10 重复覆盖；其 `manualCompact error handling — Bug FIXED` 一例直接调用 `cancelStreaming()`，未经过 `manualCompact` 的错误处理器，属 C8 缺陷。真实回归是 `manualCompact` 运行期取消 / 失败两例（I41 §1.2）。动作：两例迁入同域新建的 `chatManualCompact.test.ts`（C12；`chatStreamStore.test.ts` 无 mock 前置，混入会破坏 D13 的层级分工），保持原用例名以便归档文档（I41 A1）仍可读，然后删除文件（C11）。不再等「哪次重构」——集成已完成，`chatStreamStore` 是生产 store，`ConversationView` 直接消费 |
 | OQ2 | `src/settings/__tests__/settingsSnapshot.golden.test.ts` | **不降级；回收 `snapshot.diff.json`（R5 已执行）** | N8 / N9：`full` / `vaultless` 是两份独立投影，且投影已收窄到结构字段，D13 的快照层需要它们；`diff` 由前两份按构造推导，属 C14 派生夹具。同文件已有 `diff` 与 `vaultModule` 贡献的 `toEqual` 对账（独立事实），删文件快照不丢信息。降级为「只锁 pages/categories/sections」反而会放过 `fields.section` / `routes.boundary` 落错分区（X2）。动作：删 `toMatchFileSnapshot` 与 fixture，保留显式断言；同步 `I76-process-resource-monitor-spec.md`（已归档）V4 的两份 fixture 表述 |
-| OQ3 | 扫描型门禁的非空自检 | **采纳，不新建文件（R5 已执行）** | N5 / N6：落点是 `src/test-utils/paths.ts` 增加 `expectNonEmpty(value, label)`，与既有 `repoRoot` / `readRepoFile` 同处；已接入 `coreBoundary` / `confSlotContract` / `dependencyDirection`，`structure.test.ts` 循环内联自检；`startupBoundary` / `panelStructure` 只读固定文件、`approvalPresentation` 已有硬值对账，均 fail-safe（C7）。不改成脚本门禁——需解析 TS AST，成本高于收益 |
+| OQ3 | 扫描型门禁的非空自检 | **采纳，不新建文件（R5 已执行）** | N5 / N6：落点是 `src/test-utils/paths.ts` 增加 `expectNonEmpty(value, label)`，与既有 `repoRoot` / `readRepoFile` 同处；已接入 `coreBoundary`（2 处）与 `chat/attachment/__tests__/structure.test.ts`（2 处）；`commandNames` / `nodeLayoutGates` 用显式非空断言、`dependencyDirection` 只读固定文件，均 fail-safe（C7）；`confSlotContract` 已随 OQ4 回收。不改成脚本门禁——需解析 TS AST，成本高于收益 |
+| OQ4 | `src/settings/__tests__/confSlotContract.test.ts` | **回收（已执行）** | C10 重复覆盖：唯一残留的 `group` 全局唯一断言已由 `settings/core/runtime/snapshot.ts` 的 `normalize` 规则 `duplicate-conf-group` 守住（DEV 抛错、生产记录并丢弃），且该规则本身由 `snapshotInvariants.test.ts` 断言；同时该测试扫描 `src/features/*/conf.ts` 无非空自检，属 C7 缺陷。动作：直接删除文件（无独有用例需迁移，C11） |
+| OQ5 | `src/settings/__tests__/pageRegistryOrder.test.ts` | **回收（已执行）** | C10 重复覆盖 + characterization 到期（C13）：`PAGE_ORDER` 与各页文件 `order` 字段逐字重复，页序列 / 数量 / 默认落地页不入导航已由 `settingsSnapshot.golden.test.ts` 的两份文件快照完整锁定；`order` 唯一性不是不变量（`byPageOrder` 已用 `id` 兜底排序）。唯一引用为已归档的 I82 任务清单，无活跃文档以其为验收命令（V5）。动作：直接删除文件 |
 
 ---
 
@@ -143,4 +145,5 @@
 |---|---|---|
 | T1 | OQ1：新建 `chatManualCompact.test.ts` 承接 `manualCompact` 两例，删除 characterization 文件，同步整改清单 | V1 / V2 / V6 |
 | T2 | OQ2：删除 `snapshot.diff.json` 与其文件快照断言，保留显式差集对账，同步 I76 V4 | V1 / V5 / V6 |
-| T3 | OQ3：`paths.ts` 增加 `expectNonEmpty()`，接入存量扫描型门禁，把 G3 从「靠审查」改为可核对 | V4 / V6 |
+| T3 | OQ3：`paths.ts` 增加 `expectNonEmpty()`，接入存量扫描型门禁（`coreBoundary` / `structure.test.ts`），把 G3 从「靠审查」改为可核对；`confSlotContract` 改判回收（OQ4） | V4 / V6 |
+| T4 | OQ4 / OQ5：删除 `confSlotContract.test.ts` 与 `pageRegistryOrder.test.ts`（无独有用例需迁移），同步本文 N1 / N5 / N6 与 OQ3 事实 | V1 / V5 / V6 |
