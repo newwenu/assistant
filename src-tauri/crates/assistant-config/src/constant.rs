@@ -27,7 +27,6 @@ pub const MAIN_WINDOW_MINI_MIN_HEIGHT: f64 = 320.0;
 
 pub const WINDOW_EDGE_BUFFER: u32 = 4;
 
-pub const ORB_SNAP_BORDER_X: i32 = 24;
 pub const ORB_SNAP_ANIMATION_MS: u64 = 250;
 
 /// 隐藏覆盖层宿主 `orb` 后的兜底等待上限（毫秒）；正常路径靠可见性校验 + DwmFlush 提前返回。

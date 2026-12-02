@@ -72,7 +72,8 @@ pub fn get_primary_work_area(app: &AppHandle) -> Option<ScreenBounds> {
 }
 
 /// 窗口与命中区几何（物理像素）：`w` / `h` 是 outer bounds，`hitbox_w` / `hitbox_h`
-/// 是可交互区（视觉判定用）。两者分开是为了透明边距不计入「是否在屏内」。
+/// 是命中区（铺满窗口）。球体在命中区内居中，四周各留 `chrome_inset`，
+/// 因此「是否在屏内」按命中区四周内缩 `chrome_inset` 后的视觉框判定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OrbWindowBox {
     pub x: i32,
@@ -104,7 +105,9 @@ pub fn ensure_orb_on_screen(
 ) -> Option<WindowBounds> {
     let visual_x = window.x + chrome_inset as i32;
     let visual_y = window.y + chrome_inset as i32;
-    let visual_bounds = WindowBounds::new(visual_x, visual_y, window.hitbox_w, window.hitbox_h);
+    let visual_w = window.hitbox_w.saturating_sub(2 * chrome_inset);
+    let visual_h = window.hitbox_h.saturating_sub(2 * chrome_inset);
+    let visual_bounds = WindowBounds::new(visual_x, visual_y, visual_w, visual_h);
     if bounds_inside_screens(screens, visual_bounds) {
         return None;
     }

@@ -491,3 +491,9 @@ mount → orb-settling (opacity:0, transition:none, animation:none)
 - 别用 `generateBundle` 插件删不可达 chunk 补救：Rolldown 下 `output.importers` 不存在（仅模块级 `ModuleInfo` 有），插件直接抛错，且属过度特化补丁
 - 消费方若保留 `export const SETTINGS_PAGES = getFeatures()...` 这类静态导出，模块求值期就固化动态装载结果；派生必须改为「导出函数 + 内部缓存」，缓存以 `derived.features === features` 引用相等失效
 - 验收不能只看字段字面量消失，必须数 chunk：静态方案字段删净、chunk 却留着
+
+### 2026-12-02 移除 Orb 贴边补偿常量 `ORB_SNAP_BORDER_X`
+**成因**：该常量 24 的唯一依据是旧几何「窗口 88 / hitbox 48 / hitbox 偏移 (12,12)」下球心不在窗口中心（左吸附球距边 16、右吸附 32），用于把右吸附目标右移补偿。渲染引擎驱动几何后窗口 = 球 + `2 × ORB_CHROME_INSET`，前端 `.orb-hitbox` 铺满窗口且 flex 居中，球在窗口四周各留 2px，左右天然对称，补偿前提已消失。
+**残留后果**：右吸附目标越出屏幕 20px（球右缘越屏 18px），巡检 `ensure_orb_on_screen` 每 800ms 判出屏并 `set_position` + 写回 `OrbConf`；clamp 后视觉框仍判出屏，形成永久写盘循环。另一处同源问题：视觉框取 `(x + inset, y + inset, hitbox_w, hitbox_h)` 而 `hitbox` 恒等于窗口宽高，右/下各多算 `inset`，用户把球拖到屏幕右/下缘时同样会触发幽灵修正。
+**改动**：`constant.rs` 删 `ORB_SNAP_BORDER_X`；`geometry.rs` `snap_orb_to_edge` 去掉 `border_x` 参数，右目标改 `screen.x + width - bounds.width - edge_buffer`；`placement.rs` 视觉框改为命中区四周内缩 `chrome_inset`（`saturating_sub`）并修正 `OrbWindowBox` 注释；`cmd/orb.rs` 同步调用点。
+**验证**：`tests/placement.rs` 补左右吸附对称（球缘距边均为 `edge_buffer + inset`）、贴边不再判出屏、修正结果幂等三条用例；顺带修正 `slow-tests` 下 100×100 输入却断言 88×88 的错误断言。`cargo test -p assistant-orb --all-targets` 与 `--features slow-tests` 全绿，`cargo check -p assistant-app` 通过。

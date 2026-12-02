@@ -10,8 +10,7 @@ use assistant_config::{
     ball_geometry::{self, BallSize},
     constant::{
         ORB_BALL_LONG_EDGE, ORB_CHROME_INSET, ORB_EXPANDED_WINDOW_HEIGHT,
-        ORB_EXPANDED_WINDOW_WIDTH, ORB_SNAP_ANIMATION_MS, ORB_SNAP_BORDER_X, WINDOW_EDGE_BUFFER,
-        WINDOW_ORB,
+        ORB_EXPANDED_WINDOW_WIDTH, ORB_SNAP_ANIMATION_MS, WINDOW_EDGE_BUFFER, WINDOW_ORB,
     },
     orb_conf::OrbConf,
 };
@@ -268,8 +267,7 @@ pub fn snap_orb_to_edge(app: AppHandle) -> Result<(), String> {
 
     let screens = placement::get_available_screens(&app);
     let bounds = placement::WindowBounds::new(pos.x, pos.y, size.width, size.height);
-    let border_x = ORB_SNAP_BORDER_X;
-    let target = placement::snap_orb_to_edge(&screens, bounds, WINDOW_EDGE_BUFFER as i32, border_x);
+    let target = placement::snap_orb_to_edge(&screens, bounds, WINDOW_EDGE_BUFFER as i32);
 
     if target.x == bounds.x && target.y == bounds.y {
         if let Err(e) = save_orb_position_sync(&app) {

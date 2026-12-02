@@ -1,7 +1,7 @@
 use assistant_orb::hover::ScreenBounds;
 use assistant_orb::placement::{
-    anchor_bottom_right, bounds_inside_screens, correction_for_screens, snap_orb_to_edge,
-    snap_to_nearest_screen, WindowBounds,
+    anchor_bottom_right, bounds_inside_screens, correction_for_screens, ensure_orb_on_screen,
+    snap_orb_to_edge, snap_to_nearest_screen, OrbWindowBox, WindowBounds,
 };
 
 fn screen(x: i32, y: i32, w: u32, h: u32) -> ScreenBounds {
@@ -132,12 +132,45 @@ fn snap_noop_when_inside() {
 fn snap_orb_edge() {
     let s = screen(0, 0, 1920, 1080);
     assert_eq!(
-        snap_orb_to_edge(&[s], WindowBounds::new(100, 100, 88, 88), 4, 0).x,
+        snap_orb_to_edge(&[s], WindowBounds::new(100, 100, 88, 88), 4).x,
         4
     );
     assert_eq!(
-        snap_orb_to_edge(&[s], WindowBounds::new(1800, 100, 88, 88), 4, 0).x,
+        snap_orb_to_edge(&[s], WindowBounds::new(1800, 100, 88, 88), 4).x,
         1920 - 88 - 4
+    );
+}
+
+#[test]
+fn snap_orb_edge_is_symmetric_for_ball() {
+    let s = screen(0, 0, 1920, 1080);
+    let inset = 2;
+    let left = snap_orb_to_edge(&[s], WindowBounds::new(100, 100, 72, 88), 4);
+    let right = snap_orb_to_edge(&[s], WindowBounds::new(1800, 100, 72, 88), 4);
+    assert_eq!(left.x, 4);
+    assert_eq!(right.x, 1920 - 72 - 4);
+    assert_eq!(left.x + inset, 6);
+    assert_eq!(1920 - (right.x + 72 - inset), 6);
+}
+
+#[test]
+fn ensure_orb_on_screen_allows_window_flush_to_edge() {
+    let s = screen(0, 0, 1920, 1080);
+    assert_eq!(
+        ensure_orb_on_screen(&[s], OrbWindowBox::uniform(1920 - 72, 1080 - 88, 72, 88), 2),
+        None
+    );
+}
+
+#[test]
+fn ensure_orb_on_screen_snaps_ball_back_and_is_idempotent() {
+    let s = screen(0, 0, 1920, 1080);
+    let snapped = ensure_orb_on_screen(&[s], OrbWindowBox::uniform(1900, 200, 72, 88), 2)
+        .expect("ball is off screen");
+    assert_eq!(snapped, WindowBounds::new(1920 - 72, 200, 72, 88));
+    assert_eq!(
+        ensure_orb_on_screen(&[s], OrbWindowBox::uniform(snapped.x, snapped.y, 72, 88), 2),
+        None
     );
 }
 
@@ -174,8 +207,8 @@ mod property {
         #[test]
         fn snap_edge_preserves_size(wx in 0i32..1920, wy in 0i32..1080) {
             let screen = ScreenBounds { x: 0, y: 0, width: 1920, height: 1080 };
-            let snapped = snap_orb_to_edge(&[screen], WindowBounds::new(wx, wy, 100, 100), 4, 0);
-            assert_eq!((snapped.width, snapped.height), (88, 88));
+            let snapped = snap_orb_to_edge(&[screen], WindowBounds::new(wx, wy, 100, 100), 4);
+            assert_eq!((snapped.width, snapped.height), (100, 100));
         }
     }
 }

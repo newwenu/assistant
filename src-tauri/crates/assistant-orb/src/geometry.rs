@@ -167,7 +167,6 @@ pub fn snap_orb_to_edge(
     screens: &[ScreenBounds],
     bounds: WindowBounds,
     edge_buffer: i32,
-    border_x: i32,
 ) -> WindowBounds {
     if screens.is_empty() {
         return bounds;
@@ -185,8 +184,7 @@ pub fn snap_orb_to_edge(
     };
 
     let left_target_x = screen.x + edge_buffer;
-    let right_target_x =
-        screen.x + screen.width as i32 - corrected.width as i32 - edge_buffer + border_x;
+    let right_target_x = screen.x + screen.width as i32 - corrected.width as i32 - edge_buffer;
 
     let dist_to_left = (corrected.x - left_target_x).abs();
     let dist_to_right = (corrected.x - right_target_x).abs();
