@@ -1,6 +1,7 @@
 // 阶段验收门禁的判定核心：外部命令解析、diff 信号分类、成本估算、预算选择。
 // 只做纯计算（不读文件、不起进程），由 cli.mjs 组装，由 core.test.mjs 直接验证。
 
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 export const CMD_PREFIX = /^(?:cargo|npm|npx|node|git|rustup|eslint)\s/;
@@ -319,7 +320,19 @@ export function selectAcceptItems(text, options = {}) {
 export const GATE_RESULT_PREFIX = "> gate-result:";
 export const GATE_RESULT_NOTE =
   "自动生成行，请勿手动编辑；重复执行会原地替换本行";
+// 结果行格式版本：签名输入带版本号，格式改版后旧行的摘要自然对不上。
+export const GATE_RESULT_VERSION = 1;
 const GATE_RESULT_LINE = /^>\s*gate-result\s*[:：]\s*([^\s|]+)/i;
+
+// 对去掉说明文案后的整行正文做 SHA-256，取前 16 位十六进制。
+// 只用于辨识「这行是脚本按固定格式写的」：字段被手改后重算对不上。
+// 没有仓库外密钥，不承诺防伪造——有写权限的人仍可重算摘要。
+export function resultSignature(body) {
+  return createHash("sha256")
+    .update(`${GATE_RESULT_VERSION}\n${body}`, "utf8")
+    .digest("hex")
+    .slice(0, 16);
+}
 
 // 结果行里的批次号取清单自己的写法（`wave: R2` 或标题里的 `R2`），
 // 免得 `--wave 2` 写成 `2` 之后下次比对不上。
@@ -357,9 +370,12 @@ export function formatGateResult({
     parts.length === 0
       ? `通过 ${ran}/${total} 项`
       : `未通过 · ${parts.join(" · ")} · 执行 ${ran}/${total} 项`;
-  return (
+  const body =
     `${GATE_RESULT_PREFIX} ${wave} | ${at} | ${status} | ` +
-    `${seconds}s | base=${base}${dirtyTag} · ${GATE_RESULT_NOTE}`
+    `${seconds}s | base=${base}${dirtyTag}`;
+  return (
+    `${body} | v=${GATE_RESULT_VERSION} sig=${resultSignature(body)}` +
+    ` · ${GATE_RESULT_NOTE}`
   );
 }
 
