@@ -36,7 +36,7 @@
 | P3 | 另 4 处位置写回恒 `need_write = true`：`save_orb_position_sync`（含 4 个调用点，其中 3 处是「位置未变」或「已吸回原位」分支）、吸附动画线程尾部、`perform_exit`、巡检线程 | `src-tauri/src/cmd/orb.rs`、`src-tauri/src/cmd/app.rs`、`src-tauri/src/window/placement.rs` |
 | P4 | `update_app_conf` 取 `CONF_LOCK` 后调 `apply_app_conf`，丢弃 `apply_patch` 已返回的 `(prev, merged)`；唯一调用点是 `persist_main_geometry` | `src-tauri/src/cmd/config.rs`、`src-tauri/src/window/geometry.rs` |
 | P5 | `apply_app_conf` 以 `ConfApplier` 类型注册（`fn(&AppHandle, Value) -> Result<(), String>`），签名被注册表约束 | `src-tauri/src/cmd/mod.rs` |
-| P6 | `persist_main_geometry` 返回 `()`；两个消费点随后各自再 `AppConf::load()`：`CloseRequested` 取 `close_to_tray`、`apply_mode` 取 `main_*` / `mini_*` | `src-tauri/src/window/mode.rs`、`src-tauri/src/window/geometry.rs` |
+| P6 | `persist_main_geometry` 返回 `Result<(), String>`（不携带配置）；两个消费点随后各自再 `AppConf::load()`：`CloseRequested` 取 `close_to_tray`、`apply_mode` 取 `main_*` / `mini_*` | `src-tauri/src/window/mode.rs`、`src-tauri/src/window/geometry.rs` |
 | P7 | 解锁路径三次读同一组：`ssh_auto_add_on_unlock` 判开关 → `vault_ssh_auto_add_all` 再判同一开关 → `ssh_bridge_from_conf` 取 SSH 配置 | `src-tauri/src/cmd/vault/mod.rs`、`src-tauri/src/cmd/vault/ssh.rs` |
 | P8 | `ssh_bridge_from_conf` 有 9 个调用点；`cipher_algo` 有 3 个调用点（均在 `entries.rs` 写条目） | 同上、`src-tauri/src/cmd/vault/entries.rs` |
 | P9 | 6 处读取失败静默降级：`cipher_algo`、`get_clipboard_clear_secs`、`ssh_bridge_from_conf`、锁屏监听、`vault_setup` 的同步配置读取、`recover_leftover` | `src-tauri/src/cmd/vault/mod.rs`、`src-tauri/src/screenshot/orb_overlay/mod.rs` |

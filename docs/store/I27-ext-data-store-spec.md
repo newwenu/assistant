@@ -6,7 +6,7 @@
 | 日期 | 2026-12-02 |
 | 类型 | 配置条目 + 目录登记 + IPC + 前端接入 + 验收 |
 | 依据 | CODE-REVIEW-PRINCIPLE（D1 单一职责、D2 无镜像、D4 边界、D6 契约、D11 原子性）；CODE-SPLIT-PRINCIPLE |
-| 关联 | I84（配置基根与受管登记表，`RootScope::Config`）、I91（配置子目录 `CONF_SUBDIR`）、I75（启动期配置读盘）、I79（`stats_mode` 分档）、I81（可开目录判据）、I85（存储条目管理弹窗）、I77（`E19` 临时区范式）、I61（`SelfFilesOnly` 先例 `E1` / `E4`） |
+| 关联 | I84（配置基根与受管登记表，`RootScope::Config`）、I91（配置子目录 `CONF_SUBDIR`）、I75（启动期配置读盘）、I79（`stats_mode` 分档）、I81（可开目录判据）、I85（存储条目管理弹窗）、I77（`E19` 临时区范式）、I61（`SelfFilesOnly` 先例 `E1` / `E4`）；任务清单：[I27-ext-data-store-tasklist](./I27-ext-data-store-tasklist.md) |
 | 一句话 | 工具（扩展）的少量配置**不新开基根**，落成配置基根下的一个受管目录 `E20`：`<config>/com.assistant/config/extensions/`，**一个扩展一个文件** `ext-<ext_id>.json`，复用配置层的原子写与临时文件恢复；**工具的业务数据仍由工具自己实现**（§3.4） |
 
 **定位声明**：本文不为任何具体工具设计。文中 `serial-debug` / `timekeeper` 只作示例，不进入验收判据；任何工具——核心工具或可选特性工具——都以同一套接口接入，接入与否由工具自身决定（D11）。
@@ -25,7 +25,7 @@
 | D6 | 登记为 `E20`：`scope: Config`、`coverage: SelfFilesOnly`、`stats_mode: Inline`、`risk: Forbidden`、`inventory: true`（§5） |
 | D7 | 存储管理器不提供清空：`action: None` / `eligibility: NotEligible` / `reason: BusinessData`；重置入口在工具自身（§7.4） |
 | D8 | 校验是**结构**校验：`ext_id ∈ [a-z0-9-]{1,32}` 且首尾非 `-`；值必须是 JSON object；单文件 ≤ 64 KiB；超限硬拒绝，不截断 |
-| D9 | 写入一律**原子替换**且**逐文件独立**：复用 `assistant_config::atomic_write`（临时文件 + `rename`），写 A 不触碰 B；读不加锁 |
+| D9 | 写入一律**原子替换**且**逐文件独立**：复用 `assistant_config::atomic_write`（临时文件 + `rename`），写 A 不触碰 B；读不加锁（唯一例外：`get` 接管残留 `.tmp` 时的写回，见 §4.2） |
 | D10 | `ext_id` 取前端工具 id：核心工具在 `src/tools/<id>/meta.ts` 的 `id`（由 `src/tools/framework/registry.ts` glob `../*/meta.ts` 聚合），特性工具在 `src/features/<feature>/tool/meta.ts`（经 `src/features/aggregate.ts` 注入 `setFeatureTools`）；LLM 工具与 MCP 工具不属本单元（N9） |
 | D11 | 接入是**工具自身的选择**：本规格不规定任何工具必须接入，也不承担任何工具既有存储的迁移（§7.3） |
 | D12 | **数据存储不在本设施内**：记录 / 历史 / 索引 / 日志 / 大文件 / 二进制归工具自己的特性 crate（§3.4、N20） |
@@ -235,18 +235,25 @@ impl ExtStore {
 get(ext_id):
   校验 ext_id                          # 不可信输入，先于任何磁盘访问
   path = dir.join(ext_file_name(id))
-  recover_temp(path)                   # 逐文件接管残留 .tmp（与 load_conf 同语义）
+  tmp = recover_temp(path)             # 读出并删除残留 .tmp；原语本身不写回
+  tmp 为 Some(bytes):
+      bytes.len() > MAX_ENTRY_BYTES -> Corrupt（不写回、不落盘）
+      解析失败 / 非 object -> Corrupt（不写回、不落盘）
+      _guard = lock_named(EXT_LOCK_KEY)   # 接管写回是写操作，须与 set/delete 互斥
+      atomic_write(path, bytes)           # 唯一写回点：把残留 .tmp 落成主文件
+      return Some(value)
   path 不存在 -> None                  # 不创建目录、不写盘
-  metadata.len() > MAX_ENTRY_BYTES -> Corrupt / TooLarge
+  metadata.len() > MAX_ENTRY_BYTES -> Corrupt   # 读侧一律 Corrupt，见 §4.5
   load_json_config_strict(path)        # 解析失败 -> Corrupt，且不改写文件
   非 object -> Corrupt                 # 手改出来的非对象，按损坏处理（不静默忽略）
 
 set(ext_id, value):
   校验 ext_id；value 必须是 object
-  序列化长度 > MAX_ENTRY_BYTES -> ValueTooLarge（不写盘）
+  bytes = serde_json::to_string_pretty(&value)   # 与落盘同一口径，见 §4.5
+  bytes.len() > MAX_ENTRY_BYTES -> ValueTooLarge（不写盘）
   _guard = lock_named(EXT_LOCK_KEY)    # 目录级写锁（§4.6）
   save_json_config_with_limit(path, &value, Some(MAX_ENTRY_BYTES))
-      -> atomic_write（create_dir_all + .tmp + rename）
+      -> 内部再序列化一次（同 pretty，≤64 KiB 成本可忽略）+ atomic_write
 
 delete(ext_id):
   校验 ext_id
@@ -255,11 +262,13 @@ delete(ext_id):
   path 不存在且无 tmp -> false（不写盘、不建目录）
 ```
 
+**`recover_temp` 不写回主文件**：它的真实契约是「读出 `.tmp` 字节 → 删除 `.tmp` → 返回 `Option<Vec<u8>>`」，与 `load_conf` 的差别就在这里——`load_conf` 拿到字节后自己负责写回。因此 `get` 必须在 `Some(bytes)` 分支里**显式 `atomic_write` 落成主文件**，否则「只有残留 `.tmp`、没有主文件」时会把配置读成空（V13 会直接失败）。写回前先做大小与解析校验：`.tmp` 内容非法时按 `Corrupt` 报错、**不写回、也不落盘**（`recover_temp` 已删掉 `.tmp`，脏数据自然消失）。
+
 **`delete` 必须同时删 `ext-<id>.tmp`**：`atomic_write` 的临时文件名是 `path.with_extension("tmp")`，即 `ext-<id>.tmp`。若只删主文件，下次 `get` 的 `recover_temp` 会把残留临时文件**恢复**成主文件——用户刚删掉的配置复活。这是 A′ 相对单文件方案新增的一条正确性约束。
 
 其它要点：
 
-- `get` **完全只读**：目录不存在时返回 `None`，不产生任何文件（不复用 `load_conf` 的「缺失即落默认值并写回」语义，§4.6）。
+- `get` **空态不落盘**：目录不存在或文件不存在时返回 `None`，不创建目录、不写文件（不复用 `load_conf` 的「缺失即落默认值并写回」语义，§4.6）。**唯一写盘点**是「存在残留 `.tmp` 时的接管写回」（§4.2 上文），且该路径持 `lock_named`。
 - `set` 只在成功时写盘；失败（校验 / 限额 / IO）不留半写文件（`atomic_write` 保证）。
 - 锁粒度是「一个目录一把锁」：`lock_named(EXT_LOCK_KEY)`。不做 per-ext 锁——`lock_named` 的键是 `&'static str`，per-ext 键需要把动态 `String` `Box::leak` 到 `'static`，那是无界内存泄漏；而写入时机是用户点保存、单文件 ≤64 KiB，争用可忽略（OQ2 已关闭）。
 - 目录级锁不影响 O(1)：锁是**互斥**成本，不是 I/O 复杂度；`set` 仍只碰一个文件（INV15）。
@@ -287,7 +296,7 @@ A′ 让这条策略的收益最大化：`Strict` 的失败半径从「全部扩
 |---|---|---|
 | `get` / `set` / `delete` 入参 | `ext_id`：`1..=32`、`[a-z0-9-]`、首尾非 `-` | 键来自 webview，视为不可信输入（D8） |
 | `set` 入参 | `value` 必须是 `Value::Object`；序列化后 ≤ 64 KiB | 单条目硬限额（D8 / INV7） |
-| `get` 加载期 | 文件大小 ≤ 64 KiB；JSON 可解析且为 object | 手改出超大 / 非对象文件时不得把脏数据当合法配置返回（`Strict`） |
+| `get` 加载期 | 文件大小 ≤ 64 KiB；JSON 可解析且为 object；超限 / 解析失败 / 非对象一律 `Corrupt` | 手改出超大 / 非对象文件时不得把脏数据当合法配置返回（`Strict`）。**读侧不产生 `ValueTooLarge`**：该变体只描述「用户要写的值过大」 |
 
 **上界只有一层：单文件 64 KiB**（D8 / INV7）。
 
@@ -300,6 +309,13 @@ A′ 让这条策略的收益最大化：`Strict` 的失败半径从「全部扩
 
 上界不依赖 `validate()`：限额检查发生在序列化之后、`atomic_write` 之前（D8「超限硬拒绝、不截断」）。
 
+**限额口径必须与落盘口径一致（pretty）**：`save_json_config_with_limit` 内部用 `serde_json::to_string_pretty` 判上界（[json_config.rs](../../src-tauri/crates/assistant-config/src/json_config.rs) `save_json_config_with_limit`），因此 `ExtStore::set` 的预检也必须用 `to_string_pretty`，**不得用紧凑 `to_string`**。理由有两条：
+
+1. 紧凑序列化比 pretty 小，用紧凑值判「≤64 KiB」会放过实际落盘后超限的值，随后被 `save_json_config_with_limit` 以字符串错误 `"config exceeds …"` 拒绝——错误分类错位（前端收到 `io:` 而非 `too_large:`）。
+2. 预检与落盘两次序列化的口径必须相同，否则临界值的行为不可预测。
+
+代价是 `set` 序列化两次（每次 ≤64 KiB，仅在用户点保存时发生），可忽略；这样换来的是「超限时由 `ExtStore` 直接返回 `ValueTooLarge`，永远不会走到 `save_json_config_with_limit` 的错误分支」，不需要对第三方错误字符串做匹配。
+
 ### 4.6 为什么 `ExtStore` 不实现 `ConfGroup`
 
 | 冲突点 | 说明 |
@@ -307,12 +323,12 @@ A′ 让这条策略的收益最大化：`Strict` 的失败半径从「全部扩
 | `FILE_NAME: &'static str` | 配置组的文件名是编译期常量，而 A′ 的文件名随 `ext_id` 变化。若强行 `impl`，只能给一个假常量再全程走 `*_at(path)` 变体——契约说谎，且后来者会误以为存在 `config/<假名>.json` |
 | `MAX_BYTES` 语义 | 它是「**该组那个文件**」的上界；A′ 需要的是「**每个条目文件**」的上界，作用域不同。参数化的 `save_json_config_with_limit(path, v, Some(n))` 才是正确形状 |
 | 装配契约 A8 | `impl ConfGroup` 会强制 `register_conf_applier::<ExtConf>`。而 applier 的语义是「对配置组做顶层浅合并补丁」，对「一个目录里 N 个文件」没有意义——为了过结构对账去注册一个恒拒绝的 applier，是纯噪声（N21 的原意是「不要另建补丁入口」，A′ 连入口都没有） |
-| `load_conf` 的写回语义 | `load_conf` 在文件缺失时落默认值并写盘。`get` 必须**完全只读**（§4.2），否则「读一次」就会给每个扩展凭空建一个 `{}` 文件 |
+| `load_conf` 的写回语义 | `load_conf` 在文件缺失时落默认值并写盘。`get` 必须**空态不落盘**（§4.2），否则「读一次」就会给每个扩展凭空建一个 `{}` 文件；`get` 唯一的写盘点是接管残留 `.tmp`，那不是「缺失落默认值」 |
 
 因此 `ExtStore` 只复用四个**原语**，不实现契约：
 
 ```text
-recover_temp(path)                      # 逐文件接管残留 .tmp
+recover_temp(path)                      # 读出并删除残留 .tmp；不写回，写回由调用方做
 load_json_config_strict(path)           # 只读解析，失败不改写
 save_json_config_with_limit(path, …)    # 序列化 + 上界 + atomic_write
 atomic_write(path, bytes)               # .tmp + rename
@@ -320,7 +336,7 @@ atomic_write(path, bytes)               # .tmp + rename
 
 `conf_lock::lock_named(EXT_LOCK_KEY)` 提供目录级写锁（§13.2）。
 
-复杂度小结（D17 / INV15）：`get` 1 次 `recover_temp` 探测 + 1 次 `metadata` + 1 次读；`set` 1 次写；`delete` 2 次 `remove_file`。三者都不遍历目录，**与已接入扩展数无关**。唯一的 O(N) 是统计（§5.5），且只发生在存储页刷新时。
+复杂度小结（D17 / INV15）：`get` 1 次 `recover_temp` 探测 + 1 次 `metadata` + 1 次读（仅接管残留 `.tmp` 时多 1 次写）；`set` 1 次写；`delete` 2 次 `remove_file`。三者都不遍历目录，**与已接入扩展数无关**。唯一的 O(N) 是统计（§5.5），且只发生在存储页刷新时。
 
 ### 4.7 错误与 wire 映射
 
@@ -338,13 +354,15 @@ pub enum ExtConfError {
 
 命令层把它映射成 `Err(String)`，前缀固定，便于前端分支：
 
-| 变体 | 前缀 | 文案要点 |
-|---|---|---|
-| `InvalidExtId` | `invalid_id:` | 标识符不合法（`[a-z0-9-]`，≤32，首尾非 `-`） |
-| `ValueNotObject` | `not_object:` | 配置必须是 JSON 对象 |
-| `ValueTooLarge` | `too_large:` | 超过单条目 64 KiB 上界 |
-| `Corrupt` | `corrupt:` | 该条目文件已损坏（**只影响这一个扩展**，§3.3） |
-| `Io` | `io:` | 读写失败（权限 / 磁盘） |
+| 变体 | 前缀 | 产生时机 | 文案要点 |
+|---|---|---|---|
+| `InvalidExtId` | `invalid_id:` | 三条命令入参（先于任何磁盘访问） | 标识符不合法（`[a-z0-9-]`，≤32，首尾非 `-`） |
+| `ValueNotObject` | `not_object:` | 仅 `set` 入参 | 配置必须是 JSON 对象 |
+| `ValueTooLarge` | `too_large:` | **仅 `set` 入参**（pretty 序列化后 > 64 KiB） | 超过单条目 64 KiB 上界 |
+| `Corrupt` | `corrupt:` | 仅 `get` 加载期（文件超大 / 解析失败 / 非对象 / 残留 `.tmp` 内容非法） | 该条目文件已损坏（**只影响这一个扩展**，§3.3） |
+| `Io` | `io:` | 三条命令的磁盘操作 | 读写失败（权限 / 磁盘） |
+
+读侧不产生 `ValueTooLarge`、写侧不产生 `Corrupt`：两侧的错误集合不重叠，前端按前缀分流即可确定「是用户要写的值太大」还是「盘上那份已损坏」。
 
 不新增 `CommandErrorCodeDto` 变体：这三条命令走 `Err(String)`，与 `patch_conf` 同一形态；前缀即分类，前端按前缀分流，无需扩协议枚举。
 
@@ -403,7 +421,7 @@ ManagedRoot {
 
 | 位置 | 现有形态 | 目标 |
 |---|---|---|
-| `cmd/storage/entries/decl.rs`（静态声明） | `CoreEntry::Config \| OrbConfig \| MascotConfig` 一支 | 并入 `ExtConf`（同样 `action: None` / `NotEligible` / `BusinessData`） |
+| `cmd/storage/entries/decl.rs`（静态声明） | `CoreEntry::Config \| OrbConfig \| MascotConfig` 一支，共享 `note: "配置文件承载用户设置，只展示占用，不提供清理入口"` | **单独一支**：`action: None` / `NotEligible` / `BusinessData` / `policy: default` / `auto_active: false` / `counts_self_logs: false` 与配置条目相同，但 `note` 必须是「扩展（工具）自有的配置；删除后工具会回到默认值」（§8）。**不并入 or-pattern**——or-pattern 会共享 `note`，把扩展说成「用户设置」是错误文案 |
 | `cmd/storage/entries/eligibility.rs`（动态判据） | 同一条 or-pattern 落到 `None` | 并入 `ExtConf` |
 | `cmd/storage/reclaim/execute.rs`（执行器） | `Config \| OrbConfig \| MascotConfig` 一支（无执行器 → `NotEligible`） | 并入 `ExtConf` |
 | `cmd/storage/sample/collect.rs`（现场采样） | `Config \| OrbConfig \| MascotConfig` 复用 `sample_config_file` | **新增独立分支** `ExtConf => sample_ext_dir(root)`——它是目录条目，不能复用 `file_stats`（§5.5） |
@@ -498,13 +516,23 @@ pub struct ExtConfSetDto {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExtConfValueDto {
-    pub value: Option<serde_json::Value>,
+    pub value: serde_json::Value,
 }
 ```
 
-- 输出 DTO 的 `Option` **不加** `skip_serializing_if`：键恒在、值 `null`（前端声明 `JsonValue | null`）。
+`get_ext_conf` 的返回类型是 **`Option<ExtConfValueDto>`**：
+
+```rust
+#[command]
+pub async fn get_ext_conf(ext_id: String) -> Result<Option<ExtConfValueDto>, String>
+```
+
+- 「未设置」由**外层 `None`（wire 上的 `null`）**表达，DTO 内的 `value` 恒为对象、**不是 `Option`**。这样前端只需一次判空（`stored ? … : defaults`），不必再区分「外层 null / 内层 null」两套空态。
+- 输出 DTO 的 `Option` 只出现在命令返回类型上（`Option<ExtConfValueDto>`），`null` 由 serde 直接产出，不需要 `skip_serializing_if`；DTO 字段本身没有 `Option`，因此也不存在「键缺失 vs 值 null」的歧义。
 - 输入 DTO 一律 `deny_unknown_fields`。
-- 不引入 `#[ts(optional)]`：三个字段都是必填输入。
+- 不引入 `#[ts(optional)]`：输入字段都是必填。
+
+生成契约后前端类型为 `ExtConfValueDto | null`（`value: JsonValue` 必填）。
 
 ### 6.3 注册
 
@@ -527,13 +555,25 @@ pub struct ExtConfValueDto {
 
 ### 7.1 服务层
 
-`src/services/extConfService.ts`：
+`src/services/extConfService.ts`（统一走 `tauriInvoke`，不直接用 `@tauri-apps/api/core` 的 `invoke`：项目服务层要求经 [`src/services/system/tauriInvoke.ts`](../../src/services/system/tauriInvoke.ts) 统一日志与错误归一）：
 
 ```ts
-export const getExtConf = (extId: string) => invoke<{ value: JsonValue } | null>("get_ext_conf", { extId });
-export const setExtConf = (extId: string, value: JsonValue) => invoke<null>("set_ext_conf", { extId, value });
-export const deleteExtConf = (extId: string) => invoke<boolean>("delete_ext_conf", { extId });
+import { tauriInvoke } from "@/services/system/tauriInvoke";
+import type { ExtConfValueDto } from "@/types/extConf.contract";
+import type { JsonValue } from "@/types/serde_json/JsonValue";
+
+export const getExtConf = (extId: string) =>
+  tauriInvoke<ExtConfValueDto | null>("get_ext_conf", { extId });
+
+export const setExtConf = (extId: string, value: JsonValue) =>
+  tauriInvoke<null>("set_ext_conf", { extId, value });
+
+export const deleteExtConf = (extId: string) =>
+  tauriInvoke<boolean>("delete_ext_conf", { extId });
 ```
+
+- 类型一律取 `contract:gen` 的生成物（`ExtConfValueDto` / `JsonValue`），**不手写**；生成物缺类型时 `typecheck` 直接报错，这就是门禁。
+- `getExtConf` 的 `null` 是**外层空态**（未设置），与 DTO 内 `value` 恒为对象一致（§6.2）。
 
 不做缓存、不做防抖：读一次是一次 IO（单文件、≤64 KiB），缓存会引入「谁是真相」的问题（D2）。
 
@@ -542,22 +582,34 @@ export const deleteExtConf = (extId: string) => invoke<boolean>("delete_ext_conf
 `src/tools/framework/extConf.ts`：
 
 ```ts
-export function defineExtConfig<T extends object>(extId: string, defaults: T) {
+import type { JsonValue } from "@/types/serde_json/JsonValue";
+
+type JsonObject = { [key: string]: JsonValue };
+
+export function defineExtConfig<T extends JsonObject>(extId: string, defaults: T) {
   return {
     extId,
     load: async (): Promise<T> => {
       const stored = await getExtConf(extId);
-      return stored ? { ...defaults, ...(stored.value as Partial<T>) } : { ...defaults };
+      return stored ? mergeDefaults(defaults, stored.value) : { ...defaults };
     },
     save: (value: T) => setExtConf(extId, value),
     reset: () => deleteExtConf(extId),
   };
 }
+
+function mergeDefaults<T extends JsonObject>(defaults: T, stored: JsonValue): T {
+  if (stored === null || typeof stored !== "object" || Array.isArray(stored)) {
+    return { ...defaults };
+  }
+  return Object.assign({ ...defaults }, stored);
+}
 ```
 
 - `extId` 由工具自己传（D10：取 `meta.ts` 的 `id`），**不**由框架推断——推断需要扫描注册表，会让「工具 id → 文件」出现第二个映射点。
-- 合并策略（`{...defaults, ...stored}`）是工具侧的事，不是应用侧的事：应用只存不透明对象。
-- 类型 `T` 只约束工具自己的代码，不上 wire（wire 是 `JsonValue`）。
+- 合并策略（默认值 + 盘上值）是工具侧的事，不是应用侧的事：应用只存不透明对象。
+- 类型 `T` 只约束工具自己的代码，不上 wire（wire 是 `JsonValue`）；约束取 `JsonObject` 而非 `object`，使 `save(value)` 能直接满足 `setExtConf` 的 `JsonValue` 入参，**不需要任何类型断言**（项目禁止 `as unknown as`）。
+- `mergeDefaults` 用 `Object.assign` 而非展开 + 断言：`Object.assign` 的返回类型是 `T & JsonObject`，可直接赋给 `T`，全程无断言。
 
 ### 7.3 迁移
 
@@ -609,7 +661,7 @@ export function defineExtConfig<T extends object>(extId: string, defaults: T) {
 | INV7 | 限额硬拒绝：单条目序列化后 > 64 KiB 直接拒绝，**不截断、不部分写**（D8） |
 | INV8 | 登记一致：`CoreEntry::ALL` 含 `ExtConf`；`MANAGED_ROOTS` 含 `E20` 且 `key == "config/extensions"`；`EXPECTED_ENTRY_COUNT == 14`；`OWNER_DECLARED_SEGMENTS` 不变；登记表自检（V19）通过 |
 | INV9 | 非目标封闭：不在本单元提供记录 / 历史 / 索引 / 日志 / 大文件 / 二进制存储（§3.4 / N20） |
-| INV10 | 写入串行：同一进程内 `set` / `delete` 由 `lock_named(EXT_LOCK_KEY)` 互斥；`get` **不加锁**（读的是原子替换后的完整文件） |
+| INV10 | 写入串行：同一进程内 `set` / `delete` / 「残留 `.tmp` 接管写回」由 `lock_named(EXT_LOCK_KEY)` 互斥；`get` 的常规读路径**不加锁**（读的是原子替换后的完整文件） |
 | INV11 | 不静默覆盖：条目文件损坏（解析失败 / 非对象 / 超大）时 `get` 报错且**不改写**；其它扩展条目不受影响（§3.3 / §4.4） |
 | INV12 | 启动无关：启动期不加载、不遍历任何扩展配置（D13 / §4.3） |
 | INV13 | 配置专用：`ext-<id>.json` 只承载用户偏好；数据形态一律出界（§3.4） |
@@ -711,8 +763,8 @@ pub fn lock_named(key: &'static str) -> MutexGuard<'static, ()> { /* 现有 lock
 |---|---|---|---|
 | **R0a（已落地）** | 机制增强：`MAX_BYTES` + 两处检查、`lock_group`、`update_group(_at)`、`UpdateError`、`apply_patch` 适配 | — | 已完成；`conf_group_mechanism.rs` 全绿 |
 | **R0b** | `conf_lock::lock_named`：抽出键的取法，`lock_group` 变薄封装 | R0a | 既有锁单测全绿；新增 `lock_named` 同键互斥 / 异键并发用例 |
-| **R0c** | `assistant-config/src/ext_conf.rs`：常量、`ext_file_name`、`validate_ext_id`、`ExtConfError`、`ExtStore::{new,get,set,delete}` | R0b | 单测覆盖 §15 的 V3–V9 |
-| **R1** | 登记与观测：`CoreEntry::ExtConf` / `Owner::ExtConf` / `EXPECTED_ENTRY_COUNT=14` / `E20` 登记行；`fs_stats::self_files_stats`；`rows::sample_ext_dir`；`collect.rs` 与 `cache.rs` 新分支；`decl.rs` / `eligibility.rs` / `execute.rs` 并入 or-pattern；`open_dir.rs` 测试行 | R0c | `cargo test`（含登记自检 V19、装配契约 A8）全绿 |
+| **R0c** | `assistant-config/src/ext_conf.rs`：常量、`ext_file_name`、`validate_ext_id`、`ExtConfError`、`ExtStore::{new,get,set,delete}` | R0b | 单测覆盖 §15 的 V3–V13（含 `.tmp` 接管写回与非法 `.tmp` 两条） |
+| **R1** | 登记与观测：`CoreEntry::ExtConf` / `Owner::ExtConf` / `EXPECTED_ENTRY_COUNT=14` / `E20` 登记行；`fs_stats::self_files_stats`；`rows::sample_ext_dir`；`collect.rs` 与 `cache.rs` 新分支；`decl.rs` **单独一支**、`eligibility.rs` / `execute.rs` 并入 or-pattern；`open_dir.rs` 测试行 | R0c | `cargo test`（含登记自检 V19、装配契约 A8）全绿 |
 | **R2** | 协议与命令：`ExtConfKeyDto` / `ExtConfSetDto` / `ExtConfValueDto`；`cmd/ext_conf.rs` 三条命令；`ipc.rs` 注册；错误前缀映射 | R1 | `cargo test` + 协议绑定测试全绿 |
 | **R3** | 前端设施：`extConfService.ts`、`framework/extConf.ts`、`lexicon.ts` 键、i18n（中 / 英）、`npm run contract:gen` | R2 | `npm run typecheck` + `npm run lint` 全绿 |
 | **R4（可选）** | 首个接入方（如 `serial_debug` 拆键迁移） | R3 | 归该工具自身的批次，不进本文验收 |
@@ -744,7 +796,7 @@ pub fn lock_named(key: &'static str) -> MutexGuard<'static, ()> { /* 现有 lock
 | V10 | **损坏隔离**：写坏 `ext-a.json` 后，`get("b")` 仍正常、`set("b", …)` 仍成功，`a` 的文件内容不变 |
 | V11 | `delete` 返回 `true` 并移除主文件；再 `delete` 返回 `false` 且不建目录 |
 | V12 | **删除不复活**：残留 `ext-a.tmp` 存在时 `delete("a")` 后，`get("a")` 仍为 `None`（`.tmp` 一并被删） |
-| V13 | 残留 `ext-a.tmp`（无主文件）时 `get("a")` 由 `recover_temp` 恢复为可用值（与 `load_conf` 同语义） |
+| V13 | 残留 `ext-a.tmp`（无主文件）且内容合法时，`get("a")` 返回该值，并把它**写回主文件**（`recover_temp` 本身不写回，写回由 `get` 做）；若 `.tmp` 内容非法 → `Corrupt` 且**不写回、不落盘**（`.tmp` 已被 `recover_temp` 删除） |
 | V20 | 机制回归：`MAX_BYTES` 两处检查、`update_group` 的 `(旧,新,产出)` 与 `UpdateError` 分类、`need_write=false` 不写盘、命令专用键剥离——全部保持通过 |
 | V21 | 机制回归：`lock_group` 同组互斥 / 异组并发保持通过 |
 | V22 | 机制回归：`patch_conf` 经 `update_group` 的行为与改造前一致 |
@@ -772,6 +824,27 @@ pub fn lock_named(key: &'static str) -> MutexGuard<'static, ()> { /* 现有 lock
 | OQ3 | 是否给 `E20` 加 `count` 之外的指标（平均大小 / 最大文件）？ | 暂不加：存储页只需要字节 + 文件数；多指标没有消费方 |
 | OQ4 | `ext_id` 是否要与工具注册表做**后端校验**（只允许已注册的 id）？ | 暂不做：后端不认识前端注册表，做校验就要引第二份白名单（漂移风险）；当前靠字符集 + 单文件限额兜底（D10 / §4.5） |
 | OQ5 | 首个接入方选谁（`serial_debug` 拆键迁移 vs 新建工具直接接入）？ | 待定，归 R4；不影响本规格的机制与验收 |
+
+---
+
+## 17. 实施任务清单
+
+任务清单独立成文：见 [I27-ext-data-store-tasklist](./I27-ext-data-store-tasklist.md)。本文只保留批次划分（§14）与验收编号（§15）。
+
+---
+
+## 18. 修订记录
+
+| 日期 | 修订 | 原因 |
+|---|---|---|
+| 2026-12-02 | §4.2 `get` 流程改写：`recover_temp` 只读出并删除 `.tmp`、**不写回**，写回由 `get` 在 `Some(bytes)` 分支持 `lock_named` 后 `atomic_write` 完成；`.tmp` 内容非法 → `Corrupt` 且不写回 | 原流程把 `recover_temp` 当作「接管并写回」，与 `atomic_write.rs` 的真实实现不符，会导致「只有 `.tmp`、无主文件」时读成空（V13 必失败）；同时与「`get` 完全只读」自相矛盾 |
+| 2026-12-02 | §4.2 / §4.6 / INV10：`get` 的表述由「完全只读」改为「空态不落盘；唯一写盘点是接管残留 `.tmp`」，该路径持锁 | 与上一条同步；`load_conf` 的「缺失落默认值并写回」仍不复用 |
+| 2026-12-02 | §4.5 / §4.7：`set` 预检必须用 `to_string_pretty`（与 `save_json_config_with_limit` 内部口径一致）；明确读侧一律 `Corrupt`、`ValueTooLarge` 只属于 `set` 入参 | 原文档未定口径，紧凑预检会放过落盘后超限的值，并被内部以字符串错误拒绝，导致前缀分类错位 |
+| 2026-12-02 | §5.4 / §8：`decl.rs` 中 `ExtConf` **单独一支**（不并入 `Config \| OrbConfig \| MascotConfig` 的 or-pattern），`note` 用扩展专属文案 | or-pattern 共享全部字段（含 `note`），会把扩展配置说成「用户设置」，与 §8 的表现表冲突 |
+| 2026-12-02 | §6.2：`ExtConfValueDto.value` 改为非 `Option`，空态由命令返回 `Option<ExtConfValueDto>`（外层 `null`）表达 | 原 §6.1 / §6.2 / §7.1 对「null 在哪一层」三种说法不一致 |
+| 2026-12-02 | §7.1：服务层改走 `tauriInvoke`，类型取 `contract:gen` 生成物 | 项目服务层统一经 `src/services/system/tauriInvoke.ts`，直接用 `invoke` 会绕过既有日志与错误归一 |
+| 2026-12-02 | §7.2：`defineExtConfig` 约束改为 `T extends JsonObject`，合并改用 `Object.assign` | 原 `as Partial<T>` 在 `JsonValue` 上需要两次断言，违反「禁止 `as unknown as`」 |
+| 2026-12-02 | 实施任务清单独立成文，见 [I27-ext-data-store-tasklist](./I27-ext-data-store-tasklist.md)；§17 只留指针 | 清单是执行台账，不复述规格；同一内容两处并存会在规格改动后漂移（`tasklist-writing-spec` §2） |
 
 ---
 
