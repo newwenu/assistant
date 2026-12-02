@@ -102,7 +102,7 @@ wave: B5
 依赖：B2。合入：可与 B3/B4/B5 同批。
 
 - [x] `docs/ARCHITECTURE.md` §5.2：目录树同步（`§6 D1`）
-- [x] `docs/store/I27-tool-data-store-spec.md`：按 `§6 D2` 同步
+- [x] `docs/store/I27-ext-data-store-spec.md`：按 `§6 D2` 同步
 - [x] `docs/CODE-INDEX.md`：`npm run docs:index -- --summary` 重生成（`§6 D3`）
 
 完成判据：I27 中不再出现与 I91 冲突的旧结论（`§6` 末尾判据）。

@@ -47,12 +47,12 @@
 | N3 | 全仓无 FTS5 / 向量检索 / embedding 调用实现。`assistant-providers/src` 内搜 `embed` 无匹配；仅在 `assets/models-dev.json` 有 `text-embedding` 系列的模型元数据，无对应端点代码 | `assistant-providers/src`、`assistant-providers/assets/models-dev.json` |
 | N4 | provider 层只有 chat / responses / messages 三类适配（openai、anthropic、gemini），**没有 embeddings 端点** | `assistant-providers/src` 模块划分见 [crate-architecture.md](../store/crate-architecture.md) §2.5 |
 | N5 | SQLite 走 `rusqlite` + `bundled-sqlcipher`；主 app 自身也直接依赖 `rusqlite`，该成本不可通过关闭特性省掉 | `src-tauri/Cargo.toml` 工作区依赖声明；[crate-architecture.md](../store/crate-architecture.md) §2.4 重要事实 |
-| N6 | 工具数据的旧草案曾规划关键词检索用 `LIKE`、混淆只能整库（`PRAGMA key` 作用于连接）；该草案已于 2026-11-27 撤销（I27 v2 改为明文文件 + 不建库） | [I27-tool-data-store-spec.md](../store/I27-tool-data-store-spec.md) §3.4（旧方案的否决理由） |
+| N6 | 工具数据的旧草案曾规划关键词检索用 `LIKE`、混淆只能整库（`PRAGMA key` 作用于连接）；该草案已于 2026-11-27 撤销（I27 v2 改为明文文件 + 不建库） | [I27-ext-data-store-spec.md](../store/I27-ext-data-store-spec.md) §3.4（旧方案的否决理由） |
 | N7 | 前端已有 `fuse.js`，工具箱搜索为其先例（规格 I3（已归档））；它只做内存模糊匹配，不落盘、不跨进程 | `package.json` 依赖项 |
 | N8 | 全仓 docs 无 `sqlite-vec` / `tantivy` / `fastembed` 提及，检索基建路线目前是空白 | docs 全文检索 |
 | N9 | 会话/附件/工具历史/agent 模式的 SQLite 持久化已在 `assistant-storage`；会话历史本身**没有全文检索面** | [crate-architecture.md](../store/crate-architecture.md) §2.4 模块表 |
 | N10 | 主库 `assistant.db` **未加密**：`init_db` 只 `Connection::open` 后建表，无 `PRAGMA key`；`bundled-sqlcipher` 仅是编译选项 | `src-tauri/crates/assistant-storage/src/db.rs` |
-| N11 | 混淆档**没有**可用的规格先例：I27 旧草案曾规划固定常量密钥混淆，但已于 2026-11-27 撤销（v2 不建库、不加密），仓内无实现。vault 另走主密码派生 `DbKey` + 解锁（**已实现**），与知识库不同量级（§7.1） | [I27](../store/I27-tool-data-store-spec.md) §3.4、`assistant-vault/src/security_db/schema.rs` |
+| N11 | 混淆档**没有**可用的规格先例：I27 旧草案曾规划固定常量密钥混淆，但已于 2026-11-27 撤销（v2 不建库、不加密），仓内无实现。vault 另走主密码派生 `DbKey` + 解锁（**已实现**），与知识库不同量级（§7.1） | [I27](../store/I27-ext-data-store-spec.md) §3.4、`assistant-vault/src/security_db/schema.rs` |
 
 推论：知识库要落地，最小闭环需补齐 **embeddings 端点（N4）** 与 **检索层（N3/N8）** 两块；存储、IPC、可选特性、配置组机制均已有现成范式，**混淆档位没有可用先例**（N11），需在知识库规格内自行定义。档位约束见 §7.1。
 

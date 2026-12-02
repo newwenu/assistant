@@ -2,14 +2,12 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 设计规格（v5，取代 v4 的独立目录方案） |
-| 日期 | 2026-11-29 |
+| 状态 | 设计规格（v6，相对 v5 增加 §13 的配置层机制增强；v5 取代 v4 的独立目录方案） |
+| 日期 | 2026-12-02 |
 | 类型 | 配置组 + 目录登记 + IPC + 前端接入 + 验收 |
 | 依据 | CODE-REVIEW-PRINCIPLE（D1 单一职责、D2 无镜像、D4 边界、D6 契约、D11 原子性）；CODE-SPLIT-PRINCIPLE |
 | 关联 | I84（配置基根与受管登记表，`RootScope::Config`）、I91（配置子目录 `CONF_SUBDIR`）、I75（启动期配置读盘）、I79（`stats_mode` 分档）、I81（可开目录判据）、I85（存储条目管理弹窗）、I77（`E19` 临时区范式）、I61 / I73（已归档） |
 | 一句话 | 工具（扩展）的少量配置**不新开目录**，作为 `assistant-config` 的一个配置组 `ExtConf` 落成 `<config>/com.assistant/config/extensions.json`，复用配置层既有的原子写、加载策略、单文件登记与存储观测；**工具的业务数据仍由工具自己实现**（§3.4） |
-
-> 文件名沿用 `I27-tool-data-store-spec.md` 只为维持既有引用稳定；本规格已不含「工具数据存储」内容（见 §12 的 X1 / X2）。
 
 **定位声明**：本文不为任何具体工具设计。文中 `serial-debug` / `timekeeper` 只作示例，不进入验收判据；任何工具——核心工具或可选特性工具——都以同一套接口接入，接入与否由工具自身决定（D11）。
 
@@ -32,7 +30,7 @@
 | D11 | 接入是**工具自身的选择**：本规格不规定任何工具必须接入，也不承担任何工具既有存储的迁移（§7.3） |
 | D12 | **数据存储不在本设施内**：记录 / 历史 / 索引 / 日志 / 大文件 / 二进制归工具自己的特性 crate（§3.4、N20） |
 | D13 | 配置组**不进启动快照**：`BootConf` 不加载 `ExtConf`，只在工具读写时按需加载（§4.3） |
-| D14 | 不复用 `patch_conf` 命令，也不注册 `conf_side_effects`：扩展键命名归工具，不能过前端 `patchToSnakeCase`（§6.4） |
+| D14 | 不复用 `patch_conf` 命令、不复用 `amend`、不注册 `conf_side_effects`：扩展键命名归工具，不能过前端 `patchToSnakeCase`；写入口是 `ExtConfStore`（§6.4） |
 
 ---
 
@@ -41,6 +39,10 @@
 | 事实 | 位置 |
 |---|---|
 | 配置组契约：`ConfGroup`（`GROUP` / `LOG_TAG` / `FILE_NAME` / `LOAD_POLICY` + `load` / `save` / `amend` / `validate` / `adopt_legacy` / `migrate`） | `src-tauri/crates/assistant-config/src/conf_group.rs` |
+| 配置组**无**整文件字节上界：4 个组的 `validate()` 全是字段语义（`opacity_percent` 范围、`renderer` 枚举、颜色格式、`language` 非空、`vault_*` 上界），没有一条是大小 | `app_conf.rs`、`orb_conf.rs`、`mascot_conf.rs`、`assistant-vault/src/conf.rs` |
+| 写锁在**命令层**：`CONF_LOCK` 由 `patch_conf` / `update_app_conf` 持有；`apply_patch` 自身不加锁，正确性依赖「只有一个写入口」的约定（R0a 补组级 `lock_group` + `update_group`，§13.2） | `src-tauri/src/cmd/config.rs`、`conf_group.rs` |
+| 装配契约 A8：每个 `impl ConfGroup` 必须有 `register_conf_applier::<T>` 注册（扫 `cmd/mod.rs` 与 `*_plugin.rs`），缺一即测试失败 | `src-tauri/tests/assembly_contract.rs` |
+| 装配契约 A8 的另一半：`assistant-config/src/*_conf.rs` 的 `GROUP` 字面量必须与模块名逐字相等（`ext_conf` → `"ext"`） | `src-tauri/tests/assembly_contract.rs` |
 | 配置基根：`dirs::config_dir()/com.assistant`，由 `json_config::get_conf_dir()` 独立解析（`AppDirs.config` 同值）；配置文件落在其下的 `config/` 子目录（`CONF_SUBDIR`，I91） | `json_config.rs`、`app_dirs/roots.rs`、`assistant_config/src/constant.rs` |
 | 已有三个配置组：`AppConf`（`config.json`，`LenientWithMigrate`）、`OrbConf`（`orb-config.json`）、`MascotConf`（`mascot-config.json`），全部 `scope: Config` / `SingleFile` / `Inline` / `Forbidden` | `app_conf.rs`、`orb_conf.rs`、`mascot_conf.rs`、`app_dirs/registry.rs` |
 | 特性自有配置组范式：`VaultConf` 在自己的 crate 里实现 `ConfGroup`，DTO 在该特性契约域；其配置条目 `E16` 由该 crate 在可选分区自述里登记（`storage_section.rs`），core 侧不持有其知识 | `assistant-vault/src/conf.rs`、`assistant-vault/src/storage_section.rs`、`app_dirs/registry.rs` |
@@ -158,7 +160,8 @@ impl ConfGroup for ExtConf {
     const FILE_NAME: &'static str = "extensions.json";
     const LOAD_POLICY: LoadPolicy = LoadPolicy::Strict;
 
-    fn validate(&self) -> Result<(), String> { /* §4.5 */ }
+    /// 整文件序列化后的字节上界；由机制在加载与写回两处执行（§13.1）。
+    const MAX_BYTES: Option<u64> = Some(512 * 1024);
 }
 ```
 
@@ -167,7 +170,8 @@ impl ConfGroup for ExtConf {
 - `LOAD_POLICY = Strict`：文件损坏时**报错且不写回**（`load_json_config_strict` 的既有语义）。理由：这是一份「所有扩展共用」的文件，宽松回退会在一次解析失败时把全部工具的配置改写成 `{}`——静默抹掉用户数据比报错严重得多。
 - `migrate()` 不实现（无版本、无字段改名）。
 - `adopt_legacy()` 不实现（无旧位置）。
-- `amend()` 不用于本组：写入口是 `ExtConfStore`（§4.4），不经 `apply_patch`（理由见 §6.4）。
+- `validate()` 不实现：本组没有字段语义可校验（键与值的合法性属于**写入契约**，§4.5）；整文件上界由 `MAX_BYTES` 交给机制执行（§13.1）。
+- `amend()` 不用于本组：写入口是 `ExtConfStore`（§4.4），不经 `apply_patch`（理由见 §6.4 的函数层三条）。
 
 ### 4.2 为什么 `Strict` 而 `AppConf` 是 `LenientWithMigrate`
 
@@ -185,7 +189,7 @@ impl ConfGroup for ExtConf {
 
 ### 4.4 读写入口 `ExtConfStore`
 
-同文件内提供唯一写入口，持有进程内写锁：
+同文件内提供唯一写入口；锁与 `load → 改 → validate → save` 这个复合动作由 `assistant-config` 的 `update_group`（§13.2）提供，不在本组重复实现：
 
 ```rust
 pub struct ExtConfStore;
@@ -200,18 +204,19 @@ impl ExtConfStore {
 固定流程（`set` / `delete` 相同）：
 
 ```text
-lock(EXT_CONF_LOCK)
-  -> ExtConf::load()                    # Strict；缺失时由 load_conf 落空对象并返回
-  -> 校验 ext_id / value（§4.5）
-  -> map.insert(ext_id, value)          # 或 map.remove(ext_id)
-  -> conf.validate()                    # 总量上界
-  -> conf.save()                        # save_json_config -> atomic_write
+校验 ext_id / value（§4.5）              # 不可信输入，先于任何读盘
+-> update_group::<ExtConf, _>(|conf| {    # 内部：lock_group -> load(Strict) -> 闭包 -> validate -> save
+     conf.0.insert(ext_id, value)         # 或 conf.0.remove(ext_id)
+     Ok(((), true))                       # 第二个 bool = 是否写回
+   })
 ```
 
+- `load_conf` 在文件缺失时落空对象并返回（既有行为，与 `E15` 同款）；`Strict` 由 `ExtConf::LOAD_POLICY` 决定。
+- 写回由 `update_group` 统一执行 `validate()` + `save()`；`save_to` 再执行 `MAX_BYTES` 检查（§13.1），所以即使有绕过 `update_group` 的直接 `save()` 也逃不掉上界。
 - `get` 不加锁（`rename` 保证读不到半写文件）；`get` 不写盘（除 `load_conf` 的「文件缺失 → 落 `{}`」既有行为，与 `E15` 同款）。
-- `delete` 对不存在的键返回 `false` 且**不写盘**（避免无意义的重写）。
-- 一把全局写锁，不做 per-ext 锁：写入时机是用户点保存，争用可忽略（OQ2）。
-- 错误归类：`ConfGroup::load()` / `save()` 返回 `Box<dyn Error>`，按能否 `downcast_ref::<std::io::Error>()` 分成 `Io` 与 `Corrupt`（`load_json_config_strict` 的解析失败是 `String` 转来的错误，不是 `io::Error`），因此 §4.7 的六个变体都能精确产出，不需要为区分错误而绕开 `load_conf` 另写一套读盘逻辑。
+- `delete` 对不存在的键返回 `false` 且**不写盘**：闭包返回 `(false, false)`，`update_group` 据此跳过 `save()`（避免无意义的重写）。
+- 锁粒度是「一个文件一把锁」（`lock_group::<ExtConf>()`），不做 per-ext 锁：写入时机是用户点保存，争用可忽略（OQ2 已定）。
+- 错误归类：`update_group` 把 `load` 的 `Box<dyn Error>` 按能否 `downcast_ref::<std::io::Error>()` 分成 `Io` 与 `Corrupt`（`load_json_config_strict` 的解析失败是 `String` 转来的错误，不是 `io::Error`），把闭包与 `validate()` 的拒绝归为 `Rejected`；`set` / `delete` 再映射到 §4.7 的六个变体（`ExtConf` 的 `Rejected` 只可能来自整文件上界，即 `TotalTooLarge`）。因此不需要为区分错误而绕开 `load_conf` 另写一套读盘逻辑。
 - 不需要 `spawn_blocking` 之外的并发控制：命令层把 `set` / `delete` 放进 `tauri::async_runtime::spawn_blocking`（与其它读盘命令同款），锁在阻塞线程内获取。
 
 ### 4.5 校验分工
@@ -219,12 +224,13 @@ lock(EXT_CONF_LOCK)
 | 时机 | 校验内容 | 依据 |
 |---|---|---|
 | `set` / `delete` 入参 | `ext_id`：`1..=32` 字符、`[a-z0-9-]`、不以 `-` 开头或结尾；`value`：必须是 `Value::Object`；单值序列化后 ≤ 64 KiB | 键来自 webview，必须视为不可信输入（D8） |
-| `ConfGroup::validate()` | 整文件序列化后 ≤ 512 KiB | 同时覆盖「加载」与「写回」两个入口，防止手改出超大文件或工具累计越界 |
+| 机制层（`MAX_BYTES`，`load_conf` + `save_to`） | 整文件序列化后 ≤ 512 KiB | 同时覆盖「加载」与「写回」两个入口，防止手改出超大文件或工具累计越界（§13.1） |
+| `ConfGroup::validate()` | 不实现 | `ExtConf` 无字段语义；总量检查放这里会被任何覆写 `validate()` 的组连带覆盖，故归机制层 |
 | 加载期（`Strict`） | JSON 可解析 + 上述总量上界 | 不校验键的字符集：手改出一个非法键只影响该键的**后续写入**（写入口会拒绝），不该让整份文件加载失败而波及其它工具 |
 
-`validate()` 只做总量一条，是刻意的：键名合法性属于「写入契约」，把它塞进 `validate()` 会让加载路径因一个手改键而整体失败（一个坏键拖垮全部扩展）。写入口的拒绝是**硬拒绝**（INV7），不截断、不静默丢弃。
+总量上界刻意放在**机制层**而不是 `validate()`：一是 `validate()` 会被组覆写（现有 4 组都覆写），总量检查放进去就跟着被覆盖掉；二是它要同时覆盖「加载」与「写回」，机制层的两个执行点天然满足。键名合法性仍属「写入契约」，不进加载校验：把它塞进加载会让一个手改坏键拖垮全部扩展。写入口的拒绝是**硬拒绝**（INV7），不截断、不静默丢弃。
 
-代价要说清：`Strict` 下 `validate()` 也在加载期执行，所以用户把一个 >512 KiB 的 `extensions.json` 手工塞进来，会让**所有**扩展的读都失败（与文件损坏同处理）。这是刻意的取舍——文件已经越界，此时「部分可用」只会掩盖问题；用户删掉或缩小该文件即恢复。
+代价要说清：`Strict` 下加载期也执行上界检查，所以用户把一个 >512 KiB 的 `extensions.json` 手工塞进来，会让**所有**扩展的读都失败（与文件损坏同处理）。这是刻意的取舍——文件已经越界，此时「部分可用」只会掩盖问题；用户删掉或缩小该文件即恢复。
 
 ### 4.6 限额
 
@@ -356,19 +362,35 @@ pub struct ExtConfEntryDto {
 ### 6.3 注册
 
 - `src-tauri/src/cmd/ext_conf.rs`：3 个 `#[command]`，内部调 `ExtConfStore`，`spawn_blocking` 包裹磁盘读写。
-- `src-tauri/src/cmd/mod.rs`：`mod ext_conf; pub use ext_conf::*;`。
+- `src-tauri/src/cmd/mod.rs`：`mod ext_conf; pub use ext_conf::*;`；并 `register_conf_applier::<ExtConf>(reject_ext_patch)` —— 装配契约 A8 要求每个 `impl ConfGroup` 都有 applier 注册，`ExtConf` 不能例外。该 applier **恒返回错误**（`"ext config must be written via set_ext_conf"`），使 `patch_conf(group = "ext")` 得到明确拒绝而不是「未知配置组」。这是结构对账的要求，**不是写入通道**（D14 / N21）。
 - `src-tauri/src/ipc.rs`：`generate_handler!` 追加 3 行。
 - 跑 `npm run contract:gen`：从 `ipc.rs` 重生成 `src/types/commands.contract.ts`（core 组）与 `protocol.contract.ts`。**不手改**生成物。
 - 前端服务必须用**字面量**命令名调用（`tauriInvoke("set_ext_conf", …)`）：`src/services/__tests__/commandNames.test.ts` 对「前端 invoke 字面量 ↔ `commands.contract.ts`」做双向差集。
 
-### 6.4 为什么不复用 `patch_conf`
+### 6.4 为什么不复用 `patch_conf` / `amend`
+
+分两层，否决理由不同。**命令层**与**函数层**要分开说：前者是「应用设置入口」，后者是「合并实现」；把两者的缺点混在一起，会让「`amend` 其实可以用」这个误判成立。
+
+**命令层 `patch_conf`（`cmd/config.rs`）——四条**
 
 | 原因 | 说明 |
 |---|---|
 | 键命名归工具 | `settingService.patchConf` 对 patch 键做 `patchToSnakeCase`；扩展配置的键（如 `baudRate`）由工具定义，被转成 `baud_rate` 就是静默改语义 |
-| 无删除语义 | `amend` 是浅合并，无法删除顶层键；而「重置为默认」必须能删键 |
+| 无删除语义 | `patch_conf` 只能覆盖，没有删除路径；而「重置为默认」必须能删键 |
 | 与副作用语义混淆 | `patch_conf` 按 `group` 分派到 `conf_side_effects`（应用级副作用，如重注册快捷键）；扩展配置无任何应用级副作用，挂在同一张表里会诱导后续误加 |
 | 无 per-ext 限额 | `patch_conf` 只走 `validate()`；扩展需要「单值 64 KiB」这一层，写入口必须能按值拒绝并报出实际大小 |
+
+**函数层 `ConfGroup::amend`（`apply_patch` 的合并步）——三条**
+
+| 原因 | 说明 |
+|---|---|
+| 粒度等价、却带「部分更新」的误用面 | `amend_json_config` 是**顶层浅合并**（`BTreeMap::extend`），嵌套对象整体替换。对 `ExtConf`（顶层键 = extId）而言，它的粒度恰好等于 `set` 的「整体替换该扩展」；工具若按「只发改动字段」的直觉只发 `{"baudRate": 9600}`，同对象里的其它字段会被静默抹掉。`set` 的契约名就叫整体替换，没有这个误用面 |
+| 无删除语义 | `extend` 只能覆盖，删不掉顶层键；传 `null` 也不行（值是 object，`null` 违反 D8） |
+| 无单值限额挂点 | `amend` 只调 `validate()`，且返回 `Result<Self, String>`，没有位置携带「实际字节数」；单值限额只能在命令层前置检查，于是校验与写入口分离 |
+
+两条实现代价（不足以单独否决，但合起来说明没必要）：`amend_json_config` 是 `to_value → from_value → to_string_pretty → serde_ignored` 四趟，`set` 只有落盘那一趟；`serde_ignored` 的未知键检查对 `BTreeMap<String, Value>` 恒不触发（所有键都会被消费），在这里是纯负重。
+
+**锁不再是 `amend` 的缺点**：§13.2 的 `update_group` 自带组级写锁，强行用 `amend` 包一层也不会丢更新。所以「`amend` 无锁」不构成本组的论证——真正的理由只有上面七条。
 
 ---
 
@@ -456,10 +478,11 @@ export function defineToolConfig<T>(
 | INV7 | 限额硬拒绝：超限返回错误，不截断、不静默丢弃 |
 | INV8 | 登记一致：`CoreEntry::ALL` 含 `ExtConf`、`MANAGED_ROOTS` 含 `E20`（`key = "config/extensions.json"`、首段为 `CONF_SUBDIR`）、`EXPECTED_ENTRY_COUNT == 14`、`OWNER_DECLARED_SEGMENTS == &[CONF_SUBDIR]`（无需追加），V19 自检通过 |
 | INV9 | 非目标封闭：§11 的 N1–N22 是**约定不做**的清单；任何一项要变成「做」必须同时改 §11 与本节 |
-| INV10 | 写入串行：同一进程内 `set` / `delete` 共用一把写锁；`get` 不加锁（读不到半写文件） |
+| INV10 | 写入串行：`set` / `delete` 经 `update_group::<ExtConf>` 取组级写锁（§13.2），与其它配置组互不阻塞；`get` 不加锁（读不到半写文件） |
 | INV11 | 不静默覆盖：损坏的 `extensions.json` 不写回（`Strict`），错误可见 |
 | INV12 | 启动无关：`BootConf` 不加载 `ExtConf`，启动耗时不随工具数增长 |
 | INV13 | 配置专用：只承载可整体读写的小配置；单值 64 KiB + 整文件 512 KiB 是「不数据化」的结构兜底，任何放宽都要同时改 §3.4、§4.6 与 §11（N20） |
+| INV14 | 限额在机制层执行：整文件上界由 `MAX_BYTES` 在 `load_conf` 与 `save_to` 两处统一检查，不依赖任何组的 `validate()` 覆写；新增组只声明常量 |
 
 ---
 
@@ -489,7 +512,7 @@ export function defineToolConfig<T>(
 | N18 | 顶层键数上限 / 单扩展累计字节 | 整文件上界已覆盖，第二份判据只会漂移 | 只有两个限额：单值 64 KiB、整文件 512 KiB |
 | N19 | 存储页文件浏览 / 编辑 / 单键删除 | 本设施不是文件管理器；越界入口会绕开工具语义 | 弹窗只显示原因；无列键命令 |
 | N20 | **数据存储**（记录 / 历史 / 索引 / 日志 / 大文件 / 二进制） | §3.4（语义与保留策略只有工具知道；限额形态不同） | 单值 64 KiB + 整文件 512 KiB；无索引 / 分页 / 追加 / 按键查询 API；工具需在自己的特性 crate 自建（D12） |
-| N21 | 复用 `patch_conf` 写入扩展配置 | §6.4（snake_case 改语义、无删除、副作用表混淆、无 per-ext 限额） | 三个独立命令；`conf_side_effects` 不含 `"ext"` |
+| N21 | 复用 `patch_conf` 或 `amend` 写入扩展配置 | §6.4（命令层：snake_case 改语义、无删除、副作用表混淆、无 per-ext 限额；函数层：浅合并误用面、无删除、无限额挂点） | 三个独立命令走 `update_group`；`conf_side_effects` 里的 `"ext"` 条目恒拒绝（A8 结构要求，不是写入通道） |
 | N22 | 二进制经 IPC 传输 | 单次 JSON 往返承载字节成本高；配置可自行编码 | wire 只有 `value: unknown`（JSON）；无 base64 / 二进制命令 |
 
 ---
@@ -504,24 +527,78 @@ export function defineToolConfig<T>(
 | X4 | 可重定位根目录 / SQLCipher 混淆 / 统一 KV 表（早期草案） | §3.4；见 N2 / N4 / N3 |
 | X5 | 继续用 `localStorage` | 被 `E14` 判为派生缓存，清理即丢（§3.5） |
 | X6 | 走 `patch_conf(group = "ext")` | §6.4 |
+| X7 | 用 `apply_patch::<ExtConf>` 作为写入口（外层补锁与限额检查） | §6.4 函数层三条：删除语义要另写、单值限额只能在命令层前置、合并粒度与 `set` 等价却多一层误用面；`apply_patch` 返回的 `(prev, next)` 对无副作用的组是纯负重 |
 
 ---
 
-## 13. 实施批次
+## 13. 配置层机制增强（R0 前置）
+
+`ExtConf` 需要两件 `assistant-config` 现在没有的东西：**整文件字节上界**（现有 4 个组的 `validate()` 全是字段语义，没有一条是大小）与**组级写锁**（现在 `CONF_LOCK` 在命令层，`apply_patch` 自身不加锁，正确性依赖「只有一个写入口」这个约定）。两者都是机制问题、不是 `ExtConf` 的特例，因此改在 `assistant-config`，改完由所有组共享。
+
+### 13.1 整文件上界：`ConfGroup::MAX_BYTES`
+
+```rust
+pub trait ConfGroup: Sized + Serialize + DeserializeOwned {
+    // 既有 const / fn 不变
+    /// 整文件序列化后的字节上界；`None` = 不限额（既有组全部保持默认值）。
+    const MAX_BYTES: Option<u64> = None;
+}
+```
+
+执行点放在**机制**而非 `validate()`：
+
+| 执行点 | 位置 | 作用 |
+|---|---|---|
+| 加载 | `json_config::load_conf` 解析成功后 | 手改出超大文件时读也失败，不静默接受 |
+| 写回 | `ConfGroup::save_to` 调 `save_json_config` 之前 | 任何写入口（`update_group`、直接 `conf.save()`）都绕不过 |
+
+不放进 `validate()` 的理由：`validate()` 是**组自定义**的字段语义检查，任何覆写它的组都会连带覆盖掉默认实现里的总量检查；而总量是**机制**不变量，必须对所有组、所有写路径成立。`ExtConf` 因此只声明 `const MAX_BYTES: Option<u64> = Some(512 * 1024);`、不实现 `validate()`。既有 4 组零改动（默认 `None` = 不检查，行为不变）。
+
+### 13.2 组级写锁：`lock_group` + `update_group`
+
+```rust
+// assistant-config/src/conf_lock.rs
+pub fn lock_group<C: ConfGroup>() -> MutexGuard<'static, ()>;
+
+// assistant-config/src/conf_group.rs
+pub enum UpdateError { Io(String), Corrupt(String), Rejected(String) }
+
+pub fn update_group<C: ConfGroup, R>(
+    mutate: impl FnOnce(&mut C) -> Result<(R, bool), String>,
+) -> Result<R, UpdateError>;
+```
+
+- `lock_group` 以 `C::GROUP` 为键：`OnceLock<HashMap<&'static str, &'static Mutex<()>>>`，每组首次使用时 `Box::leak` 到 `'static`。
+- `update_group` 的固定动作：`lock_group::<C>()` → `C::load()`（`io::Error` 归 `Io`，其余归 `Corrupt`）→ `mutate(&mut conf)`（错误归 `Rejected`）→ 需要写回时 `validate()` + `save()`（分别归 `Rejected` / `Io`）。
+- `apply_patch::<C>` 改为 `update_group` 的薄封装（`prev = conf.clone()`，`*conf = prev.clone().amend(patch)?`，返回 `(prev, next)`），对外签名与返回形状不变，`patch_conf` 的副作用 diff 不受影响。
+- `ExtConfStore::set` / `delete` 跑在 `update_group` 上，不再自己定义静态锁；`delete` 对不存在的键由闭包返回 `(false, false)` 实现「不写盘」。
+- **`CONF_LOCK` 保留**：它现在保护的是 `patch_conf` 的「数据 + 副作用」整体顺序，与组级锁职责不同。不会死锁——获取顺序恒为 `CONF_LOCK → lock_group`，没有反向路径。若将来判定副作用无需串行，可单独删掉它（§16 OQ7）。
+- 不做 per-ext 锁：粒度是「一个文件一把锁」，与写放大同阶（OQ2 关闭）。
+
+### 13.3 为什么下沉到 `assistant-config` 而不是留在命令层
+
+写入口现在有两条（`patch_conf`、`ExtConfStore`），各自写一遍「取锁 + load + 改 + validate + save」的话，锁纪律就成了**约定**而不是**结构**：漏写 `lock()` 是静默的 lost update（A 读到 `{a}`、B 读到 `{a}`、A 写 `{a,b}`、B 写 `{a,c}`，`b` 消失）。下沉后新组只声明常量与闭包，拿不到「忘记加锁」这个选项。
+
+不做的事：不引入事务、不引入批量写、不引入通用 KV（N3）；也不重构 `load_conf` 的三分支策略——那是存储原语层，已被三组共用，动它没有对应收益。
+
+---
+
+## 14. 实施批次
 
 | 批次 | 内容 | 门禁 |
 |---|---|---|
+| R0a 机制增强（§13） | `assistant-config/src/conf_lock.rs`（`lock_group`）；`conf_group.rs`（`MAX_BYTES` + `save_to` 检查 + `update_group` + `UpdateError`，`apply_patch` 改走 `update_group`）；`json_config.rs`（`load_conf` 检查）；`cmd/config.rs` 的 `CONF_LOCK` 保留不动 | `cargo test -p assistant-config`（含并发与限额回归） |
 | R0 配置组 | `assistant-config/src/ext_conf.rs`（`ExtConf` + `ConfGroup` impl + `ExtConfStore` + 限额常量 + 单测）；`lib.rs` 加模块 | `cargo test -p assistant-config`（cwd = `src-tauri`） |
 | R1 登记与观测 | `registry.rs` 的 `CoreEntry::ExtConf` / `ALL` / `id()` / `EXPECTED_ENTRY_COUNT` / `OWNER_DECLARED_SEGMENTS` / 登记行；§5.4 的 `decl` / `eligibility` / `execute` / `collect` / `cache` 五处补齐；`lexicon.ts` + 两份 locale | `cargo test`（V19 自检）、`npm run typecheck` |
 | R2 协议与命令 | `assistant-protocol/src/ext_conf.rs` + `lib.rs` + `tests/protocol_bindings.rs`；`cmd/ext_conf.rs`、`cmd/mod.rs`、`ipc.rs` | `cargo fmt`、`cargo test`；`npm run contract:gen` 后 `typecheck` |
 | R3 前端设施 | `src/services/desktop/extConfService.ts`；`src/tools/framework/toolConfig.ts` + 单测（mock 服务） | `npm run lint`、`npm run test` |
 | R4 首个接入方（**可选**，非本规格义务） | 由某个工具自行决定何时接入：改其配置读写 + 自定迁移 + 重置入口 + 单测 | 该工具自身测试 |
 
-R0 必须先于 R1：登记行引用 `<ExtConf as ConfGroup>::FILE_NAME`，且 `EXPECTED_ENTRY_COUNT` 与穷尽 match 会在 `cargo check` 阶段点名全部漏改点。R4 不在本规格的完成判据内（D11）。
+R0a 必须先于 R0：`ExtConf` 只声明 `MAX_BYTES`、不自写锁与限额检查；R0a 未落地时 R0 会退化成手写一遍 §13 的内容。R0 必须先于 R1：登记行引用 `<ExtConf as ConfGroup>::FILE_NAME`，且 `EXPECTED_ENTRY_COUNT` 与穷尽 match 会在 `cargo check` 阶段点名全部漏改点。R4 不在本规格的完成判据内（D11）。
 
 ---
 
-## 14. 验收
+## 15. 验收
 
 静态：
 
@@ -542,6 +619,12 @@ R0 必须先于 R1：登记行引用 `<ExtConf as ConfGroup>::FILE_NAME`，且 `
 - [ ] V12 启动：`BootConf::load_all()` 不读 `extensions.json`（可用「文件不存在时不产生该文件」断言）
 - [ ] V13 前端设施：`defineToolConfig` 三条用例（`null` → 默认值且不写盘、`save` → `setExtConf`、`parse` 抛错 → 默认值且不删除）
 
+机制（R0a，`assistant-config` 单测）：
+
+- [ ] V20 上界：`MAX_BYTES` 生效——写回超 512 KiB 被拒且不留半写文件；手工塞入 >512 KiB 的合法 JSON → 加载失败且错误可见；`MAX_BYTES = None` 的既有组行为不变
+- [ ] V21 组级锁：两个线程并发 `update_group::<ExtConf>` 各插一个不同键 → 两个键都在（无 lost update）
+- [ ] V22 回归：`AppConf` / `OrbConf` / `VaultConf` 的既有 `patch_conf` 测试全绿（`apply_patch` 改走 `update_group` 后签名与行为不变）
+
 手工：
 
 - [ ] V14 存储页出现「扩展配置」行，大小与时间正确；管理弹窗无清理按钮、无「打开目录」
@@ -552,13 +635,15 @@ R0 必须先于 R1：登记行引用 `<ExtConf as ConfGroup>::FILE_NAME`，且 `
 
 ---
 
-## 15. 未决
+## 16. 未决
 
 | 编号 | 问题 |
 |---|---|
 | OQ1 | 整文件 512 KiB 是否合适（当前按「8 个满额扩展」估；若真实总量超出，只改常量，不改结构） |
-| OQ2 | 是否改 per-ext 写锁（当前一把全局写锁） |
+| OQ2 | ~~是否改 per-ext 写锁~~ **已关闭**：粒度定为「一个文件一把锁」（`lock_group::<ExtConf>()`，§13.2），与写放大同阶 |
 | OQ3 | 配置 `parse` 失败时是否备份原值（当前保留原值 + 回落默认值） |
 | OQ4 | 顶层键数是否需要单独上限（当前由整文件上界覆盖，N18） |
 | OQ5 | 是否需要「扩展配置占用查询」命令（当前只能靠 `get_ext_conf` 逐键累加） |
-| OQ6 | 是否把 `ExtConfStore` 提升为 `AppContext` 全局资源（当前命令层直接调用静态写锁，与 `patch_conf` 的 `CONF_LOCK` 同款） |
+| OQ6 | 是否把 `ExtConfStore` 提升为 `AppContext` 全局资源（当前命令层直接调用 `update_group`，锁与限额都在机制层，无自有状态） |
+| OQ7 | `patch_conf` 的 `CONF_LOCK` 在 `apply_patch` 改走 `update_group` 后是否还有必要：它现在只保护「数据 + 副作用」的顺序（§13.2）；若判定副作用无需串行可删掉 |
+| OQ8 | `MAX_BYTES` 默认 `None` 是否要改为「所有组都必须显式声明」（当前保持 `None` 以零改动既有 4 组，§13.1） |
