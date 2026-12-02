@@ -93,22 +93,10 @@ export function findLegacyAcceptance(text) {
 // 旧版 `> 验收：` 靠正则猜哪一段是命令（按分号切段、取反引号词、剥中文括号），
 // 少写一个反引号就静默少跑一项。这里改成固定格式的条目块：命令只取 run 字段
 // 的原值，围栏、字段名、闭合都按确定规则校验，写错带行号报错，不做任何猜测。
-//
-// ```gate-accept
-// wave: R5
-// - name: 编排集成测试
-//   run: cargo test -p assistant-orchestrator --test compile
-// - name: 前端接缝用例
-//   run: npx vitest run src/features/orchestration/
-//   cwd: .
-// - name: 画布空态人工核对
-//   manual: true
-//   note: 打开画布确认空态与断线提示符合 I69b §4（无命令可验，只能人工看）
-// ```
+// 块写法、字段与护栏的对外说明放在门面 `node scripts/gate.mjs --help` 的「参考」
+// 段落（唯一参考）；本文件只负责解析、校验与执行判定，不重复维护那份文案。
 // manual 只留给「没有命令能验」的条目（视觉、交互、文案）；能写成 run 的
 // 一律写 run，否则等于把可自动化的检查降级成人工确认。
-// 命令在 spawn 前还会过 guardCommand：自指涉（执行项里再调 gate 自身）、
-// 改动版本库/依赖/文件系统、cwd 越出仓库等一律拒绝执行。
 const ACCEPT_FENCE_OPEN = /^```+\s*gate-accept\s*$/i;
 const ACCEPT_FENCE_CLOSE = /^```+\s*$/;
 const ACCEPT_ITEM_FIELDS = new Set(["name", "run", "cwd", "manual", "note"]);

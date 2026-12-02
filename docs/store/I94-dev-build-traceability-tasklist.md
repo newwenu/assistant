@@ -5,7 +5,7 @@
 - 规格：[I94-dev-build-traceability-spec](./I94-dev-build-traceability-spec.md)
 - 批次关系：B1 与 B2 无文件重叠，可并行；B3 依赖 B2；B4 与 B5 依赖 B3 且互不重叠，可并行
 - 顺序依据：规格 §11（阶段）
-- 门禁块：围栏标记 `gate-accept`，入口 `scripts/gate.mjs`（用法 `node scripts/gate.mjs --help`），字段与校验规则以 `scripts/gate/core.mjs` 顶部注释为准
+- 门禁块：围栏标记 `gate-accept`，入口 `scripts/gate.mjs`，块写法以 `node scripts/gate.mjs --help` 的「参考」段落为准
 
 > 执行前必须读批次标题所指规格章节。条目只写落点与动作，判定与取值见规格。
 

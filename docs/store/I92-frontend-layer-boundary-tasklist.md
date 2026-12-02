@@ -5,7 +5,7 @@
 - 规格：[I92-frontend-layer-boundary-spec](./I92-frontend-layer-boundary-spec.md)
 - 合入约束：B1 → B2 → B3；B4 与 B2 / B3 无文件重叠，可同批；B9 已落地（改动本身不依赖 B1–B4）；B5 在 B1–B4、B9 之后（其 `check` 全链需 error 归零）；B6 依赖 B5；B7 依赖 B5 且可暂缓；B8 依赖 B6
 - 顺序依据：规格 §4.6（迁移顺序约束）
-- 门禁块：围栏标记 `gate-accept`（代码中称「结构化执行块」），入口 `scripts/gate.mjs`（用法 `node scripts/gate.mjs --help`），字段与校验规则以 `scripts/gate/core.mjs` 顶部注释为准
+- 门禁块：围栏标记 `gate-accept`（代码中称「结构化执行块」），入口 `scripts/gate.mjs`，块写法以 `node scripts/gate.mjs --help` 的「参考」段落为准
 
 > 执行前必须读批次标题所指规格章节。条目只写落点与动作，判定与取值见规格。
 
