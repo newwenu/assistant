@@ -16,6 +16,7 @@ export const STORAGE_ENTRY_IDS = [
   "config/orb-config.json",
   "config/mascot-config.json",
   "tool-scratch",
+  "config/extensions",
 ] as const;
 
 export type StorageEntryId = (typeof STORAGE_ENTRY_IDS)[number];

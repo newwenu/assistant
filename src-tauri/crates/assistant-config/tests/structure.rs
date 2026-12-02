@@ -61,14 +61,14 @@ fn config_crate_has_no_feature_schema_module() {
         .filter(|name| {
             !matches!(
                 name.as_str(),
-                "app_conf.rs" | "orb_conf.rs" | "mascot_conf.rs"
+                "app_conf.rs" | "orb_conf.rs" | "mascot_conf.rs" | "ext_conf.rs"
             )
         })
         .collect();
 
     assert!(
         offenders.is_empty(),
-        "assistant-config 只允许保留三个核心配置组，特性 schema 必须归各自 crate: {:?}",
+        "assistant-config 只允许保留核心配置组与扩展配置存储，特性 schema 必须归各自 crate: {:?}",
         offenders
     );
 }

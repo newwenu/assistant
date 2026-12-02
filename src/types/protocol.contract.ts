@@ -215,6 +215,7 @@ export type CoverageDto = "subtreeOnly";
 export type CpuBasisDto = "singleCorePercent";
 export type DocAnchorDto = { path: string, ranges: Array<DocLineRangeDto>, };
 export type DocLineRangeDto = { start: number, end: number, };
+export type ExtConfValueDto = { value: unknown, };
 export type FileAttachmentRefDto = { attachmentId: string, name: string, bytes: number, };
 export type GrantScopeDto = "session" | "global";
 export type ImageAttachmentRefDto = { attachmentId: string, mediaType: string | null, bytes: number | null, width: number | null, height: number | null, name: string | null, };

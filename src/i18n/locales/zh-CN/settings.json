@@ -359,7 +359,8 @@
         "config_json": "应用配置",
         "vault_config_json": "保险库配置",
         "orb_config_json": "悬浮球配置",
-        "mascot_config_json": "吉祥物配置"
+        "mascot_config_json": "吉祥物配置",
+        "extensions": "扩展配置"
       },
       "groups": {
         "security": "安全相关"

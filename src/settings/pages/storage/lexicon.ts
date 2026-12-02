@@ -104,6 +104,7 @@ const ENTRY_NAME_KEYS = {
   "config/orb-config.json": "settings.storage.entries.names.orb_config_json",
   "config/mascot-config.json":
     "settings.storage.entries.names.mascot_config_json",
+  "config/extensions": "settings.storage.entries.names.extensions",
 } as const satisfies Record<StorageEntryId, I18nPath>;
 
 // 可选特性条目名称的自注册表：核心词表只认核心条目，

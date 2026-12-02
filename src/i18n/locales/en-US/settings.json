@@ -380,7 +380,8 @@
         "config_json": "App config",
         "vault_config_json": "Vault config",
         "orb_config_json": "Orb config",
-        "mascot_config_json": "Mascot config"
+        "mascot_config_json": "Mascot config",
+        "extensions": "Extension config"
       },
       "groups": {
         "security": "Security-related"

@@ -484,8 +484,8 @@ pub fn self_files_stats(dir: &Path) -> std::io::Result<DirStats>
 
 | 命令 | 入参 | 出参 | 语义 |
 |---|---|---|---|
-| `get_ext_conf` | `extId: string` | `{ value: JsonValue } \| null` | 读一个扩展的配置；文件不存在 → `null`（**不写盘**） |
-| `set_ext_conf` | `extId: string`, `value: JsonValue` | `null` | 整份覆盖写该扩展的配置文件（原子替换，只碰这一个文件） |
+| `get_ext_conf` | `extId: string` | `{ value: JSON } \| null` | 读一个扩展的配置；文件不存在 → `null`（**不写盘**） |
+| `set_ext_conf` | `extId: string`, `value: JSON` | `null` | 整份覆盖写该扩展的配置文件（原子替换，只碰这一个文件） |
 | `delete_ext_conf` | `extId: string` | `boolean` | 删除该扩展的配置文件（含残留 `.tmp`）；原本不存在 → `false` |
 
 三条命令的共同约束：
@@ -499,26 +499,21 @@ pub fn self_files_stats(dir: &Path) -> std::io::Result<DirStats>
 
 ### 6.2 DTO
 
-```rust
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ExtConfKeyDto {
-    pub ext_id: String,
-}
+只有一个输出 DTO，落点是 **`src-tauri/crates/assistant-protocol/src/ext_conf.rs`**（`lib.rs` 挂 `pub mod ext_conf;`，re-export 段加 `pub use ext_conf::*;`）。它与 `OrbConfDto`、`StorageBreakdownDto` 同一真源、同一生成器：**不新建契约文件**（`src/types/` 是「一真源一产物」，protocol 侧只有 `protocol.contract.ts`），**不新增生成测试**。
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ExtConfSetDto {
-    pub ext_id: String,
-    pub value: serde_json::Value,
-}
+| 项 | 取值 |
+|---|---|
+| 类型名 | `ExtConfValueDto` |
+| 字段 | `value: serde_json::Value`（唯一字段，**非 `Option`**） |
+| serde | `#[serde(rename_all = "camelCase")]`；无 `Option` 字段，不需要 `skip_serializing_if` |
+| TS | `value` 上打 `#[ts(type = "unknown")]`；derive 含 `TS`，**不带 `export`** |
+| 登记 | `protocol_bindings.rs` 的 `use` 与 `declarations` 各加 1 行 |
+| 生成物 | `src/types/protocol.contract.ts` 里的 `ExtConfValueDto`（`value: unknown`） |
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExtConfValueDto {
-    pub value: serde_json::Value,
-}
-```
+- **不设输入 DTO**。命令入参是扁平的 `ext_id: String` / `value: serde_json::Value`，与 `patch_conf(group: String, patch: serde_json::Value)` 完全同形；单字段入参再包一层 DTO 只会多出「前端要写 `{ request: { extId } }`」的壳，换不到校验能力（`deny_unknown_fields` 只对结构体入参生效，扁平入参由 Tauri 按参数名直接绑定）。
+- `value` 用 `#[ts(type = "unknown")]`，与 `MessageToolCallDto::arguments`、`OsToolExecRequestDto::params` 同款。不写 `JsonValue`：`protocol_bindings` 只渲染裸 `decl`、不产出依赖 import，`JsonValue` 会变成悬空类型名；`src/vault/core/contract/serde_json/JsonValue.ts` 属 vault 域，core 不得引用（分层边界）。
+- `TS` 派生漏登记会被 `source_names` / `declared_names` 双向差集断言直接点名（I95 N8）——这就是门禁，不需要新测试。
+- 不用 `#[ts(export)]`：全局 `TS_RS_EXPORT_DIR` 是单值且已被 vault 占用（I62 G4）。
 
 `get_ext_conf` 的返回类型是 **`Option<ExtConfValueDto>`**：
 
@@ -528,11 +523,8 @@ pub async fn get_ext_conf(ext_id: String) -> Result<Option<ExtConfValueDto>, Str
 ```
 
 - 「未设置」由**外层 `None`（wire 上的 `null`）**表达，DTO 内的 `value` 恒为对象、**不是 `Option`**。这样前端只需一次判空（`stored ? … : defaults`），不必再区分「外层 null / 内层 null」两套空态。
-- 输出 DTO 的 `Option` 只出现在命令返回类型上（`Option<ExtConfValueDto>`），`null` 由 serde 直接产出，不需要 `skip_serializing_if`；DTO 字段本身没有 `Option`，因此也不存在「键缺失 vs 值 null」的歧义。
-- 输入 DTO 一律 `deny_unknown_fields`。
-- 不引入 `#[ts(optional)]`：输入字段都是必填。
-
-生成契约后前端类型为 `ExtConfValueDto | null`（`value: JsonValue` 必填）。
+- `null` 由 serde 直接产出，不需要 `skip_serializing_if`；DTO 字段本身没有 `Option`，因此也不存在「键缺失 vs 值 null」的歧义。
+- `value` 的「必须是 JSON object」由后端在 `set` 时校验（§4.5），DTO 层不做形状约束——wire 类型是 `unknown`，收窄点在前端 `defineExtConfig`（§7.2）。
 
 ### 6.3 注册
 
@@ -558,21 +550,25 @@ pub async fn get_ext_conf(ext_id: String) -> Result<Option<ExtConfValueDto>, Str
 `src/services/extConfService.ts`（统一走 `tauriInvoke`，不直接用 `@tauri-apps/api/core` 的 `invoke`：项目服务层要求经 [`src/services/system/tauriInvoke.ts`](../../src/services/system/tauriInvoke.ts) 统一日志与错误归一）：
 
 ```ts
-import { tauriInvoke } from "@/services/system/tauriInvoke";
-import type { ExtConfValueDto } from "@/types/extConf.contract";
-import type { JsonValue } from "@/types/serde_json/JsonValue";
+import type { ExtConfValueDto } from "@/types/protocol.contract";
+import { tauriInvoke as invoke } from "./system/tauriInvoke";
 
-export const getExtConf = (extId: string) =>
-  tauriInvoke<ExtConfValueDto | null>("get_ext_conf", { extId });
+export const extConfService = {
+  getExtConf: (extId: string): Promise<ExtConfValueDto | null> =>
+    invoke<ExtConfValueDto | null>("get_ext_conf", { extId }),
 
-export const setExtConf = (extId: string, value: JsonValue) =>
-  tauriInvoke<null>("set_ext_conf", { extId, value });
+  setExtConf: (extId: string, value: unknown): Promise<null> =>
+    invoke<null>("set_ext_conf", { extId, value }),
 
-export const deleteExtConf = (extId: string) =>
-  tauriInvoke<boolean>("delete_ext_conf", { extId });
+  deleteExtConf: (extId: string): Promise<boolean> =>
+    invoke<boolean>("delete_ext_conf", { extId }),
+};
 ```
 
-- 类型一律取 `contract:gen` 的生成物（`ExtConfValueDto` / `JsonValue`），**不手写**；生成物缺类型时 `typecheck` 直接报错，这就是门禁。
+- 服务以对象导出的形态与既有服务层一致（`settingService` / `storageService` / `providerService` / `mcpService` 同款），不另开具名函数导出。
+
+- 类型一律取 `contract:gen` 的生成物（`ExtConfValueDto` 在 `src/types/protocol.contract.ts`，§6.2），**不手写**；生成物缺类型时 `typecheck` 直接报错，这就是门禁。
+- `value` 在 wire 上是 `unknown`（§6.2 的 `#[ts(type = "unknown")]`），服务层**不猜形状**：后端在 `set` 时校验「必须是 JSON object」（§4.5），前端的收窄点在下游 `defineExtConfig`（§7.2）。
 - `getExtConf` 的 `null` 是**外层空态**（未设置），与 DTO 内 `value` 恒为对象一致（§6.2）。
 
 不做缓存、不做防抖：读一次是一次 IO（单文件、≤64 KiB），缓存会引入「谁是真相」的问题（D2）。
@@ -582,23 +578,33 @@ export const deleteExtConf = (extId: string) =>
 `src/tools/framework/extConf.ts`：
 
 ```ts
-import type { JsonValue } from "@/types/serde_json/JsonValue";
+import { extConfService } from "@/services/extConfService";
 
-type JsonObject = { [key: string]: JsonValue };
+type JsonObject = Record<string, unknown>;
 
-export function defineExtConfig<T extends JsonObject>(extId: string, defaults: T) {
+export interface ExtConfig<T extends JsonObject> {
+  extId: string;
+  load: () => Promise<T>;
+  save: (value: T) => Promise<null>;
+  reset: () => Promise<boolean>;
+}
+
+export function defineExtConfig<T extends JsonObject>(
+  extId: string,
+  defaults: T,
+): ExtConfig<T> {
   return {
     extId,
-    load: async (): Promise<T> => {
-      const stored = await getExtConf(extId);
+    load: async () => {
+      const stored = await extConfService.getExtConf(extId);
       return stored ? mergeDefaults(defaults, stored.value) : { ...defaults };
     },
-    save: (value: T) => setExtConf(extId, value),
-    reset: () => deleteExtConf(extId),
+    save: (value) => extConfService.setExtConf(extId, value),
+    reset: () => extConfService.deleteExtConf(extId),
   };
 }
 
-function mergeDefaults<T extends JsonObject>(defaults: T, stored: JsonValue): T {
+function mergeDefaults<T extends JsonObject>(defaults: T, stored: unknown): T {
   if (stored === null || typeof stored !== "object" || Array.isArray(stored)) {
     return { ...defaults };
   }
@@ -608,8 +614,9 @@ function mergeDefaults<T extends JsonObject>(defaults: T, stored: JsonValue): T 
 
 - `extId` 由工具自己传（D10：取 `meta.ts` 的 `id`），**不**由框架推断——推断需要扫描注册表，会让「工具 id → 文件」出现第二个映射点。
 - 合并策略（默认值 + 盘上值）是工具侧的事，不是应用侧的事：应用只存不透明对象。
-- 类型 `T` 只约束工具自己的代码，不上 wire（wire 是 `JsonValue`）；约束取 `JsonObject` 而非 `object`，使 `save(value)` 能直接满足 `setExtConf` 的 `JsonValue` 入参，**不需要任何类型断言**（项目禁止 `as unknown as`）。
-- `mergeDefaults` 用 `Object.assign` 而非展开 + 断言：`Object.assign` 的返回类型是 `T & JsonObject`，可直接赋给 `T`，全程无断言。
+- 类型 `T` 只约束工具自己的代码，不上 wire（wire 是 `unknown`）；约束取 `JsonObject`（`Record<string, unknown>`，与仓库既有写法一致）而非 `object`，使 `save(value)` 直接满足 `setExtConf(value: unknown)`，**不需要任何类型断言**（项目禁止 `as unknown as`）。
+- `mergeDefaults` 的 `stored: unknown` 是**唯一的收窄点**：`null` / 非对象 / 数组一律回落默认值。后端已保证盘上恒为对象（§4.4），这里不是重复校验，而是 wire 类型为 `unknown` 的必然收窄。
+- `mergeDefaults` 用 `Object.assign` 而非展开 + 断言：`Object.assign` 的返回类型是 `T & object`，可直接赋给 `T`，全程无断言。
 
 ### 7.3 迁移
 
@@ -764,9 +771,9 @@ pub fn lock_named(key: &'static str) -> MutexGuard<'static, ()> { /* 现有 lock
 | **R0a（已落地）** | 机制增强：`MAX_BYTES` + 两处检查、`lock_group`、`update_group(_at)`、`UpdateError`、`apply_patch` 适配 | — | 已完成；`conf_group_mechanism.rs` 全绿 |
 | **R0b** | `conf_lock::lock_named`：抽出键的取法，`lock_group` 变薄封装 | R0a | 既有锁单测全绿；新增 `lock_named` 同键互斥 / 异键并发用例 |
 | **R0c** | `assistant-config/src/ext_conf.rs`：常量、`ext_file_name`、`validate_ext_id`、`ExtConfError`、`ExtStore::{new,get,set,delete}` | R0b | 单测覆盖 §15 的 V3–V13（含 `.tmp` 接管写回与非法 `.tmp` 两条） |
-| **R1** | 登记与观测：`CoreEntry::ExtConf` / `Owner::ExtConf` / `EXPECTED_ENTRY_COUNT=14` / `E20` 登记行；`fs_stats::self_files_stats`；`rows::sample_ext_dir`；`collect.rs` 与 `cache.rs` 新分支；`decl.rs` **单独一支**、`eligibility.rs` / `execute.rs` 并入 or-pattern；`open_dir.rs` 测试行 | R0c | `cargo test`（含登记自检 V19、装配契约 A8）全绿 |
-| **R2** | 协议与命令：`ExtConfKeyDto` / `ExtConfSetDto` / `ExtConfValueDto`；`cmd/ext_conf.rs` 三条命令；`ipc.rs` 注册；错误前缀映射 | R1 | `cargo test` + 协议绑定测试全绿 |
-| **R3** | 前端设施：`extConfService.ts`、`framework/extConf.ts`、`lexicon.ts` 键、i18n（中 / 英）、`npm run contract:gen` | R2 | `npm run typecheck` + `npm run lint` 全绿 |
+| **R1** | 登记与观测：`CoreEntry::ExtConf` / `Owner::ExtConf` / `EXPECTED_ENTRY_COUNT=14` / `E20` 登记行；`fs_stats::self_files_stats`；`rows::sample_ext_dir`；`collect.rs` 与 `cache.rs` 新分支；`decl.rs` **单独一支**、`eligibility.rs` / `execute.rs` 并入 or-pattern；`open_dir.rs` 测试行；`lexicon.ts` 词表键与中 / 英 i18n 条目名（`npm run contract:gen` 重生成 `storage.contract.ts`） | R0c | `cargo test`（含登记自检 V19、装配契约 A8）全绿；`typecheck` 全绿 |
+| **R2** | 协议与命令：`assistant-protocol/src/ext_conf.rs` 的 `ExtConfValueDto`（含 `protocol_bindings.rs` 登记）；`cmd/ext_conf.rs` 三条命令；`ipc.rs` 注册；错误前缀映射 | R1 | `cargo test` + 协议绑定测试全绿 |
+| **R3** | 前端设施：`extConfService.ts`、`framework/extConf.ts`、`npm run contract:gen`（`storage.contract.ts` 已在 R1 生效） | R2 | `npm run typecheck` + `npm run lint` 全绿 |
 | **R4（可选）** | 首个接入方（如 `serial_debug` 拆键迁移） | R3 | 归该工具自身的批次，不进本文验收 |
 
 顺序理由：R0b / R0c 先落地，`ExtStore` 才可独立单测（临时目录，不依赖 Tauri）；R1 只做「接线」，此时编译期会点名所有穷尽 `match`，逐项补齐即完成；R2 才暴露 wire；R3 依赖 `contract:gen` 生成的条目 id。
@@ -780,7 +787,7 @@ pub fn lock_named(key: &'static str) -> MutexGuard<'static, ()> { /* 现有 lock
 | 编号 | 判据 |
 |---|---|
 | V1 | `CoreEntry::ALL` 含 `ExtConf`，`EXPECTED_ENTRY_COUNT == 14`，`id() == "E20"`；登记表自检（计数匹配 / `key == segments.join("/")` / 首段 ∈ `OWNER_DECLARED_SEGMENTS`）通过 |
-| V2 | 装配契约 A8 通过，且 `conf_structs` 与 `conf_applier_types` 的差集**不包含** `ExtConf`（它不 `impl ConfGroup`）；`GROUP` 字面量检查不受影响 |
+| V2 | 装配契约 A8 通过：`conf_structs` 与 `conf_applier_types` 的差集**不包含** `ExtConf`（它不 `impl ConfGroup`）；`*_conf.rs` 的 `GROUP` 字面量检查改为**先判 `impl ConfGroup for`**，`ext_conf.rs` 属非配置组存储、直接跳过（真配置组漏写 `GROUP` 过不了编译，检查不会失效） |
 
 ### 15.2 单元（Rust）
 
@@ -845,6 +852,10 @@ pub fn lock_named(key: &'static str) -> MutexGuard<'static, ()> { /* 现有 lock
 | 2026-12-02 | §7.1：服务层改走 `tauriInvoke`，类型取 `contract:gen` 生成物 | 项目服务层统一经 `src/services/system/tauriInvoke.ts`，直接用 `invoke` 会绕过既有日志与错误归一 |
 | 2026-12-02 | §7.2：`defineExtConfig` 约束改为 `T extends JsonObject`，合并改用 `Object.assign` | 原 `as Partial<T>` 在 `JsonValue` 上需要两次断言，违反「禁止 `as unknown as`」 |
 | 2026-12-02 | 实施任务清单独立成文，见 [I27-ext-data-store-tasklist](./I27-ext-data-store-tasklist.md)；§17 只留指针 | 清单是执行台账，不复述规格；同一内容两处并存会在规格改动后漂移（`tasklist-writing-spec` §2） |
+| 2026-12-02 | §6.2 重写：DTO 落点改为 `assistant-protocol/src/ext_conf.rs`，只保留 `ExtConfValueDto`；删除 `ExtConfKeyDto` / `ExtConfSetDto`（命令入参扁平，与 `patch_conf` 同形）；`value` 用 `#[ts(type = "unknown")]` | 原写法把 DTO 放 cmd 层并隐含新契约文件 / 新生成测试——cmd 层无契约先例，DTO 唯一真源是 `assistant-protocol`，`protocol_bindings.rs` 已有双向差集门禁；`@/types/extConf.contract` 与 `@/types/serde_json/JsonValue` 均不存在 |
+| 2026-12-02 | §7.1 / §7.2：import 改为 `@/types/protocol.contract`，`JsonValue` 改为 `unknown`（服务层）与 `Record<string, unknown>`（工具侧） | 同上；`JsonValue` 只生成在 vault 域（`src/vault/core/contract/serde_json/`），core 引用会破坏分层边界，且 `protocol_bindings` 不产出依赖 import |
+| 2026-12-02 | §14 / V2：R1 补入 `lexicon.ts` 词表键与中 / 英 i18n（已落地）；R2 去掉输入 DTO；A8 的 `*_conf.rs` `GROUP` 检查改为先判 `impl ConfGroup for` | 与 §5.4、`assembly_contract.rs` 的实际改动对齐：`ext_conf.rs` 是非配置组存储（D15），按文件名后缀一律要求 `GROUP` 会误判 |
+| 2026-12-02 | §7.1 / §7.2 代码块改为对象导出的 `extConfService`（与 `settingService` / `storageService` / `providerService` / `mcpService` 同款），`defineExtConfig` 显式声明 `ExtConfig<T>` 返回类型 | 服务层既有形态一律是 `export const xxxService = { … }`，具名函数导出是仓库里没有的第二形态；显式返回类型让 `save` / `reset` 的 wire 形状（`null` / `boolean`）落在类型上而不是靠推断 |
 
 ---
 

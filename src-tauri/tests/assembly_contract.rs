@@ -282,6 +282,12 @@ fn config_conf_file_groups() -> Vec<(String, String)> {
         };
         let text =
             fs::read_to_string(&path).unwrap_or_else(|e| panic!("{} 可读: {}", path.display(), e));
+        // `*_conf.rs` 也可能是**非配置组**存储（如 I27 的 `ext_conf.rs`：文件名随 `ext_id`
+        // 变化，无法实现 `ConfGroup`，见 D15）。是否配置组只由 `impl ConfGroup for` 判定；
+        // 真配置组即便漏写 `GROUP` 也过不了编译（关联常量是 trait 要求）。
+        if !strip_rust_comments(&text).contains(CONF_GROUP_IMPL) {
+            continue;
+        }
         let group = conf_group_literal(&text)
             .unwrap_or_else(|| panic!("{} 缺少 {} 字面量", path.display(), CONF_GROUP_DECL));
         out.push((module.to_string(), group));

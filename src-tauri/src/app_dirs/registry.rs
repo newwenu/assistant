@@ -1,4 +1,4 @@
-// 受管目录登记表：core 13 条资源监视条目（`E1`–`E6` / `E12`–`E15` / `E17`–`E19`）的唯一来源。
+// 受管目录登记表：core 14 条资源监视条目（`E1`–`E6` / `E12`–`E15` / `E17`–`E20`）的唯一来源。
 //
 // 本模块只描述「哪个基根、哪一段、归哪条条目、由谁提供、是否参与对账」，
 // 不做路径拼接（拼接在 `roots.rs`）、不读配置、不访问磁盘。
@@ -9,6 +9,7 @@
 
 use assistant_config::conf_group::ConfGroup;
 use assistant_config::constant::CONF_SUBDIR;
+use assistant_config::ext_conf::EXTS_DIR_NAME;
 use assistant_config::{app_conf::AppConf, mascot_conf::MascotConf, orb_conf::OrbConf};
 
 use super::dir_name;
@@ -87,12 +88,14 @@ pub enum CoreEntry {
     OrbConfig,
     /// `E18`（吉祥物配置 `mascot-config.json`）
     MascotConfig,
+    /// `E20`（扩展配置目录 `config/extensions/`，一条目一文件）
+    ExtConf,
     /// `E19`（shell 临时区 `tool-scratch`，I73 §3.8）
     ToolScratch,
 }
 
 impl CoreEntry {
-    /// core 13 条全集（自检与测试用；顺序即对外 id 顺序）。
+    /// core 14 条全集（自检与测试用；顺序即对外 id 顺序）。
     pub const ALL: &'static [Self] = &[
         Self::Attachments,
         Self::AttachmentsDerived,
@@ -107,9 +110,10 @@ impl CoreEntry {
         Self::OrbConfig,
         Self::MascotConfig,
         Self::ToolScratch,
+        Self::ExtConf,
     ];
 
-    /// 对外条目 id：`E1`–`E6` / `E12`–`E15` / `E17`–`E19`。
+    /// 对外条目 id：`E1`–`E6` / `E12`–`E15` / `E17`–`E20`。
     pub const fn id(self) -> &'static str {
         match self {
             Self::Attachments => "E1",
@@ -124,6 +128,7 @@ impl CoreEntry {
             Self::Config => "E15",
             Self::OrbConfig => "E17",
             Self::MascotConfig => "E18",
+            Self::ExtConf => "E20",
             Self::ToolScratch => "E19",
         }
     }
@@ -132,7 +137,7 @@ impl CoreEntry {
 /// core 条目的提供方标签：封闭枚举，展示文本只由 [`Owner::label`] 产出。
 ///
 /// 与 [`crate::cmd::storage::entries::EntryView::owner`]（`&'static str`）的分工：本枚举只覆盖
-/// core 13 条（12 个不同标签，`E2` 与 `E1` 同为 `AttachmentStore`）；可选分区条目的 owner
+/// core 14 条（13 个不同标签，`E2` 与 `E1` 同为 `AttachmentStore`）；可选分区条目的 owner
 /// 由分区自述、是开放集，两者在 `EntryView` 汇合为展示文本。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
@@ -147,6 +152,7 @@ pub enum Owner {
     AppConf,
     OrbConf,
     MascotConf,
+    ExtConf,
     ToolScratchStore,
 }
 
@@ -165,6 +171,7 @@ impl Owner {
             Self::AppConf => "AppConf",
             Self::OrbConf => "OrbConf",
             Self::MascotConf => "MascotConf",
+            Self::ExtConf => "ExtConf",
             Self::ToolScratchStore => "ToolScratchStore",
         }
     }
@@ -172,7 +179,7 @@ impl Owner {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ManagedRoot {
-    /// `E1`–`E6` / `E12`–`E15` / `E17`–`E19`（单点定义见 [`CoreEntry`]）。
+    /// `E1`–`E6` / `E12`–`E15` / `E17`–`E20`（单点定义见 [`CoreEntry`]）。
     pub entry: CoreEntry,
     /// 稳定身份（不是路径；等于 `segments` 用 `/` 连接）。
     pub key: &'static str,
@@ -356,6 +363,20 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         risk: RiskTier::Low,
         inventory: false,
     },
+    // `E20` 扩展配置目录（I27）：一条目一文件，首段仍是 `CONF_SUBDIR`（第二段字面量归
+    // `assistant-config`），`SelfFilesOnly` 使统计与对账同范围（目录内无子目录）。
+    ManagedRoot {
+        entry: CoreEntry::ExtConf,
+        key: "config/extensions",
+        scope: RootScope::Config,
+        segments: &[CONF_SUBDIR, EXTS_DIR_NAME],
+        coverage: RootCoverage::SelfFilesOnly,
+        owner: Owner::ExtConf,
+        // 第一层 `read_dir` + N 次 `metadata`，N 由工具数封顶（I27 §5.3）。
+        stats_mode: StatsMode::Inline,
+        risk: RiskTier::Forbidden,
+        inventory: true,
+    },
 ];
 
 pub const IGNORED_NAMES: &[&str] = &[".DS_Store", "Thumbs.db", "desktop.ini"];
@@ -373,9 +394,9 @@ pub const OPTIONAL_SEGMENTS: &[&str] = &["security"];
 /// 其它字面量首段仍判红。
 pub const OWNER_DECLARED_SEGMENTS: &[&str] = &[CONF_SUBDIR];
 
-const EXPECTED_ENTRY_COUNT: usize = 13;
+const EXPECTED_ENTRY_COUNT: usize = 14;
 
-/// core 13 条的显式 id 集合（删条即判红，不靠 `for index in 1..=19` 推算）。
+/// core 14 条的显式 id 集合（删条即判红，不靠 `for index in 1..=19` 推算）。
 const CORE_ENTRY_IDS: &[CoreEntry] = CoreEntry::ALL;
 
 /// 按 `key` 取登记项；未登记返回 `None`（管理器不得为未登记 key 产出条目，G4）。
@@ -392,14 +413,14 @@ pub fn openable(root: &ManagedRoot) -> bool {
     root.coverage != RootCoverage::SingleFile
 }
 
-/// 按条目 id（core 13 条）取登记项：条目 id 是对外契约，槽位由登记表现算。
+/// 按条目 id（core 14 条）取登记项：条目 id 是对外契约，槽位由登记表现算。
 pub fn find_by_entry(entry: &str) -> Option<&'static ManagedRoot> {
     MANAGED_ROOTS.iter().find(|root| root.entry.id() == entry)
 }
 
 /// 按首段取登记项；首段唯一（`E2` 与 `E1` 共享 `attachments`，返回先登记的 `E1`）。
 ///
-/// 只覆盖 core 13 条：可选首段（`OPTIONAL_SEGMENTS`）不命中登记表，由分区声明判定。
+/// 只覆盖 core 14 条：可选首段（`OPTIONAL_SEGMENTS`）不命中登记表，由分区声明判定。
 pub fn find_by_first_segment(segment: &str) -> Option<&'static ManagedRoot> {
     MANAGED_ROOTS
         .iter()
@@ -408,7 +429,7 @@ pub fn find_by_first_segment(segment: &str) -> Option<&'static ManagedRoot> {
 
 /// 登记表自检（V19 三条）：纯函数、接受切片，测试可传缺项负例。
 ///
-/// 1. core 13 条 `entry` 集合完整且 `key == segments.join("/")`，`key` 不重复；
+/// 1. core 14 条 `entry` 集合完整且 `key == segments.join("/")`，`key` 不重复；
 /// 2. `dir_name` 每个常量都必须有对应登记（首段命中）；
 /// 3. 每条登记首段必须来自 `dir_name` 常量，或由 owner crate 自述
 ///    （`OWNER_DECLARED_SEGMENTS` 只放行配置子目录首段）。
@@ -657,7 +678,7 @@ mod tests {
         );
     }
 
-    /// V1 / V2 / V3：可开集合锁 —— 9 条目录型逐条为真、4 条单文件逐条为假。
+    /// V1 / V2 / V3：可开集合锁 —— 10 条目录型逐条为真、4 条单文件逐条为假。
     ///
     /// 改判据或增删条目即判红：可开集合只能由 `coverage` 派生（INV2 / INV3）。
     #[test]
@@ -671,6 +692,7 @@ mod tests {
             "logs",
             "crashes",
             "EBWebView",
+            "config/extensions",
             "tool-scratch",
         ];
         const NOT_OPENABLE: &[&str] = &[

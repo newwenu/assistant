@@ -25,8 +25,8 @@ use crate::protocol::dto::StorageAvailabilityDto;
 use crate::protocol::events::{emit_broadcast, event_name};
 
 use super::rows::{
-    derived_sample, sample_config_file, sample_crashes, sample_database, sample_index, sample_logs,
-    sample_mascot, sample_scratch, sample_tool_results, sample_webview,
+    derived_sample, sample_config_file, sample_crashes, sample_database, sample_ext_dir,
+    sample_index, sample_logs, sample_mascot, sample_scratch, sample_tool_results, sample_webview,
 };
 use super::sections::section_sample;
 use super::{
@@ -530,6 +530,8 @@ fn sample_core(
         core @ (CoreEntry::Config | CoreEntry::OrbConfig | CoreEntry::MascotConfig) => {
             sample_config_file(&dirs.managed_path_of(core))
         }
+        // `E20` 目录条目：与 `collect` 同源同形，走单层统计（`SelfFilesOnly`，§5.5）。
+        CoreEntry::ExtConf => sample_ext_dir(&dirs.managed_path_of(CoreEntry::ExtConf)),
         CoreEntry::ToolScratch => match scratch {
             Some(scratch) => sample_scratch(scratch),
             None => EntrySample::degraded(StorageAvailabilityDto::NotImplemented),

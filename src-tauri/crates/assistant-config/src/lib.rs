@@ -4,6 +4,7 @@ pub mod ball_geometry;
 pub mod conf_group;
 pub mod conf_lock;
 pub mod constant;
+pub mod ext_conf;
 pub mod json_config;
 pub mod mascot_conf;
 pub mod orb_conf;

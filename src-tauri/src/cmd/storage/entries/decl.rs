@@ -133,6 +133,17 @@ pub(super) fn static_for(entry: CoreEntry) -> EntryStatic {
             counts_self_logs: false,
             note: Some("配置文件承载用户设置，只展示占用，不提供清理入口"),
         },
+        // `E20` 扩展配置目录（I27 §5.4）：字段取值与配置文件同形，但 `note` 必须单独一支——
+        // 内容是工具自有配置而非用户设置，并入上面的 or-pattern 会共享错误文案。
+        CoreEntry::ExtConf => EntryStatic {
+            action: StorageReclaimActionDto::None,
+            eligibility: StorageEligibilityDto::NotEligible,
+            reason: StorageReclaimReasonDto::BusinessData,
+            policy: ReclaimPolicyDto::default(),
+            auto_active: false,
+            counts_self_logs: false,
+            note: Some("扩展（工具）自有的配置；删除后工具会回到默认值"),
+        },
         // `E19` 临时区（I77 §4.5）：会话删除时随会话释放，也可由用户一键清空整根。
         // 静态 `Eligible`（同 `E2` / `E4` / `E14`）：执行器不依赖采样数字，采样失败也不该藏按钮。
         CoreEntry::ToolScratch => EntryStatic {

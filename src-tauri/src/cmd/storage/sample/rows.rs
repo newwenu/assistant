@@ -176,6 +176,12 @@ pub(super) fn sample_config_file(path: &Path) -> EntrySample {
     from_io(crate::app_dirs::fs_stats::file_stats(path))
 }
 
+/// `E20`：扩展配置目录（I27 §5.5）。目录条目走单层统计——递归会走进 `extensions/`
+/// 之外的任何东西，而 `SelfFilesOnly` 的语义就是「只看第一层」（伴生 `.tmp` 同口径计入）。
+pub(super) fn sample_ext_dir(root: &Path) -> EntrySample {
+    from_io(crate::app_dirs::fs_stats::self_files_stats(root))
+}
+
 /// `E6`：主库只读 `metadata`；失败按 `unavailable`（文件正在替换 / 迁移，§7.1 特例 2）。
 pub(super) fn sample_database(db: &DbState) -> EntrySample {
     match db.db_file_stats() {

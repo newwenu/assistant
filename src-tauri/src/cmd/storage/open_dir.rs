@@ -113,6 +113,7 @@ mod tests {
             ("logs", "/local/root/logs"),
             ("crashes", "/local/root/crashes"),
             ("EBWebView", "/local/root/EBWebView"),
+            ("config/extensions", "/data/root/config/extensions"),
             ("tool-scratch", "/local/root/tool-scratch"),
         ];
         for (key, path) in expected {

@@ -6,6 +6,7 @@ pub(crate) mod chat;
 mod compaction;
 mod config;
 pub(crate) mod conversation;
+mod ext_conf;
 mod mascot_asset;
 mod mcp;
 pub(crate) mod orb;
@@ -35,6 +36,7 @@ pub use chat::*;
 pub use compaction::*;
 pub use config::*;
 pub use conversation::*;
+pub use ext_conf::*;
 
 pub use mascot_asset::*;
 pub use mcp::*;

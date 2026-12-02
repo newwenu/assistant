@@ -38,6 +38,7 @@ pub(super) fn eligibility_for(
             | CoreEntry::Config
             | CoreEntry::OrbConfig
             | CoreEntry::MascotConfig
+            | CoreEntry::ExtConf
             | CoreEntry::ToolScratch,
         )
         | None => None,

@@ -22,8 +22,8 @@ use crate::protocol::dto::StorageAvailabilityDto;
 use super::super::entries::{views, EntrySample};
 use super::rows::{
     attachment_sample, derived_sample, refresh_tool_results_policy, sample_config_file,
-    sample_crashes, sample_database, sample_index, sample_logs, sample_mascot, sample_scratch,
-    sample_tool_results, sample_webview,
+    sample_crashes, sample_database, sample_ext_dir, sample_index, sample_logs, sample_mascot,
+    sample_scratch, sample_tool_results, sample_webview,
 };
 use super::sections::{refresh_judgement, section_sample};
 use super::timeout::{timed, timed_blocking, Budget, SampleFuture};
@@ -244,6 +244,14 @@ pub async fn collect_with(inputs: SampleInputs<'_>, mode: SampleMode<'_>) -> Sam
                 let path = dirs.managed_path_of(core);
                 tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
                     sample_config_file(&path)
+                })));
+            }
+            // `E20`：扩展配置目录（I27 §5.4）。目录条目不能复用 `file_stats`，走单层统计
+            // （`SelfFilesOnly` 与对账同口径，§5.5）。
+            Some(CoreEntry::ExtConf) => {
+                let root = dirs.managed_path_of(CoreEntry::ExtConf);
+                tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                    sample_ext_dir(&root)
                 })));
             }
             // `E19`：shell 临时区（I77 §3.8）。句柄缺失 = 特性未装配，与 `E3` 同款降级。

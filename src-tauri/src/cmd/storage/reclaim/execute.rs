@@ -80,7 +80,8 @@ pub async fn execute_storage_reclaim(
                 | CoreEntry::Crashes
                 | CoreEntry::Config
                 | CoreEntry::OrbConfig
-                | CoreEntry::MascotConfig,
+                | CoreEntry::MascotConfig
+                | CoreEntry::ExtConf,
             ) => entry_result(
                 key.to_string(),
                 action,
@@ -142,14 +143,15 @@ fn executor_action(view: &EntryView) -> Option<StorageReclaimActionDto> {
         CoreEntry::ToolResults => Some(StorageReclaimActionDto::SweepExpired),
         // `E19` 临时区：整根清空，与 `decl.rs` 的 `action` 必须同档（双重校验，漏一处即被整体拒绝）。
         CoreEntry::ToolScratch => Some(StorageReclaimActionDto::ClearAll),
-        // `E15` / `E17` / `E18` 是用户业务数据（`Forbidden`），没有执行器：白名单直接拒绝。
+        // `E15` / `E17` / `E18` / `E20` 是用户业务数据（`Forbidden`），没有执行器：白名单直接拒绝。
         CoreEntry::MascotAssets
         | CoreEntry::Database
         | CoreEntry::Logs
         | CoreEntry::Crashes
         | CoreEntry::Config
         | CoreEntry::OrbConfig
-        | CoreEntry::MascotConfig => None,
+        | CoreEntry::MascotConfig
+        | CoreEntry::ExtConf => None,
     }
 }
 
