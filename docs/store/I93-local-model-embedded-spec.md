@@ -4,14 +4,14 @@
 |---|---|
 | 状态 | 设计规格（待实施）；决策输入见 [local-model-embedded-analysis](../analysis/local-model-embedded-analysis.md) |
 | 日期 | 2026-12-01 |
-| 类型 | **可选特性**（`local_model` feature：前端 `src/features/local_model/` + 可选 crate `assistant-local-model` + 特性插件 + 受管分区 + 外部根登记表 + 设置页 + 工具页 + 验收） |
+| 类型 | **可选特性**（`local_model` feature：前端 `src/features/local_model/` + 可选 crate `assistant-local-model` + 特性插件 + 受管分区 + 外部根登记表 + 设置页 + 工具页 + **聊天接入** + 验收） |
 | 依据 | [local-model-embedded-analysis](../analysis/local-model-embedded-analysis.md)（拓扑、后端选型、排除项的核对结论）、[feature-gating-spec](./feature-gating-spec.md)（§7.1 新增特性 11 步、`R5` 用 `dep:`、`R6` cfg 只落两处、`R18` 只禁止**纯前端**工具占 feature）、[doc-naming-spec](./doc-naming-spec.md)、[dom-identifier-spec](./dom-identifier-spec.md)、[tasklist-writing-spec](./tasklist-writing-spec.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
 | 关联 | [ARCHITECTURE](../ARCHITECTURE.md)、[crate-architecture](./crate-architecture.md)、[I88-notes-tool-spec](./I88-notes-tool-spec.md)（特性工具 + 特性 crate + 自述分区的结构范本）、[I91-config-subdir-spec](./I91-config-subdir-spec.md)（配置组落点）、[I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md)（前置：`<root>` 的第四基根只提供位置，不含准入与回退）、[I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md)（前置：可用空间事实）、[I93c-unmanaged-root-pre-spec](./I93c-unmanaged-root-pre-spec.md)（前置：不受管根与只读引用）、[I93d-local-model-storage-spec](./I93d-local-model-storage-spec.md)（子规格：位置选择、目录布局、文件层、存储分区、存储类命令与 DTO）、KB-RAG-REFERENCE-ANALYSIS（已归档，向量检索被单进程约束排除的结论来源）、MODEL-LEVEL-ORCHESTRATION-ANALYSIS（已归档，伴生通道形态，本版不用）、`src/features/__tests__/coreBoundary.test.ts`（新增特性改动 core 文件数的机器化清单） |
-| 一句话 | 本地模型是**可选特性**（`local_model` feature，`default: false`）：进程内静态链接 llama.cpp（CPU 地板 + macOS Metal / Windows·Linux Vulkan），模型有两类来源——**受管**（用户自备 GGUF 导入 `local-models/`）与**不受管**（用户登记的外部目录，只读就地使用）；能力通过**特性自有十三条命令 + 一条流式事件**暴露给设置页（模型管理面）与工具页（使用面）；不注册 Provider、不起 sidecar、不发网络请求、不做向量检索 |
+| 一句话 | 本地模型是**可选特性**（`local_model` feature，`default: false`）：进程内静态链接 llama.cpp（CPU 地板 + macOS Metal / Windows·Linux Vulkan），模型有两类来源——**受管**（用户自备 GGUF 导入 `local-models/`）与**不受管**（用户登记的外部目录，只读就地使用）；设置页与工具页经**特性自有十三条命令 + 一条流式事件**使用，聊天则经**既有 `chat_*` 命令**（宿主注入适配器，`provider_id` 用保留字面量 `local-model`）；不注册 Provider、不写 `providers` 表、不起 sidecar、不发网络请求、不做向量检索 |
 
 本文只做三件事：把分析文档的判定**落到可执行的接口与文件落点**、把「隐私不出进程」拆成**可断言的不变量**、把装配与门禁**逐项对齐 feature-gating 的 11 步**。历史文档与参考项目只提供结论，不提供设计。
 
-**拆分边界**：磁盘上的模型文件（位置选择、目录布局、文件层动作、存储分区、存储类命令与 DTO、conf 落点）全部在子规格 [I93d](./I93d-local-model-storage-spec.md) 定义，本文**只引用不复述**；本文负责引擎（`engine.rs`）、提示词与流式、错误码总表、命令装配与事件、前端页面、装配与门禁、不变量全集与验收框架。
+**拆分边界**：磁盘上的模型文件（位置选择、目录布局、文件层动作、存储分区、存储类命令与 DTO、conf 落点）全部在子规格 [I93d](./I93d-local-model-storage-spec.md) 定义，本文**只引用不复述**；本文负责引擎（`engine.rs`）、提示词与流式、错误码总表、命令装配与事件、前端页面、**聊天接入的装配路径与链路对齐（§2.1 / §2.2 / §8.8）**、装配与门禁、不变量全集与验收框架。
 
 **本规格相对分析文档的落地口径**：分析文档给的是「相容性结论 + 缺口清单」，本文给出「选哪条路径、改哪些文件、用什么命令、凭什么验收」。凡是分析文档标为**待验证**的，本文一律登记进 §11 `TBR`，**不以假设代替实测**。
 
@@ -23,16 +23,18 @@
 |---|---|---|
 | D1 | 拓扑是**进程内推理**：模型权重与应用同进程，推理在应用自有的阻塞线程池里跑；**不做** sidecar、独立进程、独立服务端口、本地 HTTP 端点 | 单进程桌面应用是既有约束（分析文档 F2）；起 sidecar 会引入进程管理、端口分配、退出清理、防火墙四类新面，且与「不依赖外部网络 API」的初衷相反 |
 | D2 | 引擎绑定用 **`llama-cpp-2`（llama.cpp 静态链接）**；加速面 = **CPU 地板 + 每平台恰好一个内置后端**（macOS → Metal，Windows/Linux → Vulkan）；**否决** `GGML_BACKEND_DL` 动态后端、CUDA/HIP/ROCm/SYCL/OpenCL/CANN | 静态链接保证「一个可执行文件即可跑」（分析文档 F5）；DL 后端要随包分发多个动态库、解析路径、签名，且让「关闭特性即真删除」失效；多厂商后端会让 CI 与分发矩阵不可收敛（N16 无 Windows CI） |
-| D3 | **不注册为 Provider**：不新增 `ProviderKind` 变体、不改 `create_provider_adapter`、不改 `local` 格式与 Ollama/LM Studio 预设；能力只经**特性自有命令**暴露 | `ProviderKind` 在 core crate，新增变体在关闭态仍是死分支（违反真删除，`R6`）；Provider 语义是「外部端点 + 凭据」，进程内模型两者皆无；既有 `local` 格式服务的是用户自备的 Ollama/LM Studio，语义不能混（N1、N2） |
+| D3 | **不注册为 Provider**：不新增 `ProviderKind` 变体、不改 `create_provider_adapter` 的既有分派、不改 `local` 格式与 Ollama/LM Studio 预设、**不写 `providers` 表**。**接入聊天走宿主侧注入**：特性在插件 `on_setup` 向 core 的**通用嵌入式来源注册表**登记一个来源（`provider_id = "local-model"`），宿主在 `adapters/input_source.rs` 解析适配器时先查注册表、未命中再走既有 `create_provider_adapter`；实现 `BaseProviderAdapter` 的 shim 落 `cmd/local_model/adapter.rs`（已在 `cmd/mod.rs` 的单个 `#[cfg]` 之下，**不新增 cfg 行**） | 新增 `ProviderKind` 变体在关闭态是死分支（违反真删除，`R6`）；Provider 语义是「外部端点 + 凭据」，进程内模型两者皆无；`providers` 表是**持久真源**，特性关闭后行仍在，选择器会出现指向不存在适配器的死条目（D15 的「不可达不是删除」只管磁盘文件，不管表行）；注册表是**特性无关**的通用装配点（与 `register_conf_applier` 同类），关闭态为空表、`create_provider_adapter` 行为逐字不变，不构成特性残留。详见 §2.1 |
+| D3a | **身份用保留字面量，不用表行**：会话行 `provider_id = "local-model"`；`model_id` 是**复合身份**（受管 `managed:<id>`、外部 `external:<rootPath>\|<id>`），适配器从 `model_id` 反解 `LocalModelRefDto` | 会话行是模型身份唯一真源（I36b `V3`）；`id` 跨来源可重名（I93c J11），裸 `id` 无法区分「受管同名」与「外部同名」；复合串让「选中项 → 会话行 → 适配器」三者同源，不需要第二套映射 |
+| D3b | **缓存能力改由适配器声明**：`BaseProviderAdapter` 新增默认方法 `cache_capability()`（默认委托 `self.kind().cache_capability()`，既有适配器行为零变化），内核的 `cache_capable_of` 改读适配器而非 `ProviderRow.type_`；本地适配器覆写为 `CacheCapability::None` | 合成行的 `type_` 只能落到 `ProviderKind::Custom`（`provider_kind_from_str` 的兜底），照旧从 row 反推会得到 `Read`——把「不上报缓存」编造成「能读缓存」，污染命中率分母（违反 D8 / INV5）。`ProviderKind::cache_capability` 的注释本就写着「由适配层声明，不由上报字段反推（M14）」，本次只是把「适配层」从枚举种类换成适配器实例 |
 | D4 | 特性名 `local_model`，`config/features.json` 里 `default: **false**`；ACL 插件名 / 前端 namespace / 工具 id 是 `local-model`（下划线转连字符），配置组名是 `local_model` | `default: false` 的理由是**构建链代价**（C++ 工具链 + Vulkan SDK + 首次编译时长），不是功能取舍；`default: true` 会让默认构建也依赖原生工具链（违反「默认构建零额外前置」）。ACL 名转换由 `build.rs` 的 `acl_plugin_name()` 与 `gen-feature-assembly.mjs` 同规则派生 |
 | D5 | 模型来源：**用户自备 GGUF**——受管通道经文件选择器导入受管分区；不受管通道由用户登记外部目录、只读就地使用；v1 **不做**下载、不做格式转换、不做量化 | 下载要联网，直接推翻隐私前提；转换/量化要额外的 Python 或 C++ 工具链，与本特性的「只做推理」定位冲突 |
 | D6 | **目录即登记表**：`<root>/local-models/models/*.gguf` 是受管模型的唯一真源，**不建索引文件、不建模型索引表、不写 `extensions.json`** | 索引文件 = 第二真源，必然出现「文件在、索引不在」或反之；模型 id 直接取文件名主干，元数据从 GGUF 头现读（§4.2）。**唯一例外**是外部根登记表 `local_model_roots`——它登记的是**用户输入的目录路径**（机器级状态，无法从目录反推），不是模型清单；模型本身仍以目录为真源（I93c J6 / J7） |
 | D7 | **单实例**：同一时刻至多一个已加载模型、至多一个在飞推理；第二次 `load` / 第二次 `chat` 一律 `Busy` | 多实例要按模型分区显存/内存预算与并发调度，v1 的收益不抵复杂度；单实例让「加载即替换」语义与卸载时机确定 |
 | D8 | **事实字段不编造**：`contextTrain` 缺失即 `null`（前端显示「未知」）；`backend` 无法观测即 `unknown`；不把常量当事实回填 | 与分析文档「能力事实三态 + 来源」一致；编造的事实会污染上层判断（I75 能力状态的同类教训） |
-| D9 | **隐私承诺 = 进程边界**：引擎路径**没有任何 HTTP 客户端可用**（crate 依赖表里不出现网络库），并以 `tests/privacy.rs` 机器断言 | 口头承诺不可验；把「不发请求」降级为「依赖里没有能发请求的库」是可机器检查的强约束（INV3） |
+| D9 | **隐私承诺 = 进程边界**：引擎路径**没有任何 HTTP 客户端可用**（crate 的依赖图里不出现网络库），并以 `tests/privacy.rs` 机器断言（`cargo metadata` 依赖图，不扫字面量） | 口头承诺不可验；把「不发请求」降级为「依赖里没有能发请求的库」是可机器检查的强约束（INV3）。断言必须走依赖图：字面量扫描漏 `[dependencies.foo]` 表形式、漏 `package = "..."` 重命名、漏传递依赖（§9.3） |
 | D10 | 崩溃面**不做子进程隔离**：Rust panic 用 `catch_unwind` 兜住并落 `LocalModelError`；段错误/`abort` 直接终止应用，复用既有崩溃落盘，登记为已知风险 | 隔离的唯一手段是独立进程，与 D1 冲突；llama.cpp 的段错误在本进程内无法恢复，只能让「上次异常退出」可观测（N14） |
 | D11 | 契约走**测试侧渲染**：DTO 派生 `TS` 但**不带 `export` / `export_to`**，由 `assistant-local-model/tests/contract_bindings.rs` 用 `decl(&cfg)` 显式写到 `src/features/local_model/contract/local_model.contract.ts`；**不使用**全局 `TS_RS_EXPORT_DIR` | 全局导出目录是单值且当前指向 `src/vault/core/contract`（N11），复用会把本地模型类型写进 vault 目录；测试侧渲染是 `protocol_bindings.rs` 已验证的范式（N12） |
-| D12 | 消费面两条：**设置页**（参数 + 模型管理）+ **特性工具页**（选模型、输入、流式输出）；两者共用同一 service 层 | 配置组必须挂在设置页才有渲染位（conf 槽 `pageId` 指向页面）；工具页提供真实使用面，避免特性只有「能加载」没有「能用」 |
+| D12 | 消费面三条：**设置页**（参数 + 模型管理）+ **特性工具页**（选模型、输入、流式输出）+ **聊天**（作为可选的模型来源，经宿主注入适配器，§2.1）；前两者共用特性 service 层，聊天走 core 的既有链路 | 配置组必须挂在设置页才有渲染位（conf 槽 `pageId` 指向页面）；工具页提供「不依赖聊天上下文」的裸推理面；聊天是最主要的真实使用面，不接入等于特性只有「能加载、能试一句」 |
 | D13 | v1 明确**不做** embedding / 向量检索（模型只做生成） | 分析文档 F1：`sqlite-vec` 需 `rusqlite` 特性改造（当前是 bundled-sqlcipher，N15），`fastembed` 要 ONNX Runtime，`candle` 要第二套推理栈——三者都会把「一个引擎」变成「两个引擎」；生成式能力已覆盖隐私处理的 v1 需求 |
 | D14 | 文案键前缀固定 `settings.local_model.` / `tools.local_model.`（**下划线**），与关闭态探针 `--prefix settings` 的针孔 `<prefix>.<feature>.` 对齐 | 探针按 `settings.local_model.` 字面量扫描 `dist`（§9.3）；工具 id 是 `local-model` 但文案键用特性名，与 `serial_debug` 的既有做法一致（N21） |
 | D15 | 特性关闭是**不可达不是删除**：`local_model` 关闭后命令、引擎、UI 一并消失；`local-models/` 目录与已导入模型原样留在盘上，重新开启即恢复 | 与 vault 同一取舍；模型文件是用户花时间下载/搬运的大文件，不能因关开关而删 |
@@ -78,22 +80,100 @@
 | N26 | 登记表范式：`path TEXT PRIMARY KEY` + `created_at` / `used_at`，`upsert` 幂等、`forget` 只删行不碰文件、`probe_missing` 标失效 | `src-tauri/crates/assistant-storage/src/workspaces.rs` |
 | N27 | 模块自持 schema 范式：模块内 `const SCHEMA` + `ensure_schema(conn)`，由 `db.rs` 的迁移链末尾调一次；不改既有表 | `src-tauri/crates/assistant-storage/src/orchestration.rs`、`db.rs` |
 | N28 | 路径形态规范化有两条既有入口：`tool_setup::validate_workspace_root`（绝对 + `canonicalize` + `is_dir`，返回绑定键）与 `app_dirs::strip_verbatim_prefix`（显示形态剥离 Windows verbatim 前缀）；**不另写第二套** | `src-tauri/src/tool_setup.rs`、`src-tauri/src/app_dirs/form.rs` |
+| N29 | 聊天内核的缓存能力判定是 `cache_capable_of(&ProviderRow)`，按 `ProviderRow.type_` 经 `provider_kind_from_str` 反推 `ProviderKind::cache_capability()`；调用点在 `turn/persist.rs` 与 `turn/runner.rs` | `src-tauri/crates/assistant-agent/src/kernel/turn/persist.rs`、`runner.rs` |
+| N30 | 会话创建、上下文窗口解析、适配器构造三处都**只认 `providers` 表行**：`create_conversation` 校验 `provider_id` 命中、`resolve_context_window_for_conversation` 读 `models_json`、`input_source` 用 `create_provider_adapter` | `src-tauri/src/cmd/conversation/list.rs`、`to_dto.rs`、`src-tauri/src/adapters/input_source.rs` |
+| N31 | 前端 provider 目录是**单源直出**：`useProviderStore.providers` 被 `ConversationView.tsx` 直接消费，`chatStore.syncSelectionFromConversation` 也直接读 `useProviderStore.getState().providers`；`resolveProviderModel` / `resolveDefaultModel` 只做「按 id 查找 + 兜底」 | `src/chat/ConversationView.tsx`、`src/stores/chat/chatStore.ts`、`src/chat/core/providerModel.ts` |
+| N32 | `BaseProviderAdapter` 只有 `kind` / `config` / `chat_completion_stream` / `list_models` 四个方法；`ProviderKind` 是封闭枚举，字符串解析走 `provider_kind_from_str` 且**兜底 `Custom`** | `src-tauri/crates/assistant-providers/src/base.rs` |
 
 ---
 
 ## 2. 与既有 Provider 的分工
 
-本特性**不碰** Provider 链路。分工固定如下，实施时不得越界：
+本特性**不注册** Provider，但**接入**聊天链路。两条线的分工固定如下，实施时不得越界：
 
 | 事项 | Provider 链路（既有） | 本地模型特性（本规格） |
 |---|---|---|
 | 语义 | 外部端点 + 凭据（含用户自备的 Ollama / LM Studio） | 进程内模型，无端点、无凭据 |
-| 配置落点 | `assistant.db` 的 `providers` 表（N3） | `local-model-config.json`（conf 组，§6） |
+| 配置落点 | `assistant.db` 的 `providers` 表（N3） | `local-model-config.json`（conf 组，§6）；**不写** `providers` 表 |
 | 模型来源 | 端点 `/models` 或用户手填 | 受管分区里的 GGUF（I93d §2）或用户登记的外部目录（只读，I93d §2 两类来源） |
-| 调用入口 | `BaseProviderAdapter` → agent 内核 / 聊天链路 | 特性自有 `local_model_chat` + 流式事件（§5） |
-| 特性关闭 | 不受影响 | 命令、引擎、UI 一并消失 |
+| 身份 | 表行 `id`（uuid）+ 端点侧 model id | 保留字面量 `provider_id = "local-model"` + 复合 `model_id`（D3a） |
+| 适配器来源 | `create_provider_adapter`（按 `ProviderKind` 分派） | 宿主侧 shim，经**通用嵌入式来源注册表**在 `input_source.rs` 注入（§2.1） |
+| 调用入口 | `BaseProviderAdapter` → agent 内核 / 聊天链路 | 同一条内核链路（经 shim 注入 `TurnInput`）+ 特性自有 `local_model_chat`（§5，与聊天共用同一引擎实例） |
+| 特性关闭 | 不受影响 | 命令、引擎、UI、注册表条目一并消失；`create_provider_adapter` 行为**逐字不变** |
 
-**为什么 v2 才考虑接入 Provider**：接入需要 `ProviderKind` 新增变体（core 死分支）或 core 侧的「注入式适配器」扩展点，两者都动 core 装配面；v1 的消费面（工具页）已能闭环。触发条件写进 §10 `X5`。
+**「不注册 Provider」与「接入聊天」不矛盾**：注册 Provider 指的是**新增 `ProviderKind` 变体 + 持久化表行**，两者都会在关闭态留下残留（枚举变体是死分支、表行是死条目）；接入聊天只需要「适配器能进 `TurnInput`」，而 `TurnInput.adapter` 本来就是**由输入端口构造、内核只消费**（I36b `V3`），注入点天然在宿主侧。§2.1 给出这条路径。
+
+### 2.1 接入聊天：装配路径
+
+```
+[特性 crate assistant-local-model]  ← 零新增依赖（不依赖 assistant-providers / assistant-agent）
+        │  on_setup 时
+        ▼
+[feature_plugins/local_model_plugin.rs] ── register_embedded_provider(EmbeddedProvider { id, adapter_factory, row_factory })
+        │
+        ▼
+[src/adapters/embedded_provider.rs]（core，特性无关的空表）
+        ▲
+        │ 查询（未命中则返回 None，走既有分派）
+[src/adapters/input_source.rs] ── Some → 用注册表产出的适配器 + 合成 ProviderRow
+                                └ None → 原样调 create_provider_adapter（逐字不变）
+        │
+        ▼
+[TurnInput.adapter: Arc<dyn BaseProviderAdapter>] ── 内核只消费
+```
+
+三条硬约束（缺一不可，违反即打回）：
+
+| 编号 | 约束 | 理由 |
+|---|---|---|
+| C1 | `assistant-local-model` 的 `[dependencies]` **不新增**任何 crate（尤其不依赖 `assistant-providers`） | 进程内推理 crate 为了一个 trait 依赖「HTTP Provider 实现 crate」，会把 Vulkan/llama.cpp 编译面与 reqwest/tokio 绑在一起；且 `assert-feature-shed` 的关闭态可达集会被污染（§9.3） |
+| C2 | `BaseProviderAdapter` 的实现（shim）落在 **app crate** 的 `src/cmd/local_model/adapter.rs`，**不落特性 crate** | 只有 app crate 同时看得见「特性 crate 的引擎句柄」与「`assistant-providers` 的 trait」；这也是 I36b `V3` 要求的构造点（`adapters/input_source.rs` 一侧） |
+| C3 | 不新增 `#[cfg(feature = "local_model")]` 行 | shim 文件随 `cmd/mod.rs` 已有的那一行 cfg 整体进出，cfg 行数仍是 3（N17 的 `FEATURE_CFG_LIMIT`） |
+
+**shim 的最小面**（`adapter.rs` 只做转发，不含业务）：
+
+| trait 成员 | 本地适配器实现 |
+|---|---|
+| `kind()` | `&ProviderKind::Custom`（仅作占位；`ProviderKind` 不新增变体） |
+| `config()` | 由合成 `ProviderConfig` 静态持有（`base_url` 空串、`api_key` 不参与） |
+| `chat_completion_stream(api_key, messages, model, options, cancel)` | 忽略 `api_key`；`model` 按 D3a 反解为 `LocalModelRefDto`；把 `messages` 转成引擎提示词、把 `options` 的采样项映射到 `ChatOptions`；把引擎流式回调包成 `ChatStream`；`cancel` 直通引擎的取消位 |
+| `list_models(api_key)` | 忽略 `api_key`；返回当前可枚举模型的 `ModelConfig` 列表（与 `local_model_list` 同源） |
+| `cache_capability()` | `CacheCapability::None`（D3b） |
+
+**合成行规则**（`row_factory` 按需产出，**不落库**）：
+
+| 字段 | 值 | 说明 |
+|---|---|---|
+| `id` | `local-model` | 与 `provider_id` 同源；usage 记录据此落 `provider_id` |
+| `type_` | `local_model` | `provider_kind_from_str` 会兜底成 `Custom`；**不要**依赖它判缓存能力（D3b） |
+| `base_url` | `""` | 无端点语义；shim 不使用 |
+| `api_key_encrypted` | `""` | 宿主**跳过解密**（内置来源没有凭据），`TurnInput.provider.api_key` 传空串 |
+| `models_json` | 由注册表按需序列化 | `context_window` = GGUF `context_train`；`input_modalities = ["text"]`；`vision` / `pdf` / `attachment` = `unsupported` + `source: "catalog"`（引擎实现决定，非端点上报、非实测） |
+| `effort_support` | 空 | 无推理档位，选择器据此不显示档位控件 |
+
+**为什么不做「crate 内部接线」**（用户否决的路径）：在 `assistant-local-model` 里实现 `BaseProviderAdapter` 需要它依赖 `assistant-providers`，直接违反 C1；而 core 也**不允许**反向依赖特性 crate（特性关闭时 crate 不存在），所以「特性 crate 自己注册适配器」在依赖图上无解——**只有 app crate 的 shim 能同时看到两边**。
+
+### 2.2 接入聊天：链路对齐清单
+
+聊天链路的事实来源是**会话行 + `ProviderRow` + 模型目录**，接入内置模型必须逐项对齐，缺一项就会出现「选择器能选、跑起来对不上」：
+
+| 链路点 | 既有行为 | 接入后 | 改动 |
+|---|---|---|---|
+| 会话创建校验 | `create_conversation` 要求 `provider_id` 命中表行 | 先查注册表，命中即放行 | `cmd/conversation/list.rs` +1 分支 |
+| **发消息校验** | `chat_insert` 在写行前要求 `provider_id` 命中表行，否则 `ProviderNotFound` | 先查注册表，命中即放行（**不改** `ProviderNotFound` 对真不存在的 provider 的语义） | `cmd/chat/insert.rs` +1 分支 |
+| 详情取适配器 | `input_source::turn_input` 读表行 → `create_provider_adapter`；`input_source::provider` 只读表行 + 解密 | 先查注册表，命中即用 shim + 合成行 | `adapters/input_source.rs`（两处） |
+| 凭据 | 解密 `api_key_encrypted` | 内置来源直接给空串，**不解密** | 同上 |
+| 上下文窗口 | `resolve_context_window_for_conversation` 只认表行 `models_json` | 合成行补上 `models_json` | `cmd/conversation/to_dto.rs` |
+| 占用估算 | `conversation_detail` 取表行做分支出站投影估算，取不到即不估算 | 先查注册表，命中则用合成行估算 | `cmd/conversation/detail.rs` +1 分支 |
+| 缓存能力 | `cache_capable_of(&ProviderRow)` 按 `type_` 反推；`TurnPersister::set_source` 内部自行判定 | 改由**适配器**声明：`set_source` 增参 `cache_capable: bool`（runner 用 `input.adapter.cache_capability().is_capable()` 求得）；既有适配器的默认实现走 `kind().cache_capability()`，行为不变 | `assistant-agent` 的 `persist.rs`（`set_source` + 删 `cache_capable_of`）、`runner.rs`（`set_source` 调用点 1 处 + usage 记录 1 处） |
+| 附件投影 | 按模型 `input_modalities` 投影 | 合成模型只声明 `text` → 图片/PDF 转文本占位 | 无需改动 |
+| usage 记录 | 按 `TurnInput.provider.row.id` | 落 `provider_id = local-model`、`cache_capable = false` | 无需改动 |
+| 会话标题生成 | 前端 `turnOrchestrator` 用首条消息截断生成标题（`fallbackTitleFromUserMessage`），**不读表行、不调 LLM** | 行为不变 | 无需改动 |
+| 自动压缩 | `TauriCompactionSink::load` 读表行，查不到即 warn 并跳过 | 查不到合成行 → 自动跳过（无用户可见错误） | 无需改动（§10 `X18`） |
+| 手动压缩入口 | `ConversationView` 的压缩动作调 `chat_compact`，后端读表行 | 内置模型会话**隐藏入口**（按目录条目来源标记判定） | `src/chat/ConversationView.tsx`（与选择器改动同文件） |
+| 前端选择器 | `useProviderStore.providers` 直出 | 加一层**目录合并**：DB provider + 内置来源 | `src/chat/core/providerCatalog.ts`（新增）+ `ConversationView.tsx` + `chatStore.ts` |
+
+前端合并层**不改选择器与选中项逻辑**：`resolveProviderModel` / `syncSelectionFromConversation` 只认「provider 数组」，把内置来源合成进这个数组即可全链路识别；合并层必须是**通用注册表**（`registerExternalProviderSource`），不得写死 `local-model` 字面量。
 
 ---
 
@@ -113,7 +193,8 @@
 
 | 能力 | 负责 | 本特性不负责 |
 |---|---|---|
-| agent 编排 / 伴生通道 | 多步任务、工具调用、预算 | 不做模型级编排接入（分析文档的伴生通道形态 v1 不用） |
+| 聊天单轮链路 | 由宿主注入适配器后走既有内核（§2.1） | 不注册 Provider、不写表行、不改 `create_provider_adapter` |
+| agent 编排 / 伴生通道 | 多步任务、工具调用、预算 | 不做模型级编排接入（分析文档的伴生通道形态 v1 不用）；**接入聊天不等于接入编排** |
 | 存储盘点 | 分区条目体积、回收资格 | 模型文件**不可回收**（I93d §7 的 `action: None`），盘点是只读观测 |
 | 资源探测 | 进程树 / 存储可用量 | 不做 GPU / 显存探测（N24），加速面只报 `unknown` 或实测值 |
 
@@ -150,6 +231,8 @@ src-tauri/crates/assistant-local-model/
 ```
 
 crate **不依赖** app crate、不依赖 `assistant-protocol`（与 vault 同构，N20）；依赖表最小集：`serde`、`serde_json`、`ts-rs`、`log`、`assistant-config`（仅 `ConfGroup`）、`llama-cpp-2`。
+
+crate **也不依赖** `assistant-providers` / `assistant-agent`：聊天接入用的 `BaseProviderAdapter` 实现（shim）在 app crate 的 `src/cmd/local_model/adapter.rs`，crate 只暴露引擎句柄（§2.1 C1/C2，INV23）。
 
 ### 4.2 GGUF 头解析（`gguf.rs`）
 
@@ -270,6 +353,8 @@ Ready ──chat──> Ready（推理不改变加载态）
 - 前端调用一律**字面量**命令名（N25）；
 - 命令名在 `commands.contract.ts` 的 `local-model` 组下出现，**不出现**在 core 组（N18）。
 
+**聊天接入不新增任何命令与事件**：聊天走既有 `chat_*` 命令与既有流式事件，内置模型只是换了 `TurnInput` 里的适配器（§2.1）。因此 `command_contract` 的命令总数仍是 13 条，事件名仍是 1 个；任何「为聊天新增命令」的改动都属于越界。
+
 ### 5.2 事件
 
 | 项 | 值 |
@@ -367,6 +452,7 @@ src/features/local_model/
 ├── ipc.ts                           // { namespace: "local-model" }
 ├── conf.ts                          // localModelConfSlot + confRegistry 声明
 ├── contract/local_model.contract.ts  // 生成物（D11）
+├── chatProvider.ts                  // 把可用模型合成 Provider，注册进 core 的 provider 目录（§8.8）
 ├── settings/
 │   ├── LocalModelPage.tsx           // 状态卡 + 存储位置 + 模型列表 + 外部模型目录 + 导入
 │   ├── ExternalRootsSection.tsx     // 外部根列表（添加 / 打开 / 移除登记）
@@ -403,7 +489,8 @@ src/features/local_model/
 
 - `categories` 必须**本模块自声明**（`collectRefProblems` 只认模块内的 `categoryId`，N23）；
 - `pages[].id` 与 conf 槽 `pageId` 相同；
-- 工具 id 是 `local-model`（连字符），文案键是 `tools.local_model.`（N21）。
+- 工具 id 是 `local-model`（连字符），文案键是 `tools.local_model.`（N21）；
+- 模块装配时调一次 `registerLocalModelProvider()`（来自 `chatProvider.ts`），把当前模型列表注册进 core 的 provider 目录（§8.8）；模型列表变化时由 `chatProvider.ts` 内部订阅 `localModelStore` 重新注册，**不**在 `module.ts` 挂 effect。特性关闭时模块不加载，注册不发生。
 
 ### 8.3 service 层（唯一 IPC 出口）
 
@@ -432,7 +519,8 @@ src/features/local_model/
 - 订阅句柄在 `runChat` 的 `done` / `error` 后立即 `unlisten`；组件卸载时兜底 `unlisten`；
 - 导入的源路径来自 `@tauri-apps/plugin-dialog` 的 `open()`（dialog 插件已在 `plugins.rs` 注册）；
 - service 内**不**做重试；错误统一抛 `LocalModelError` 结构（`code` + `detail`），由页面映射文案；
-- `setLocation` 成功后 store 只替换 `storage`（`models` 不动），因为切换不改列表内容（D16 不迁移）。
+- `setLocation` 成功后 store 只替换 `storage`（`models` 不动），因为切换不改列表内容（D16 不迁移）；
+- 聊天链路**不经过**本 service：聊天走 core 的 `chat_*` 命令与既有事件；本 service 只负责工具页与设置页。两者共用的是后端引擎实例，不是前端 service（§2.1 / §8.8）。
 
 ### 8.4 store 层
 
@@ -451,7 +539,8 @@ src/features/local_model/
 
 - 组件重建（切页、进 mini、离开再回来）不丢运行中的输出——与 I88 的 store 外置理由同源；
 - `run` 只保留**最近一次**输出，不做历史；工具页不持久化（`X9`）；
-- store 变更通过 `useSyncExternalStore` 之外的项目既有订阅方式（与 `src/features/orchestration` 同款）广播；**不引入**新的状态库。
+- store 变更通过 `useSyncExternalStore` 之外的项目既有订阅方式（与 `src/features/orchestration` 同款）广播；**不引入**新的状态库；
+- `chatProvider.ts` 订阅本 store 的 `models`，变化即重新注册 provider 目录（§8.8）；这是**单向**依赖（特性 → core 的通用注册表），core 不反向认识本 store。
 
 ### 8.5 设置页 `LocalModelPage`
 
@@ -511,7 +600,8 @@ src/features/local_model/
 - 未加载模型时发送按钮禁用并提示「先加载模型」；
 - 运行中「发送」变「停止」；停止后输出保留；
 - 输入与输出都**不持久化**；
-- 工具页不提供导入/删除（那些在设置页），避免两处同源 UI。
+- 工具页不提供导入/删除（那些在设置页），避免两处同源 UI；
+- 与聊天共用单实例引擎：聊天侧正在推理时发送会被 `Busy` 拒绝，文案说明「同一时刻只能有一个推理任务」（K12）；本页**不**排队、不抢占。
 
 ### 8.7 文案与 DOM 标识
 
@@ -558,6 +648,39 @@ DOM 标识（`dom-identifier-spec`）：
 
 **外部根行不设 DOM 身份**：唯一稳定键是本地绝对路径，而 C13 禁止路径进 `data-*`；渲染序号被 C19 禁止、时间戳被 C8 禁止；该块也没有程序化查找的消费者（G7 / X7 要求标识必须有消费者）。因此外部根块只保留容器标记 `data-local-model-external-roots`，逐根状态（`missing`、`modelCount`）由界面文案承载，定位走 store（C3：DOM 是投影，真相在 store）。**跨根同名模型**时 `data-local-model-id` 会重复，需与 `-source` 合看；程序化定位一律取 store 的 `{ id, rootPath }` 引用，不靠 DOM 反查。
 
+### 8.8 聊天接入（provider 目录合并）
+
+聊天侧**不改选择器**，只在「provider 数组」这一层加一次**目录合并**（§2.2 最后一行）：
+
+| 项 | 内容 |
+|---|---|
+| 新增 core 文件 | `src/chat/core/providerCatalog.ts`：`registerExternalProviderSource(source)` / `getProviderCatalog()` / `useProviderCatalog()`（`useSyncExternalStore` 订阅「`useProviderStore.providers` 变化 + 来源变化」） |
+| 特性侧文件 | `src/features/local_model/chatProvider.ts`：把 `localModelStore.models` 合成一个 `Provider` 交给 `registerExternalProviderSource`；`module.ts` 装配时调用一次 |
+| 消费点 | `ConversationView.tsx` 的 provider 列表改读 `useProviderCatalog()`；`chatStore.syncSelectionFromConversation` 改读 `getProviderCatalog()` |
+| 选中项校正 | `providerCatalog` 变化即触发 `syncSelectionFromConversation`，避免「模型卸载/删除后选中项悬空」 |
+
+合成 `Provider` 字段（`ProviderListDto` 形状，**只在内存**、不落库、不参与设置页）：
+
+| 字段 | 值 | 说明 |
+|---|---|---|
+| `id` | `"local-model"` | 与后端 `provider_id` 同源，字面量由特性定义，core 只做通用合并 |
+| `name` | `t("tools.local_model.name")` | 复用工具显示名，**不新增键族**：探针按 `settings.local_model.` / `tools.local_model.` 两类前缀扫描（`assert-feature-absent.mjs`），新增 `chat.local_model.*` 会落在探针之外 |
+| `type` | `"local_model"` | 仅来源标识；聊天 UI 不消费 `type`（`src/chat` 内无 `getApiFormatByType` 调用），设置页 `ProviderManager` 只读 `providerStore`、看不到该条目 |
+| `baseUrl` / `apiKeyMasked` | `""` | 无端点、无凭据 |
+| `models` | 逐条合成：`id` = 复合身份（D3a）、`name` = `displayName`、`ownedBy` = `"local"`、`contextWindow` = `contextTrain`、`inputModalities` = `["text"]`、`reasoningLevels` = `null`、`vision` / `pdf` / `attachment` = `{ support: "unsupported", source: "catalog" }` | 与合成 `models_json` **同一口径**（§2.1），避免前后端对同一模型给出不同事实 |
+| `defaultModel` | 首条模型 `id` 或 `""` | 与 `resolveDefaultModel` 的既有语义一致 |
+| `updatedAt` | `0` | 合成值，不承载时间语义 |
+| `effortSupport` | `[]` | 无推理档位，选择器不显示档位控件 |
+| `externalSource` | 来源名（`"local-model"`） | **本地扩展字段**（交叉类型，不进 wire、不落库）；`providerCatalog` 用它标记「非 DB 来源」，聊天侧据此隐藏压缩入口（§2.2 第 9 行）。字段名由 core 定义、值由特性给，core 不比较具体值 |
+
+规则：
+
+- 合并层**只加不减**：DB provider 顺序不变，内置来源排在末尾；
+- 特性关闭 → 模块不加载 → 不注册来源 → `dist` 不含该条目相关字面量（§9.3 探针）；
+- 聊天侧**按需加载**：选中内置模型发消息时，shim 若发现目标模型未加载则先加载（单实例语义下会替换既有已加载模型，D7），加载失败按 `ProviderError` 回传，由既有错误展示承接；
+- 内置模型与工具页共用同一引擎实例：聊天与工具页**不能同时推理**，后发起方得到 `Busy`（K12）；
+- 压缩入口隐藏的判据是**条目是否带 `externalSource`**（通用），不是 `provider.id === "local-model"`（core 不得出现特性字面量，§9.3 `embedded_provider` 断言）。
+
 ---
 
 ## 9. 装配与登记
@@ -569,13 +692,13 @@ DOM 标识（`dom-identifier-spec`）：
 | 1 | `config/features.json` | 新增 `"local_model": { "default": false }` |
 | 2 | `config/presets.json` | 新增 `"local-model-only": { "features": ["local_model"] }`；`full` 追加 `"local_model"` |
 | 3 | `src-tauri/Cargo.toml` | `[workspace] members` 加 crate；`[dependencies]` 加 `assistant-local-model = { path = "crates/assistant-local-model", optional = true }`；`[features]` 加 `local_model = ["dep:assistant-local-model"]`，**不进 `default`** |
-| 4 | `src-tauri/src/feature_plugins/local_model_plugin.rs` | 一对互斥 `#[cfg]` 块 + 块外 `pub(crate) use mounted::{init, on_exit, on_setup};`；真实现块 `Builder::new("local-model")` + 十三条命令 `generate_handler!` + `register_conf_applier` + `on_setup` 注册分区；空实现块返回不带 `invoke_handler` 的 `Builder::new("local-model").build()` |
+| 4 | `src-tauri/src/feature_plugins/local_model_plugin.rs` | 一对互斥 `#[cfg]` 块 + 块外 `pub(crate) use mounted::{init, on_exit, on_setup};`；真实现块 `Builder::new("local-model")` + 十三条命令 `generate_handler!` + `register_conf_applier` + `on_setup` 注册分区 **+ `on_setup` 注册嵌入式来源（`register_embedded_provider`，§2.1）**；空实现块返回不带 `invoke_handler` 的 `Builder::new("local-model").build()`（**不注册来源**） |
 | 5 | `src-tauri/src/cmd/mod.rs` | 一行 `#[cfg(feature = "local_model")] pub(crate) mod local_model;` |
-| 6 | `src-tauri/src/cmd/local_model/` | `mod.rs`（`STREAM_EVENT` 常量 + `apply_conf`）、`conf.rs`（getter）、`models.rs`（列表/导入/删除）、`engine.rs`（状态/加载/卸载/推理/取消）、`storage.rs`（位置事实装配 + `set_location` / `open_dir`，I93d §4）、`roots.rs`（外部根登记 / 移除 + 扫描装配，I93d §4 / §5） |
+| 6 | `src-tauri/src/cmd/local_model/` | `mod.rs`（`STREAM_EVENT` 常量 + `apply_conf`）、`conf.rs`（getter）、`models.rs`（列表/导入/删除）、`engine.rs`（状态/加载/卸载/推理/取消）、`storage.rs`（位置事实装配 + `set_location` / `open_dir`，I93d §4）、`roots.rs`（外部根登记 / 移除 + 扫描装配，I93d §4 / §5）、**`adapter.rs`（`BaseProviderAdapter` shim，§2.1）** |
 | 7 | `src-tauri/src/feature_mounts.rs` | **生成物**，跑 `npm run contract:gen:features` 后自动出现 `local_model` 挂载项，不手改 |
 | 8 | `src-tauri/capabilities/local_model.json` | **生成物**（N9），内容为 `{"local-model": "default"}` 最小面，不手改 |
 | 9 | ACL / 命令契约 | 跑一次 `tauri dev`（或 `tauri build`）重新生成 `gen/schemas/acl-manifests.json`，再跑 `npm run contract:gen`，`src/types/commands.contract.ts` 出现 `local-model` 组（N18） |
-| 10 | `src/features/local_model/` | 按 §8 落文件；`registry.ts` 只允许 `await import("./local_model/module")` 的动态导入形态 |
+| 10 | `src/features/local_model/` | 按 §8 落文件（含 `chatProvider.ts`）；`registry.ts` 只允许 `await import("./local_model/module")` 的动态导入形态 |
 | 11 | `src/vite-env.d.ts` + `.github/workflows/ci.yml` | `__LOCAL_MODEL_ENABLED__` 声明；CI 补三条 lane + 关闭态探针 + slim `LOCAL_MODEL_ENABLED=0` + full `LOCAL_MODEL_ENABLED=1`（`default: false` 的强制项，N16） |
 
 **没有**第 12 项：`permissions/<id>/default.toml` 在仓库内不存在，插件 ACL 由 `build.rs` 的 `all_commands` 规则派生（N8）。I88 的十一项清单里那一条按当前基线作废。
@@ -594,11 +717,26 @@ DOM 标识（`dom-identifier-spec`）：
 | `src-tauri/crates/assistant-storage/src/db.rs` | 迁移链末尾一行 `local_model_roots::ensure_schema(conn)?;` | 登记表 |
 | `src-tauri/crates/assistant-local-model/tests/contract_bindings.rs` 的输出路径 | 不涉及 core | — |
 | `package.json` | `contract:gen:rust` 链追加 `-p assistant-local-model --test contract_bindings` | 契约链 |
+| `src-tauri/src/adapters/embedded_provider.rs` | **新文件**：通用嵌入式来源注册表（`EmbeddedProvider { id, adapter_factory, row_factory }` + `register` + `resolve`），关闭态为空表、**无任何特性名** | 聊天接入（§2.1） |
+| `src-tauri/src/adapters/mod.rs` | 一行 `pub(crate) mod embedded_provider;` | 聊天接入 |
+| `src-tauri/src/adapters/input_source.rs` | 两处解析前插一次 `resolve`（`turn_input` 与端口 `provider`），未命中走原逻辑 | 聊天接入 |
+| `src-tauri/src/cmd/chat/insert.rs` | 写行前的 provider 存在性校验前查一次注册表 | 聊天接入 |
+| `src-tauri/src/cmd/conversation/list.rs` | 创建会话校验前查一次注册表 | 聊天接入 |
+| `src-tauri/src/cmd/conversation/to_dto.rs` | 上下文窗口解析补注册表分支（读合成行 `models_json`） | 聊天接入 |
+| `src-tauri/src/cmd/conversation/detail.rs` | 占用估算的 provider 行解析前查一次注册表 | 聊天接入 |
+| `src-tauri/crates/assistant-providers/src/base.rs` | `BaseProviderAdapter` 加**默认方法** `cache_capability()`（默认委托 `kind().cache_capability()`） | 聊天接入（D3b） |
+| `src-tauri/crates/assistant-agent/src/kernel/turn/persist.rs` | `cache_capable_of(&ProviderRow)` 删除，`TurnPersister::set_source` 增参 `cache_capable: bool` | 聊天接入（D3b） |
+| `src-tauri/crates/assistant-agent/src/kernel/turn/runner.rs` | `set_source` 调用点传 `input.adapter.cache_capability().is_capable()`；usage 记录同源（共 2 处） | 聊天接入（D3b） |
+| `src/chat/core/providerCatalog.ts` | **新文件**：通用 provider 目录合并层（`registerExternalProviderSource` / `getProviderCatalog` / `useProviderCatalog`） | 聊天接入（§8.8） |
+| `src/chat/ConversationView.tsx` | provider 列表改读 `useProviderCatalog()`；压缩入口按条目 `externalSource` 隐藏 | 聊天接入 |
+| `src/stores/chat/chatStore.ts` | `syncSelectionFromConversation` 改读 `getProviderCatalog()` + 订阅目录变化 | 聊天接入 |
 | `src/settings/__tests__/snapshotInvariants.test.ts` | conf 槽清单追加 `{ group: "local_model", invoke: "local_model_get_conf" }` | 快照 |
 | `.github/workflows/ci.yml` | 三条 lane + 两条探针/构建项 | 门禁 |
 | `src/vite-env.d.ts` | 一个全局声明 | 门禁 |
 
-**不得**改动：`src-tauri/src/protocol/events.rs`（事件名不进 core 常量表）、`assistant-providers`、`src/settings/core/provider/*`。
+**不得**改动：`src-tauri/src/protocol/events.rs`（事件名不进 core 常量表）、`ProviderKind` 枚举与 `create_provider_adapter` 的分派体（C1/C3）、`src/settings/core/provider/*`、`src/chat/selectors/*`（选择器不感知内置来源）。
+
+**聊天接入的 core 足迹全部是「特性无关的通用装配点」**：注册表文件 `embedded_provider.rs` 里**不出现任何特性名**，关闭态是空表；`input_source.rs` / `chat/insert.rs` / `conversation/list.rs` / `to_dto.rs` / `detail.rs` 只是「先查表、未命中走原逻辑」，关闭态行为逐字不变；`cache_capability()` 的默认实现让既有适配器行为逐字不变；前端 `providerCatalog.ts` 只是「DB provider + 已注册来源」的合并层，未注册时等于原数组。因此这些改动**不构成特性残留**，但必须逐个登记进 `coreBoundary` 白名单（后端 6 个装配点 + 3 个 crate 内改动 + 前端 3 个改动点），否则门禁会判为越界。
 
 **`assistant-storage` 的三处改动是「新增文件 + 两行接线」**：登记表代码全部落在新文件 `local_model_roots.rs`（与 `workspaces.rs`、`orchestration.rs` 同款的模块自持 schema），`lib.rs` 与 `db.rs` 各只加一行。不修改任何既有表、不修改任何既有函数签名，因此 `coreBoundary` 的 core 足迹文件数**只加 2**（`lib.rs`、`db.rs` 的接线行）。
 
@@ -609,12 +747,15 @@ DOM 标识（`dom-identifier-spec`）：
 | 门禁 | 覆盖内容 |
 |---|---|
 | `assembly_contract` | 插件互斥块成对、`generate_handler!` 非空、`FEATURE_CFG_LIMIT = 3`（本特性恰好 3 行：插件 2 + `cmd/mod.rs` 1，**不得再加第 4 处**） |
-| `assert-feature-shed` | 关闭 `local_model` 时 `cargo check` 通过且 `assistant-local-model` / `llama-cpp-2` 从依赖图消失 |
-| `assert-feature-absent --prefix settings` | 关闭态 `dist` 不含 `settings.local_model.` 字面量；`tools.local_model.` 同源（工具页随模块消失） |
-| `coreBoundary` | 清单、presets、`[features]`、插件对、`cmd/mod.rs`、`feature_mounts`、capability、`registry.ts` 动态导入、`vite-env.d.ts`、CI 四件套逐项对齐；core 足迹文件数在白名单内 |
+| `assert-feature-shed` | 关闭 `local_model` 时 `cargo check` 通过，且 `assistant-local-model` / `llama-cpp-2` 从**依赖图**消失 |
+| `assert-feature-absent --prefix settings` | 关闭态 `dist` 不含 `settings.local_model.` 字面量 |
+| `assert-feature-absent --prefix tools` | 关闭态 `dist` 不含 `tools.local_model.` 字面量（§8.8 复用了 `tools.local_model.name` 作 provider 显示名，两个前缀都要跑） |
+| `coreBoundary` | 清单、presets、`[features]`、插件对、`cmd/mod.rs`、`feature_mounts`、capability、`registry.ts` 动态导入、`vite-env.d.ts`、CI 四件套逐项对齐；core 足迹文件数在白名单内（**含 §9.2 的 5 个后端文件 + 3 个前端改动点**） |
+| `embedded_provider` 通用性断言 | `src-tauri/src/adapters/embedded_provider.rs` 内**不出现** `local-model` / `local_model` / `assistant_local_model` 任何字面量；`input_source.rs` / `list.rs` / `to_dto.rs` 的新增分支在注册表为空时返回 `None` 且走原逻辑（关闭态行为不变） |
+| `providerCatalog.test.ts`（新增） | 未注册来源时 `getProviderCatalog()` 与 `useProviderStore.providers` **逐项相等**；注册一个来源后只追加、不改既有顺序；来源移除后回到原数组 |
 | `command_contract` | 插件组十三条命令全部出现在 `local-model` 组，且不与 core 组重名 |
 | `contract_bindings`（本 crate） | `dto/` 里所有派生 `TS` 的类型都被声明，无漏注册/多注册（N12 双向差集） |
-| `privacy`（本 crate） | `Cargo.toml` 的 `[dependencies]` 不含 `reqwest` / `hyper` / `ureq` / `isahc` / `curl` / `tauri-plugin-http`（INV3） |
+| `privacy`（本 crate） | **依赖图断言**：用 `cargo metadata` 解析本 crate 的 normal-edge 传递可达集，断言不含 `reqwest` / `hyper` / `ureq` / `isahc` / `curl` / `tauri-plugin-http`（INV3）。**不扫 `Cargo.toml` 字面量**——字面量扫描漏 `[dependencies.foo]` 表形式、漏 `package = "..."` 重命名、漏传递依赖；实现直接复用 `scripts/assert-feature-shed.mjs` 的解析逻辑（同源函数，不另写第二套） |
 | `commandNames.test.ts` | 前端字面量命令名与契约双向差集 |
 | i18n 五道 | `settings.local_model.*` / `tools.local_model.*` / `common.navigation.*` 三族双语对齐、无孤儿键 |
 | `contract:check` | 三份生成物（`commands.contract.ts`、`local_model.contract.ts`、`feature_mounts.rs` + capability）与快照一致 |
@@ -629,19 +770,21 @@ DOM 标识（`dom-identifier-spec`）：
 | X2 | embedding / 向量检索 / RAG | 会把「一个引擎」变成「两个引擎」（D13） |
 | X3 | 多模型并发、多实例、按需并行加载 | 单实例是 v1 的确定语义（D7） |
 | X4 | GPU 枚举、显存探测、按显存自动降层 | 资源探测没有这类事实（N24）；猜测式降层会变成难复现的抖动 |
-| X5 | 注册为 Provider、接入 agent 编排 / 伴生通道 | 动 core 装配面；v2 在「工具页闭环被证明不够用」时再议（§2） |
+| X5 | 接入 **agent 编排 / 伴生通道 / 工具调用** | 编排接入要动内核装配面与预算模型，且与「单轮处理」的 v1 定位冲突；**聊天单轮接入不在本条禁止范围**（§2.1 / §2.2 已定义） |
 | X6 | sidecar / 独立进程 / 本地 HTTP 端点 | 与 D1 冲突 |
 | X7 | CUDA / HIP / ROCm / SYCL / OpenCL / CANN 后端 | 分发矩阵不可收敛（D2） |
 | X8 | `GGML_BACKEND_DL` 动态后端 | 需随包分发动态库、解析路径、签名，且让关闭态真删除失效（D2） |
-| X9 | 对话历史、会话持久化、多轮上下文复用 | v1 只做单次处理；持久化会引入第二套数据生命周期 |
+| X9 | **工具页**的对话历史、会话持久化、多轮上下文复用 | 工具页只做单次处理；聊天侧的会话持久化由既有聊天链路负责（§2.2），本特性不另建会话存储 |
 | X10 | 模型格式转换 / 量化 / 合并 | 需额外工具链（D5） |
 | X11 | 空闲自动卸载、定时卸载 | 计时器要额外任务与「何时算空闲」的定义；手动卸载已够 |
 | X12 | 上下文静默截断 / 自动分段 | 改写用户输入不可接受（INV6） |
 | X13 | Windows CI lane | 沿用 N16；Windows 的 Vulkan 证据记为缺口（TBR10） |
-| X14 | 改既有 `local` provider 语义、预设与 `ProviderKind` | D3 |
+| X14 | 改既有 `local` provider 语义、预设；新增 `ProviderKind` 变体；改 `create_provider_adapter` 分派 | D3 / C1 / C3 |
 | X15 | 模型文件 sha256 校验、签名验证 | 单文件 8 GiB 的全量哈希让导入耗时不可接受；v1 只校验 GGUF magic 与头结构 |
 | X16 | 模型根「用户自选任意绝对路径」作为**受管基根** | 受管模型要求「固定基根 + 声明式首段」，外部路径既不能声明也不能被盘点扫到（I93a §1.2 / X2）；受管只有两档：便携根或本地基根（D16 / I93d §1），且**必须显式选择、无默认回退**——未选择时无任何受管位置，模型无处可放。任意路径的需求**不在此被否决**，而是走 D19 的外部根只读通道（I93c）——两者的差别是「应用是否拥有它」，不是「用户能否用它」 |
 | X17 | 不受管根参与写入、盘点、条目声明、自动复制、自动清理 | 一旦应用在外部目录里写过一次，「我们不清除你的数据」这句承诺就无法成立；盘点与条目声明会让存储页把别人的目录算成自己的账（I93c J2 / J4 / J5 / J12） |
+| X18 | 内置模型会话的**上下文压缩**（自动与手动两路） | 压缩走「读表行 + `create_provider_adapter` + 解密凭据」的既有链路（`adapters/compaction_sink.rs`、`cmd/compaction.rs`），接入要再改两处 core 装配面并为内置来源补一套凭据语义；而内置模型上下文窗口小，压缩本身还要再跑一次本地推理，收益不抵改动。v1 跳过：**自动压缩**在宿主侧因查不到表行而静默跳过（`TauriCompactionSink::load` 返回 `None` → warn，无用户可见错误），**手动压缩入口**在内置模型会话隐藏（§2.2 第 9 行）；长会话到上下文上限报 `contextOverflow`（K13）。**标题生成不受影响**：标题本就是前端首条消息截断（`turnOrchestrator` 的 `fallbackTitleFromUserMessage`），无 LLM 参与、不读表行 |
+| X19 | 写 `providers` 表；给内置模型配 `api_key` / `base_url` | D3 / D3a：表行是**持久真源**，关闭态会留死条目；进程内模型没有端点与凭据语义 |
 
 ---
 
@@ -672,9 +815,10 @@ DOM 标识（`dom-identifier-spec`）：
 | `R4` | 命令层 `cmd/local_model/`（含 `roots.rs` / `storage.rs`，存储类七条命令的判据见 I93d §5）+ 插件 `local_model_plugin.rs` + §9.1 的 1–9 项 | `assembly_contract` / `command_contract` / `assert-feature-shed` 全绿；关闭态 `cargo check` 无 `llama-cpp-2` |
 | `R5` | 前端 `module.ts` / `ipc.ts` / `conf.ts` / 设置页（含「外部模型目录」块）+ `module.ts` 字段声明 | 设置页可列模型、导入、加载、改参数并落盘；外部根可添加/移除并即时反映；`snapshotInvariants` / `coreBoundary` 通过 |
 | `R6` | 工具页 + store + service + `__tests__` | 选模型 → 输入 → 流式输出 → 停止 → 复制闭环可用；组件重建不丢输出 |
-| `R7` | CI 四件套 + 文案双语 + 文档索引 | `npm run check` 全绿；`npm run docs:index -- --summary` 更新；关闭态探针通过 |
+| `R7` | 聊天接入：`src/adapters/embedded_provider.rs`（core 注册表）+ `cmd/local_model/adapter.rs`（shim）+ `input_source.rs` / `list.rs` / `to_dto.rs` 三处接线 + `cache_capability()`（适配器声明 + 内核两处改读）+ 前端 `providerCatalog.ts` 与两个消费点 | 选择器能选内置模型并发消息，走既有内核流式输出；会话行 `provider_id = local-model` + 复合 `model_id` 可往返；usage 落 `cache_capable = false`；注册表为空时关闭态行为与改动前**逐字一致**（§9.3 通用性断言 + `providerCatalog.test.ts`）；聊天与工具页并发时后发起方得 `Busy`（K12） |
+| `R8` | CI 四件套 + 文案双语 + 文档索引 | `npm run check` 全绿；`npm run docs:index -- --summary` 更新；关闭态探针通过（`--prefix settings` 与 `--prefix tools` 各一次） |
 
-批次间依赖：`R1 → R2 → R3 → R4 → R5 → R6`，`R7` 依赖 `R4`（CI lane 需要插件与特性已装配）与 `R5`/`R6`（文案齐全）。**外部根登记表由前置 [I93c](./I93c-unmanaged-root-pre-spec.md) 的 `R1`/`R2` 提供**（`assistant_storage::local_model_roots`），本特性 `R4` 只消费其函数，不重复实现。
+批次间依赖：`R1 → R2 → R3 → R4 → R5 → R6 → R7`，`R8` 依赖 `R4`（CI lane 需要插件与特性已装配）、`R5`/`R6`/`R7`（文案与接入点齐全）。**外部根登记表由前置 [I93c](./I93c-unmanaged-root-pre-spec.md) 的 `R1`/`R2` 提供**（`assistant_storage::local_model_roots`），本特性 `R4` 只消费其函数，不重复实现。
 
 ---
 
@@ -684,7 +828,8 @@ DOM 标识（`dom-identifier-spec`）：
 
 - `npm run check`（registry / i18n 五道 / contract / lint / typecheck）全绿；
 - `cargo test -p assistant-app --test assembly_contract` 全绿，`local_model` cfg 行数 = 3；
-- `npm run contract:gen` 后 `git diff` 只含预期生成物（`commands.contract.ts` 多 `local-model` 组、`local_model.contract.ts` 新增、`feature_mounts.rs` 多一项、`capabilities/local_model.json` 新增）。
+- `npm run contract:gen` 后 `git diff` 只含预期生成物（`commands.contract.ts` 多 `local-model` 组、`local_model.contract.ts` 新增、`feature_mounts.rs` 多一项、`capabilities/local_model.json` 新增）；
+- 聊天接入相关门禁：`embedded_provider` 通用性断言、`providerCatalog.test.ts`、`privacy.rs` 依赖图断言、INV22 的 `providers` 表无写入断言，全部通过。
 
 ### 13.2 单元
 
@@ -694,7 +839,10 @@ DOM 标识（`dom-identifier-spec`）：
 | 存储域（`files.rs` / `roots.rs` / `storage.rs` / 存储 DTO） | 全部判据见 [I93d §10.1](./I93d-local-model-storage-spec.md)，本文不重复 |
 | `engine.rs` | 状态机四态迁移；`Loading` 再 `load` → `Busy`；`Ready` 再 `chat` → `Busy`；取消后 `finishReason = cancelled`；超上下文 → `contextOverflow` 且输入未被改写 |
 | `dto` 契约 | 出参 `Option` 键恒在（`null` 而非缺键）；入参 `deny_unknown_fields` 拒绝多余键 |
-| `privacy.rs` | 依赖表不含网络库（INV3） |
+| `privacy.rs` | 依赖表不含网络库（INV3）；实现为 `cargo metadata` 依赖图断言（§9.3），覆盖表形式与重命名依赖 |
+| `embedded_provider.rs` | 空表时 `resolve` 返回 `None`；注册后可查；同 id 重复注册按「后写覆盖」且不 panic；文件内无任何特性名字面量（INV19） |
+| `cmd/local_model/adapter.rs` | `cache_capability()` = `None`；`model` 复合身份反解往返（`managed:` / `external:` 两类）；`list_models` 与 `local_model_list` 同源（INV20） |
+| `providerCatalog`（前端） | 未注册来源时等于 `providerStore.providers`；注册后只追加不改序；移除后回原数组（§9.3） |
 | 前端 service | `runId` 不匹配的事件被丢弃；`done` 后自动 `unlisten` |
 | 前端 store | 组件重建后 `run.output` 仍在（模块级单例） |
 
@@ -708,6 +856,9 @@ DOM 标识（`dom-identifier-spec`）：
 | 关闭 `local_model` 构建 | 设置分类与工具页消失，无残留入口；已导入模型仍在盘上 |
 | 重新开启特性 | 模型列表原样恢复，无需重新导入（D15） |
 | 断网环境 | 导入、加载、生成全部可用（D9） |
+| **聊天选内置模型**（有 DB provider 与无 DB provider 两种情形） | 选择器出现「本地模型」条目且排在既有 provider 之后；发消息后走既有聊天链路流式输出；会话头显示所选模型名；usage 记录的 `provider_id` = `local-model`、`cache_capable` = `false` |
+| **聊天 + 工具页并发** | 先发起方正常，后发起方得 `Busy` 并显示既有错误提示；先发起方结束后可重试 |
+| **内置模型会话超长** | 不触发标题生成与压缩（`X18`），到上下文上限报 `contextOverflow` 且输入未被改写 |
 | 存储域（位置选择 / 切换 / 导入删除 / 外部根） | 全部场景见 [I93d §10.2](./I93d-local-model-storage-spec.md)，本文不重复 |
 
 ---
@@ -716,9 +867,9 @@ DOM 标识（`dom-identifier-spec`）：
 
 | 编号 | 不变量 | 检查方式 |
 |---|---|---|
-| INV1 | 关闭 `local_model` 时前端模块、十三条命令、引擎 crate 全部消失；`dist` 不含 `settings.local_model.` / `tools.local_model.` 字面量 | `assert-feature-absent`、`assert-feature-shed`、`coreBoundary` |
+| INV1 | 关闭 `local_model` 时前端模块、十三条命令、引擎 crate、**聊天选择器里的内置条目**全部消失；`dist` 不含 `settings.local_model.` / `tools.local_model.` 字面量；`create_provider_adapter` 与既有适配器行为逐字不变 | `assert-feature-absent`（两个前缀）、`assert-feature-shed`、`coreBoundary`、`embedded_provider` 通用性断言 |
 | INV2 · INV7 · INV13–INV18 | **存储域不变量**（受管落点唯一、导入原子、位置事实四项、两档切换、单次写标记、外部根零写入、登记只删行、外部根不盘点）定义在 [I93d §8](./I93d-local-model-storage-spec.md)，编号沿用本文的 INV 序列，本文不重复 | 判据与检查方式见 I93d §8 / §10 |
-| INV3 | 引擎路径无网络能力：crate `[dependencies]` 不含 `reqwest` / `hyper` / `ureq` / `isahc` / `curl` / `tauri-plugin-http` | `tests/privacy.rs` |
+| INV3 | 引擎路径无网络能力：crate 的**依赖图**（normal-edge 传递可达集）不含 `reqwest` / `hyper` / `ureq` / `isahc` / `curl` / `tauri-plugin-http` | `tests/privacy.rs`（`cargo metadata` 依赖图断言，不扫 `Cargo.toml` 字面量） |
 | INV4 | 单实例：至多一个已加载模型、至多一个在飞 run | `engine.rs` 单测（`Busy` 分支） |
 | INV5 | 事实字段不编造：`contextTrain` 缺失即 `null`；`backend` 不可观测即 `unknown`；`quantization` 缺失即 `null` | DTO 单测 + 契约快照 |
 | INV6 | 不静默截断：超上下文即 `contextOverflow`，输入原文不改写 | `engine.rs` 单测 |
@@ -727,6 +878,11 @@ DOM 标识（`dom-identifier-spec`）：
 | INV10 | 后端 cfg 行数 = 3（插件 2 + `cmd/mod.rs` 1），不得新增第 4 处 | `assembly_contract`（`FEATURE_CFG_LIMIT`） |
 | INV11 | 出参 `Option` 键恒在（值 `null`）；入参 `deny_unknown_fields` | DTO 单测 |
 | INV12 | `LocalModelConf` 只经 `register_conf_applier` 落盘，不新增 setter 命令 | 插件代码审查 + `snapshotInvariants` |
+| INV19 | **注册表是通用装配点**：`src/adapters/embedded_provider.rs` 不含任何特性名（`local-model` / `local_model` / `assistant_local_model`）；关闭态空表，`input_source.rs` / `list.rs` / `to_dto.rs` 的既有路径行为逐字不变 | §9.3 通用性断言 + `embedded_provider.rs` 单测 |
+| INV20 | **身份唯一真源**：会话行 `provider_id` + `model_id` 决定一切；适配器只从 `model_id` 反解模型引用，不读 conf、不读 UI 状态；`list_models` 与 `local_model_list` 同源同口径 | `adapter.rs` 单测 + 手工往返 |
+| INV21 | **不编造能力事实**：内置模型 `cache_capability` = `None`、`effort_support` 为空、`vision`/`pdf`/`attachment` 为 `unsupported` 且 `source: "catalog"`；不得出现 `supported` 或 `Read` 缓存 | DTO 单测 + `adapter.rs` 单测 + usage 记录核对 |
+| INV22 | **不写 `providers` 表**：全仓不存在对 `providers` 表的内置模型写入路径；合成行只在内存 | `grep` 断言 + 数据库核对（关闭/开启特性各查一次表行数） |
+| INV23 | **特性 crate 零新增依赖**：`assistant-local-model` 的 `[dependencies]` 不含 `assistant-providers` / `assistant-agent` / `assistant-app`（C1） | 依赖图断言（同 `assert-feature-shed` 的解析逻辑） |
 
 ---
 
@@ -745,6 +901,9 @@ DOM 标识（`dom-identifier-spec`）：
 | K9 | 长 prompt 逐 token 编码耗时 | 解码前一次性分词计数（§4.5），超限立即返回，不进生成循环 |
 | K10 | 外部目录在用户侧被移动 / 删除 / 权限变化，登记变悬空 | 每次 `local_model_list` 现扫 + `is_dir()` 复检（I93c J9），单根失效只标 `missing`，不影响其它根与受管模型 |
 | K11 | 用户误以为「移除登记」会删文件 | 按钮文案 + 二次确认正文写明「不删除文件」（I93c K1）；外部模型行根本不提供删除按钮 |
+| K12 | 聊天与工具页共用单实例引擎，后发起方被 `Busy` 拒绝 | 错误码走既有 `ProviderError` 展示，文案说明「同一时刻只能有一个推理任务」；不排队、不抢占（D7）；如需并行，用户先停止当前任务 |
+| K13 | 内置模型会话没有自动压缩，长会话直接撞上下文上限 | `contextOverflow` 是可恢复错误（输入不改写，INV6）；会话内提示「新建会话或减少上下文」；若实测高频撞墙，再把压缩接入登记为 `X18` 的复议触发条件 |
+| K14 | 内置模型被删除/卸载后，历史会话仍指向它 | 会话行保留原 `provider_id`/`model_id`（身份真源不变）；选择器校正层（§8.8）把选中项回退到可用模型；历史消息照常显示，重发时由宿主报「模型不存在」的既有错误 |
 
 ---
 
@@ -754,6 +913,7 @@ DOM 标识（`dom-identifier-spec`）：
 |---|---|
 | 特性门控装配与关闭态断言 | [feature-gating-spec](./feature-gating-spec.md) |
 | crate 分层与依赖方向 | [crate-architecture](./crate-architecture.md) |
+| 聊天内核端口与适配器注入（`TurnInput.adapter` 由宿主构造、内核只消费） | [I36b-agent-kernel-conformance-spec](./I36b-agent-kernel-conformance-spec.md) |
 | 特性工具 + 特性 crate + 自述分区的完整范本 | [I88-notes-tool-spec](./I88-notes-tool-spec.md) |
 | 配置组落点与子目录 | [I91-config-subdir-spec](./I91-config-subdir-spec.md) |
 | `<root>` 的第四基根（便携根）：只给位置，不含准入与回退 | [I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md) |
