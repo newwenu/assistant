@@ -4,6 +4,7 @@ use tauri::Manager;
 
 use assistant_config::constant::{ORB_CHROME_INSET, WINDOW_ORB};
 use assistant_config::orb_conf::OrbConf;
+use assistant_config::update_group;
 use assistant_orb::placement;
 
 /// 定位：保存位置优先（越界则吸附），否则主屏右下角。配置由调用点传入。
@@ -75,12 +76,15 @@ pub fn spawn_screen_inspection(handle: tauri::AppHandle) {
         if let Err(e) = window.set_position(tauri::PhysicalPosition::new(snapped.x, snapped.y)) {
             log::warn!("inspection: reposition orb window failed: {e}");
         }
-        if let Ok(mut conf) = OrbConf::load() {
+        if let Err(e) = update_group::<OrbConf, ()>(|conf| {
+            if conf.position_x == Some(snapped.x) && conf.position_y == Some(snapped.y) {
+                return Ok(((), false));
+            }
             conf.position_x = Some(snapped.x);
             conf.position_y = Some(snapped.y);
-            if let Err(e) = conf.save() {
-                log::warn!("inspection: save orb position failed: {e}");
-            }
+            Ok(((), true))
+        }) {
+            log::warn!("inspection: save orb position failed: {e}");
         }
     });
 }

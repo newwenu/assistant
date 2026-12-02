@@ -1,6 +1,11 @@
-use log::error;
+use log::{error, warn};
 use serde::{de::DeserializeOwned, Serialize};
-use std::{collections::BTreeMap, fs::File, io::Read, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs::File,
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 use super::atomic_write::{atomic_write, recover_temp};
 use super::conf_group::{ConfGroup, LoadPolicy};
@@ -20,19 +25,30 @@ pub fn get_conf_dir() -> Result<std::path::PathBuf, Box<dyn std::error::Error>> 
 /// 每个分支的写回时机由策略决定：`Strict` 只在接管旧配置时写回，主文件损坏
 /// 直接报错且不覆盖用户数据；`Lenient` 在缺失或损坏时写回默认值；
 /// `LenientWithMigrate` 额外在解析成功后执行迁移，仅在内容变化时写回。
+///
+/// 三个策略共用的前置检查：文件总量超过 [`ConfGroup::MAX_BYTES`] 时直接报错，
+/// 不解析、不写回（避免超大文件拖垮启动）。
+///
+/// `Lenient` 只在「解析失败」时回退默认值：解析成功即原样采用，不跑字段校验。
+/// 越界但类型合法的字段值由使用方兜底、由前端展示并修正，加载期不因单个字段
+/// 越界而丢弃整份配置（那才是更大的负影响）。
 pub fn load_conf<C: ConfGroup>(path: &Path) -> Result<C, Box<dyn std::error::Error>> {
     if let Some(tmp_bytes) = recover_temp(path) {
+        check_max_bytes::<C>(tmp_bytes.len() as u64, path)?;
         if let Ok(mut config) = serde_json::from_slice::<C>(&tmp_bytes) {
             if C::LOAD_POLICY == LoadPolicy::LenientWithMigrate {
                 config = config.migrate();
             }
             if C::LOAD_POLICY == LoadPolicy::Strict {
                 config.validate()?;
+                save_json_config_with_limit(path, &config, C::MAX_BYTES)?;
+                return Ok(config);
             }
-            save_json_config(path, &config)?;
+            save_json_config_with_limit(path, &config, C::MAX_BYTES)?;
             return Ok(config);
+        } else {
+            error!("[{}] temp file invalid, discarding", C::LOG_TAG);
         }
-        error!("[{}] temp file invalid, discarding", C::LOG_TAG);
     }
 
     if !path.exists() {
@@ -45,9 +61,11 @@ pub fn load_conf<C: ConfGroup>(path: &Path) -> Result<C, Box<dyn std::error::Err
             }
             None => C::default(),
         };
-        save_json_config(path, &config)?;
+        save_json_config_with_limit(path, &config, C::MAX_BYTES)?;
         return Ok(config);
     }
+
+    check_max_bytes::<C>(std::fs::metadata(path)?.len(), path)?;
 
     if C::LOAD_POLICY == LoadPolicy::Strict {
         let config: C = load_json_config_strict(path, C::LOG_TAG)?;
@@ -59,33 +77,109 @@ pub fn load_conf<C: ConfGroup>(path: &Path) -> Result<C, Box<dyn std::error::Err
     let mut contents = String::new();
     file.read_to_string(&mut contents)?;
 
-    match serde_json::from_str::<C>(&contents) {
-        Ok(config) if C::LOAD_POLICY == LoadPolicy::LenientWithMigrate => {
-            let migrated = config.migrate();
-            if contents != serde_json::to_string_pretty(&migrated)? {
-                save_json_config(path, &migrated)?;
-            }
-            Ok(migrated)
-        }
-        Ok(config) => Ok(config),
+    let mut config = match serde_json::from_str::<C>(&contents) {
+        Ok(config) => config,
         Err(e) => {
             error!(
                 "[{}] parse error: {}, falling back to defaults",
                 C::LOG_TAG,
                 e
             );
-            let fallback = C::default();
-            save_json_config(path, &fallback)?;
-            Ok(fallback)
+            return fallback_to_defaults::<C>(path, &contents);
         }
+    };
+
+    if C::LOAD_POLICY == LoadPolicy::LenientWithMigrate {
+        let migrated = config.migrate();
+        if !json_structurally_equal(&contents, &migrated)? {
+            save_json_config_with_limit(path, &migrated, C::MAX_BYTES)?;
+        }
+        config = migrated;
+    }
+
+    Ok(config)
+}
+
+/// 文件总量检查；超限报错且不写回。
+fn check_max_bytes<C: ConfGroup>(len: u64, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    match C::MAX_BYTES {
+        Some(max) if len > max => {
+            error!(
+                "[{}] config {} is {} bytes, exceeds limit of {} bytes",
+                C::LOG_TAG,
+                path.display(),
+                len,
+                max
+            );
+            Err(format!("[{}] config exceeds {} bytes", C::LOG_TAG, max).into())
+        }
+        _ => Ok(()),
     }
 }
 
+/// 内容损坏（解析失败）时的统一回退：留证 → 写默认值。
+///
+/// 留证是「先复制原文再覆盖」，保证用户原始内容可人工恢复；复制失败只告警，
+/// 不阻断回退（配置能起来比留证更重要）。
+fn fallback_to_defaults<C: ConfGroup>(
+    path: &Path,
+    original: &str,
+) -> Result<C, Box<dyn std::error::Error>> {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".corrupt");
+    let corrupt_path = PathBuf::from(name);
+    if let Err(e) = std::fs::write(&corrupt_path, original.as_bytes()) {
+        warn!(
+            "[{}] failed to keep corrupt copy {}: {}",
+            C::LOG_TAG,
+            corrupt_path.display(),
+            e
+        );
+    }
+    let fallback = C::default();
+    save_json_config_with_limit(path, &fallback, C::MAX_BYTES)?;
+    Ok(fallback)
+}
+
+/// 迁移判据：比较磁盘原文的 JSON 结构与迁移后实例的 JSON 结构。
+///
+/// 用结构相等而非字符串相等，避免 `serde_json` 的字段顺序、缩进、
+/// 数字写法差异造成「其实没变却每次启动都写盘」。
+fn json_structurally_equal<C: ConfGroup>(
+    contents: &str,
+    migrated: &C,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let original: serde_json::Value = serde_json::from_str(contents)?;
+    let rewritten = serde_json::to_value(migrated)?;
+    Ok(original == rewritten)
+}
+
+/// 写回配置文件（无总量上界），保留给不绑定配置组的一般调用。
 pub fn save_json_config<T: Serialize>(
     path: &Path,
     config: &T,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    save_json_config_with_limit(path, config, None)
+}
+
+/// 写回配置文件，序列化后按上界校验；超限直接报错，不留半写文件。
+pub(crate) fn save_json_config_with_limit<T: Serialize>(
+    path: &Path,
+    config: &T,
+    max_bytes: Option<u64>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let json = serde_json::to_string_pretty(config)?;
+    if let Some(max) = max_bytes {
+        if json.len() as u64 > max {
+            error!(
+                "refusing to write {} ({} bytes exceeds limit of {} bytes)",
+                path.display(),
+                json.len(),
+                max
+            );
+            return Err(format!("config exceeds {} bytes", max).into());
+        }
+    }
     atomic_write(path, json.as_bytes())?;
     Ok(())
 }

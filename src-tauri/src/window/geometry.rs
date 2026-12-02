@@ -112,8 +112,8 @@ fn apply_normal(window: &tauri::WebviewWindow, conf: &AppConf) -> Result<(), Str
 }
 
 /// 把当前形态的几何写入 AppConf。normal 存物理位置 + 逻辑尺寸（最大化时只记标记，
-/// 保留上一次 normal 几何），mini 只存物理位置。
-pub fn persist_main_geometry(app: &AppHandle) -> Result<(), String> {
+/// 保留上一次 normal 几何），mini 只存物理位置。返回写回后的配置，调用点无需再读一次盘。
+pub fn persist_main_geometry(app: &AppHandle) -> Result<AppConf, String> {
     let window = get_or_error(app, WINDOW_MAIN)?;
 
     let patch = match current_mode() {
@@ -153,9 +153,8 @@ pub fn apply_mode(app: &AppHandle, target: MainWindowMode) -> Result<(), String>
         return Ok(());
     }
 
-    persist_main_geometry(app)?;
+    let conf = persist_main_geometry(app)?;
     let window = get_or_error(app, WINDOW_MAIN)?;
-    let conf = AppConf::load().map_err(|e| e.to_string())?;
 
     match target {
         MainWindowMode::Mini => apply_mini(&window, &conf)?,

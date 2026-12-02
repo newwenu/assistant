@@ -171,6 +171,12 @@ impl ConfGroup for AppConf {
         self
     }
 
+    /// 字段级校验只保留「无兜底、会直接破坏运行期」的规则。
+    ///
+    /// 数值范围（如压缩阈值 50–99、摘要长度 512–16384）刻意不在这里重复：
+    /// 前端 `fieldDefinitions.ts` 已声明 min / max 并在 UI 侧夹取，后端再抄一份
+    /// 等于多一处必须同步的约定；越界值本身可被前端展示并修正、运行期也无危害
+    /// （按比例计算不会溢出、超长摘要只是更长的请求），因此后端保持宽松。
     fn validate(&self) -> Result<(), String> {
         if self.language.is_empty() {
             return Err("language must not be empty".to_string());

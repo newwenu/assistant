@@ -13,6 +13,7 @@ use assistant_config::{
         ORB_EXPANDED_WINDOW_WIDTH, ORB_SNAP_ANIMATION_MS, WINDOW_EDGE_BUFFER, WINDOW_ORB,
     },
     orb_conf::OrbConf,
+    update_group,
 };
 use assistant_orb::placement;
 
@@ -197,12 +198,15 @@ pub fn apply_orb_artboard_size(
     let inner = orb.inner_size().map_err(|e| e.to_string())?;
 
     if is_orb_expanded(inner.width, inner.height, scale) {
-        let mut conf = OrbConf::load().map_err(|e| e.to_string())?;
-        if conf.ball_width != Some(ball.width) || conf.ball_height != Some(ball.height) {
+        update_group::<OrbConf, ()>(|conf| {
+            if conf.ball_width == Some(ball.width) && conf.ball_height == Some(ball.height) {
+                return Ok(((), false));
+            }
             conf.ball_width = Some(ball.width);
             conf.ball_height = Some(ball.height);
-            conf.save().map_err(|e| e.to_string())?;
-        }
+            Ok(((), true))
+        })
+        .map_err(|e| e.to_string())?;
         return Ok(geometry_dto(ball, window, false));
     }
 
@@ -233,12 +237,14 @@ pub fn apply_orb_artboard_size(
     }
 
     let final_pos = orb.outer_position().map_err(|e| e.to_string())?;
-    let mut conf = OrbConf::load().map_err(|e| e.to_string())?;
-    conf.ball_width = Some(ball.width);
-    conf.ball_height = Some(ball.height);
-    conf.position_x = Some(final_pos.x);
-    conf.position_y = Some(final_pos.y);
-    conf.save().map_err(|e| e.to_string())?;
+    update_group::<OrbConf, ()>(|conf| {
+        conf.ball_width = Some(ball.width);
+        conf.ball_height = Some(ball.height);
+        conf.position_x = Some(final_pos.x);
+        conf.position_y = Some(final_pos.y);
+        Ok(((), true))
+    })
+    .map_err(|e| e.to_string())?;
 
     Ok(geometry_dto(ball, window, true))
 }
@@ -320,12 +326,15 @@ pub fn snap_orb_to_edge(app: AppHandle) -> Result<(), String> {
         }
         if !cancelled && !crate::screenshot::is_active() {
             if let Ok(pos) = window.outer_position() {
-                if let Ok(mut conf) = OrbConf::load() {
+                if let Err(e) = update_group::<OrbConf, ()>(|conf| {
+                    if conf.position_x == Some(pos.x) && conf.position_y == Some(pos.y) {
+                        return Ok(((), false));
+                    }
                     conf.position_x = Some(pos.x);
                     conf.position_y = Some(pos.y);
-                    if let Err(e) = conf.save() {
-                        log::warn!("snap_orb_to_edge: save orb position failed: {e}");
-                    }
+                    Ok(((), true))
+                }) {
+                    log::warn!("snap_orb_to_edge: save orb position failed: {e}");
                 }
             }
         }
@@ -340,10 +349,16 @@ fn save_orb_position_sync(app: &AppHandle) -> Result<(), String> {
     }
     let window = crate::window::get_or_error(app, WINDOW_ORB)?;
     let pos = window.outer_position().map_err(|e| e.to_string())?;
-    let mut conf = OrbConf::load().map_err(|e| e.to_string())?;
-    conf.position_x = Some(pos.x);
-    conf.position_y = Some(pos.y);
-    conf.save().map_err(|e| e.to_string())
+    update_group::<OrbConf, ()>(|conf| {
+        if conf.position_x == Some(pos.x) && conf.position_y == Some(pos.y) {
+            return Ok(((), false));
+        }
+        conf.position_x = Some(pos.x);
+        conf.position_y = Some(pos.y);
+        Ok(((), true))
+    })
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[cfg(test)]

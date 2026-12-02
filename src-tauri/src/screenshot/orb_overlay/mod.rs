@@ -117,7 +117,13 @@ pub fn recover_leftover(app: &AppHandle) {
     let Some(window) = app.get_webview_window(WINDOW_ORB) else {
         return;
     };
-    let conf = OrbConf::load().ok();
+    let conf = match OrbConf::load() {
+        Ok(c) => Some(c),
+        Err(e) => {
+            warn!("screenshot: failed to load OrbConf for leftover reset: {e}");
+            None
+        }
+    };
     if let Some(conf) = conf.as_ref() {
         crate::window::apply_orb_window_attrs(app, conf);
     }

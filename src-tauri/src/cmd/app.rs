@@ -6,6 +6,7 @@ use crate::protocol::events::{emit_broadcast, event_name};
 use assistant_config::{
     constant::{WINDOW_MAIN, WINDOW_ORB},
     orb_conf::OrbConf,
+    update_group,
 };
 
 #[command]
@@ -20,12 +21,15 @@ pub fn perform_exit(app: &AppHandle) {
     }
     if let Ok(w) = crate::window::get_or_error(app, WINDOW_ORB) {
         if let Ok(pos) = w.outer_position() {
-            if let Ok(mut conf) = OrbConf::load() {
+            if let Err(e) = update_group::<OrbConf, ()>(|conf| {
+                if conf.position_x == Some(pos.x) && conf.position_y == Some(pos.y) {
+                    return Ok(((), false));
+                }
                 conf.position_x = Some(pos.x);
                 conf.position_y = Some(pos.y);
-                if let Err(e) = conf.save() {
-                    log::warn!("perform_exit: save orb position failed: {e}");
-                }
+                Ok(((), true))
+            }) {
+                log::warn!("perform_exit: save orb position failed: {e}");
             }
         }
     }

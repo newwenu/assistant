@@ -3,6 +3,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 
 use assistant_config::app_conf::AppConf;
+use assistant_config::{update_group, UpdateError};
 use assistant_security::clipboard_guard::ClipboardGuard;
 use assistant_security::reveal_guard::RevealGuard;
 use assistant_security::screen_lock::ScreenLockMonitor;
@@ -125,39 +126,40 @@ pub use sync::*;
 pub use totp::*;
 
 pub(crate) fn persist_sync_remote_url(url: Option<&str>) {
-    let mut conf = match VaultConf::load() {
-        Ok(c) => c,
-        Err(e) => {
-            log::warn!("Failed to load VaultConf for sync remote url: {}", e);
-            return;
-        }
-    };
     let next = url.map(|u| u.trim().to_string()).filter(|u| !u.is_empty());
-    if conf.vault_sync_remote_url == next {
-        return;
-    }
-    conf.vault_sync_remote_url = next;
-    if let Err(e) = conf.validate() {
-        log::warn!("Refusing to persist invalid sync remote url: {}", e);
-        return;
-    }
-    if let Err(e) = conf.save() {
-        log::warn!("Failed to persist sync remote url: {}", e);
+    match update_group::<VaultConf, ()>(|conf| {
+        if conf.vault_sync_remote_url == next {
+            return Ok(((), false));
+        }
+        conf.vault_sync_remote_url = next.clone();
+        Ok(((), true))
+    }) {
+        Ok(_) => {}
+        Err(UpdateError::Load(e)) => {
+            log::warn!("Failed to load VaultConf for sync remote url: {}", e);
+        }
+        Err(UpdateError::Rejected(e)) => {
+            log::warn!("Refusing to persist invalid sync remote url: {}", e);
+        }
+        Err(UpdateError::Write(e)) => {
+            log::warn!("Failed to persist sync remote url: {}", e);
+        }
     }
 }
 
 pub(crate) fn persist_sync_last_at() {
-    let mut conf = match VaultConf::load() {
-        Ok(c) => c,
-        Err(e) => {
-            log::warn!("Failed to load VaultConf for sync last time: {}", e);
-            return;
-        }
-    };
     let now = chrono::Utc::now().timestamp_millis();
-    conf.vault_sync_last_at = Some(now);
-    if let Err(e) = conf.save() {
-        log::warn!("Failed to persist sync last time: {}", e);
+    match update_group::<VaultConf, ()>(|conf| {
+        conf.vault_sync_last_at = Some(now);
+        Ok(((), true))
+    }) {
+        Ok(_) => {}
+        Err(UpdateError::Load(e)) => {
+            log::warn!("Failed to load VaultConf for sync last time: {}", e);
+        }
+        Err(e) => {
+            log::warn!("Failed to persist sync last time: {}", e);
+        }
     }
 }
 
@@ -165,21 +167,35 @@ pub(crate) fn apply_ssh_persist_hosts(conf: &VaultConf) {
     assistant_sync::git_sync::ssh::set_ssh_persist_hosts(conf.vault_sync_ssh_hosts.clone());
 }
 
-pub(crate) fn ssh_bridge_from_conf() -> Box<dyn assistant_security::ssh_agent::SshAgentBridge> {
-    let conf = VaultConf::load().ok();
-    let use_pageant = conf
-        .as_ref()
-        .map(|c| c.vault_ssh_use_pageant)
-        .unwrap_or(true);
-    let auth_sock_override = conf.as_ref().and_then(|c| {
-        let s = c.vault_ssh_auth_sock_override.clone();
+pub(crate) fn ssh_bridge_from(
+    conf: &VaultConf,
+) -> Box<dyn assistant_security::ssh_agent::SshAgentBridge> {
+    let auth_sock_override = {
+        let s = conf.vault_ssh_auth_sock_override.clone();
         if s.is_empty() {
             None
         } else {
             Some(s)
         }
-    });
-    assistant_security::ssh_agent::create_agent_bridge(use_pageant, auth_sock_override)
+    };
+    assistant_security::ssh_agent::create_agent_bridge(
+        conf.vault_ssh_use_pageant,
+        auth_sock_override,
+    )
+}
+
+pub(crate) fn ssh_bridge_from_conf() -> Box<dyn assistant_security::ssh_agent::SshAgentBridge> {
+    let conf = match VaultConf::load() {
+        Ok(c) => c,
+        Err(e) => {
+            log::warn!(
+                "Failed to load VaultConf for SSH bridge, using defaults: {}",
+                e
+            );
+            VaultConf::default()
+        }
+    };
+    ssh_bridge_from(&conf)
 }
 
 pub(crate) fn ssh_remove_all_on_lock(app: &AppHandle) {
@@ -219,13 +235,6 @@ pub(crate) fn ssh_remove_all_on_lock(app: &AppHandle) {
 }
 
 pub(crate) fn ssh_auto_add_on_unlock(app: &AppHandle) {
-    let conf = match VaultConf::load() {
-        Ok(c) => c,
-        Err(_) => return,
-    };
-    if !conf.vault_ssh_auto_add {
-        return;
-    }
     if let Err(e) = ssh::vault_ssh_auto_add_all(app.clone()) {
         log::warn!("SSH auto-add on unlock failed: {:?}", e);
     }
@@ -270,11 +279,16 @@ pub(crate) fn on_locked(app: &AppHandle) {
 }
 
 pub(crate) fn cipher_algo() -> assistant_crypto::vault_crypto::types::CipherAlgorithm {
-    let conf = VaultConf::load().ok();
-    let val = conf
-        .as_ref()
-        .map(|c| c.vault_cipher_algorithm.as_str())
-        .unwrap_or("aes256Gcm");
+    let val = match VaultConf::load() {
+        Ok(c) => c.vault_cipher_algorithm.as_str(),
+        Err(e) => {
+            log::warn!(
+                "Failed to load VaultConf for cipher algorithm, using aes256Gcm: {}",
+                e
+            );
+            "aes256Gcm"
+        }
+    };
     SecurityDbState::cipher_algorithm_from_conf(val)
 }
 
@@ -291,9 +305,16 @@ pub(crate) fn clipboard_guard(
 }
 
 pub(crate) fn get_clipboard_clear_secs(_app: &AppHandle) -> u64 {
-    VaultConf::load()
-        .map(|c| c.vault_clipboard_clear_seconds as u64)
-        .unwrap_or(30)
+    match VaultConf::load() {
+        Ok(c) => c.vault_clipboard_clear_seconds as u64,
+        Err(e) => {
+            log::warn!(
+                "Failed to load VaultConf for clipboard clear seconds, using 30: {}",
+                e
+            );
+            30
+        }
+    }
 }
 
 pub(crate) fn sync_state(app: &AppHandle) -> Result<tauri::State<'_, SyncEngine>, VaultErrorDto> {
@@ -349,19 +370,21 @@ pub fn vault_setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>>
     log::debug!("SecurityDbState + RevealGuard + ClipboardGuard + SshAgentState initialized");
 
     let vault_dir = repo_dir(&dirs);
-    let sync_config = VaultConf::load()
-        .ok()
-        .map(|c| {
+    let sync_config = match VaultConf::load() {
+        Ok(c) => {
             assistant_sync::git_sync::ssh::set_ssh_persist_hosts(c.vault_sync_ssh_hosts.clone());
             c.vault_sync_remote_url
-        })
-        .and_then(|url| {
-            url.map(|url| assistant_sync::SyncConfig {
-                remote_url: Some(url),
-                ..Default::default()
-            })
-        })
-        .unwrap_or_default();
+                .map(|url| assistant_sync::SyncConfig {
+                    remote_url: Some(url),
+                    ..Default::default()
+                })
+        }
+        Err(e) => {
+            log::warn!("Failed to load VaultConf for sync config: {}", e);
+            None
+        }
+    }
+    .unwrap_or_default();
     let repo = Arc::new(VaultFileManager::new(vault_dir, Box::new(cipher_algo)));
     handle.manage(VaultRepo(repo.clone()));
     handle.manage(SyncEngine::new_with_repo(repo, sync_config));
@@ -377,9 +400,16 @@ fn spawn_screen_lock_watcher(handle: &AppHandle) {
     let on_lock = {
         let app_handle = app_handle.clone();
         move || {
-            let lock_on_screen = VaultConf::load()
-                .map(|c| c.vault_lock_on_screen_lock)
-                .unwrap_or(true);
+            let lock_on_screen = match VaultConf::load() {
+                Ok(c) => c.vault_lock_on_screen_lock,
+                Err(e) => {
+                    log::warn!(
+                        "Failed to load VaultConf for screen lock, assuming enabled: {}",
+                        e
+                    );
+                    true
+                }
+            };
             if lock_on_screen {
                 let state = app_handle.state::<SecurityDbState>();
                 if let Err(e) = state.lock_session(LockReason::ScreenLock) {

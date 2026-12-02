@@ -73,6 +73,9 @@ impl ConfGroup for OrbConf {
     const FILE_NAME: &'static str = "orb-config.json";
     const LOAD_POLICY: LoadPolicy = LoadPolicy::Lenient;
 
+    /// 球体尺寸由 `apply_orb_artboard_size` 从画板派生，不接受设置页补丁。
+    const COMMAND_ONLY_KEYS: &'static [&'static str] = &["ball_width", "ball_height"];
+
     fn validate(&self) -> Result<(), String> {
         if self.opacity_percent < 10 || self.opacity_percent > 100 {
             return Err(format!(

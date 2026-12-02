@@ -74,12 +74,16 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                 return;
             }
             if window.label() == WINDOW_MAIN {
-                if let Err(e) = super::geometry::persist_main_geometry(window.app_handle()) {
-                    log::warn!("persist_main_geometry failed: {e}");
-                }
-                let close_to_tray = assistant_config::app_conf::AppConf::load()
-                    .map(|c| c.close_to_tray)
-                    .unwrap_or(true);
+                let close_to_tray =
+                    match super::geometry::persist_main_geometry(window.app_handle()) {
+                        Ok(conf) => conf.close_to_tray,
+                        Err(e) => {
+                            log::warn!("persist_main_geometry failed: {e}");
+                            assistant_config::app_conf::AppConf::load()
+                                .map(|c| c.close_to_tray)
+                                .unwrap_or(true)
+                        }
+                    };
                 if close_to_tray {
                     api.prevent_close();
                     if let Err(e) = window.hide() {

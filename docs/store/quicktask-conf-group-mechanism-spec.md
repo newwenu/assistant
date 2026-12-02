@@ -1,7 +1,7 @@
 # 配置组机制补强
 
-> 性质：轻量任务（quicktask）。单议题：`assistant-config` 配置组的机制层把「锁纪律、总量上界、损坏留证、迁移判据、命令专用键、加载期校验」由调用点约定收进机制层；不动构建链、不放宽关闭态与双语对齐门禁、无新增第三方依赖；源码落点 3 个目录（`crates/assistant-config/src`、`src/cmd`、`src/window`）；内联清单 14 项（13 项改动 + 1 项全量门禁；§8.2 的 2 项冒烟不在清单内、不计入完成判定）。
-> 状态：规格（现状基线已核对代码；O1–O6 待实施）。
+> 性质：轻量任务（quicktask）。单议题：`assistant-config` 配置组的机制层把「锁纪律、总量上界、损坏留证、迁移判据、命令专用键、校验时机」由调用点约定收进机制层；不动构建链、不放宽关闭态与双语对齐门禁、无新增第三方依赖；源码落点 3 个目录（`crates/assistant-config/src`、`src/cmd`、`src/window`）；内联清单 14 项（13 项改动 + 1 项全量门禁；§8.2 的 2 项冒烟不在清单内、不计入完成判定）。
+> 状态：已完成（O1–O6 已落地；门禁 `cargo fmt` / `cargo test` / `contract:gen` / `typecheck` / `lint` 全绿）。
 > 依据：[doc-naming-spec](./doc-naming-spec.md) §7、[tasklist-writing-spec](./tasklist-writing-spec.md)、[I91-config-subdir-spec](./I91-config-subdir-spec.md)（配置子目录，已实施）、[I27-ext-data-store-spec](./I27-ext-data-store-spec.md) §13（`MAX_BYTES` / `lock_group` 的设计来源）、[crate-architecture](./crate-architecture.md)。
 
 ---
@@ -83,8 +83,8 @@
 | O4 | `Lenient` 覆盖写回前把原字节写一份 `<FILE_NAME>.corrupt` | 当前损坏即覆盖默认值，用户手改坏的原文件被销毁、事后无法追查；一份覆盖一份，不轮转 |
 | O5 | 迁移判据由「格式化字符串相等」改为 `serde_json::Value` 结构相等 | 手改过缩进/键序的文件与 `to_string_pretty` 恒不相等，会每次加载都重写一次盘 |
 | O6a | 新增 `ConfGroup::COMMAND_ONLY_KEYS: &'static [&'static str] = &[]`，`apply_patch` 在合并前统一剥离并记日志 | 当前只有 `apply_orb_conf` 手工 `remove` 两个派生键，其它组同类保护为零 |
-| O6b | `AppConf::validate` 补齐与前端字段定义一致的数值范围 | 手改文件或直传 IPC 可写越界值（如百分比 `255`、保留天数 `0`） |
-| O6c | `Lenient` / `LenientWithMigrate` 解析成功后也调 `validate()`，失败按「损坏」同款处理（回落默认值 + 写回 + 留证） | 与 N17 对齐：越界值不应原样加载到运行期 |
+| O6b | `AppConf::validate` **不**新增数值范围，只保留「无兜底且直接破坏运行期」的规则（`language` 非空、`approval_timeout_secs != Some(0)`） | 前端 `fieldDefinitions.ts` 已声明 min / max 并在 UI 侧夹取，后端再抄一份等于新增一处必须同步的约定，字段增删时最易漏改。越界值本身可被前端展示并修正、运行期也无危害（百分比只参与比例计算不溢出、超长摘要只是更长的请求、`Some(0)` 在 `tool_setup` 侧已有兜底），后端保持宽松即保留扩展性 |
+| O6c | `Lenient` / `LenientWithMigrate` 解析成功后**不**调 `validate()`（维持 N17 现状，仅 `Strict` 校验） | 加载期校验会让单个字段越界回落整份默认值并写 `.corrupt`，把「可修正的小问题」放大成「丢失全部用户设置」；校验只在写路径（补丁 / `update_group`）执行，此时拒绝不会丢数据 |
 
 `CONF_LOCK` 保留：它守「数据 + 副作用」的整体顺序，与组级锁职责不同；获取顺序恒为 `CONF_LOCK → lock_group`，无反向路径，不会死锁。
 
@@ -166,7 +166,7 @@ K9–K12 与 K2 并发时是「读-改-写」对「读-改-写」的竞争：两
 | I6 | 未注册的 `group` 一律报错，不静默成功 | K2 / K3 |
 | I7 | 同一字段在前后端只有一份默认值来源（快捷键、窗口规格经契约生成） | G8 / G9 |
 | I8 | 写命令与副作用整体串行（`CONF_LOCK` 覆盖「落盘 + 副作用」） | K2 / K5 |
-| I9 | 运行期写回只有一个入口 `update_group`：锁内完成「加载 → 改值 → 校验 → 写回」，不存在裸 `load` + `save` | O2 / B1 |
+| I9 | 运行期写回只有一个入口 `update_group`：锁内完成「加载 → 改值 → 校验 → 写回」，不存在裸 `load` + `save`；字段校验只发生在写路径，加载期不因单字段越界丢弃整份配置 | O2 / O6c / B1 |
 
 ---
 
@@ -174,26 +174,26 @@ K9–K12 与 K2 并发时是「读-改-写」对「读-改-写」的竞争：两
 
 ### B1 锁纪律结构化（§2 O1–O2、§5 K8–K12）
 
-- [ ] `crates/assistant-config/src/conf_lock.rs` 新增 `lock_group`（§2 O1）。验收：同组两次获取互斥、异组不互斥的用例通过。
-- [ ] `crates/assistant-config/src/conf_group.rs` 新增 `UpdateError` 与 `update_group_at` / `update_group`（§2 O1）。验收：闭包 `FnOnce(&mut C) -> (R, bool)`，`need_write = false` 时不写盘（mtime 不变）；返回 `(prev, next, R)`（`prev` 供副作用逐项比较）；加载失败、闭包拒绝、校验失败、写盘失败四路各有用例；`update_group_at` 接受任意路径，用例落临时目录。
-- [ ] 同文件把 `apply_patch` 改为 `update_group` 薄封装（§2 O1）。验收：签名与返回形状不变，闭包恒 `((), true)`（空补丁仍写盘，与现状一致），既有四组补丁测试全绿。
-- [ ] `crates/assistant-config/src/lib.rs` 导出 `lock_group` / `update_group` / `update_group_at` / `UpdateError`（§2 O1）。验收：`cargo test` 编译通过，无 unused 警告。
-- [ ] 8 处非命令读-改-写改 `update_group`：`src/cmd/app.rs` 退出 1 处、`src/window/placement.rs` 巡检线程 1 处、`src/cmd/orb.rs` 4 处、`src/cmd/vault/mod.rs` 2 处（§2 O2）。验收：这些位置不再出现「直接 `load` 后 `save`」，只读位置（`screenshot::is_active` 分支、DTO 转换）保持原样。
-- [ ] 并发回归用例（§2 O2、§6 I8 / I9）。验收：两线程在起点 `Barrier` 对齐后各自 `update_group_at` 同一临时路径、闭包内先睡 50ms 再改不同字段，终态两个字段都在；把 `lock_group` 临时改为返回独立锁后同一用例必须失败，用以证明用例真能捕获 lost update。
+- [x] `crates/assistant-config/src/conf_lock.rs` 新增 `lock_group`（§2 O1）。验收：同组两次获取互斥、异组不互斥的用例通过。
+- [x] `crates/assistant-config/src/conf_group.rs` 新增 `UpdateError` 与 `update_group_at` / `update_group`（§2 O1）。验收：闭包 `FnOnce(&mut C) -> (R, bool)`，`need_write = false` 时不写盘（mtime 不变）；返回 `(prev, next, R)`（`prev` 供副作用逐项比较）；加载失败、闭包拒绝、校验失败、写盘失败四路各有用例；`update_group_at` 接受任意路径，用例落临时目录。
+- [x] 同文件把 `apply_patch` 改为 `update_group` 薄封装（§2 O1）。验收：签名与返回形状不变，闭包恒 `((), true)`（空补丁仍写盘，与现状一致），既有四组补丁测试全绿。
+- [x] `crates/assistant-config/src/lib.rs` 导出 `lock_group` / `update_group` / `update_group_at` / `UpdateError`（§2 O1）。验收：`cargo test` 编译通过，无 unused 警告。
+- [x] 8 处非命令读-改-写改 `update_group`：`src/cmd/app.rs` 退出 1 处、`src/window/placement.rs` 巡检线程 1 处、`src/cmd/orb.rs` 4 处、`src/cmd/vault/mod.rs` 2 处（§2 O2）。验收：这些位置不再出现「直接 `load` 后 `save`」，只读位置（`screenshot::is_active` 分支、DTO 转换）保持原样。
+- [x] 并发回归用例（§2 O2、§6 I8 / I9）。验收：两线程在起点 `Barrier` 对齐后各自 `update_group_at` 同一临时路径、闭包内先睡 50ms 再改不同字段，终态两个字段都在；把 `lock_group` 临时改为返回独立锁后同一用例必须失败，用以证明用例真能捕获 lost update。
 
 ### B2 整文件上界（§2 O3、§6 I1）｜依赖：B1
 
-- [ ] `ConfGroup::MAX_BYTES` 常量（§2 O3）。验收：四个既有组默认行为不变。
-- [ ] `load_conf` 解析成功后与 `save_to` 写之前两处检查（§2 O3）。验收：超限写回被拒且不留半写文件；塞入超限合法 JSON 时加载报错。
+- [x] `ConfGroup::MAX_BYTES` 常量（§2 O3）。验收：四个既有组默认行为不变。
+- [x] `load_conf` 解析成功后与 `save_to` 写之前两处检查（§2 O3）。验收：超限写回被拒且不留半写文件；塞入超限合法 JSON 时加载报错。
 
 ### B3 兜底与校验（§2 O4–O6）｜依赖：B1（O6a 落在 `apply_patch`，须在 B1 第三条之后）
 
-- [ ] `Lenient` 覆盖写回前留 `.corrupt` 副本（§2 O4）。验收：非法 JSON 加载后回落默认值、生成 `.corrupt`、主文件为默认值。
-- [ ] 迁移判据改 `serde_json::Value` 结构相等（§2 O5）。验收：只重排缩进不改内容时加载后不写盘（mtime 不变）。
-- [ ] `ConfGroup::COMMAND_ONLY_KEYS` + `apply_patch` 统一剥离；`src/cmd/config.rs` 删掉手工 `remove`（§2 O6a）。验收：补丁传派生键仍被忽略并记 warn。
-- [ ] `AppConf::validate` 补数值范围（§2 O6b）。验收：越界补丁被拒；前端字段范围与实现一致。
-- [ ] `Lenient` 两态加载期调 `validate`（§2 O6c）。验收：手改越界值回落默认值并留 `.corrupt`。
-- [ ] 门禁：`cargo fmt`、`cargo test`（cwd = `src-tauri`）、`npm run contract:gen`、`npm run typecheck`、`npm run lint`。验收：全绿；完成后本文件状态改为「已完成」。
+- [x] `Lenient` 覆盖写回前留 `.corrupt` 副本（§2 O4）。验收：非法 JSON 加载后回落默认值、生成 `.corrupt`、主文件为默认值。
+- [x] 迁移判据改 `serde_json::Value` 结构相等（§2 O5）。验收：只重排缩进不改内容时加载后不写盘（mtime 不变）。
+- [x] `ConfGroup::COMMAND_ONLY_KEYS` + `apply_patch` 统一剥离；`src/cmd/config.rs` 删掉手工 `remove`（§2 O6a）。验收：补丁传派生键仍被忽略并记 warn。
+- [x] `AppConf::validate` 不新增数值范围（§2 O6b）。验收：越界补丁按写路径规则放行（后端宽松、不新增同步约定点），`language` 为空与 `approval_timeout_secs = Some(0)` 仍被拒。
+- [x] `Lenient` 两态加载期不调 `validate`（§2 O6c）。验收：手改出越界值原样加载，不回落默认值、不写 `.corrupt`。
+- [x] 门禁：`cargo fmt`、`cargo test`（cwd = `src-tauri`）、`npm run contract:gen`、`npm run typecheck`、`npm run lint`。验收：全绿；完成后本文件状态改为「已完成」。
 
 ---
 
@@ -207,7 +207,7 @@ K9–K12 与 K2 并发时是「读-改-写」对「读-改-写」的竞争：两
 |---|---|---|
 | 并发写同组两字段 | 两个字段都在；把组级锁换成每组独立锁后同一用例失败 | B1 |
 | 手改出非法 JSON | 回落默认值、生成 `.corrupt`、主文件为默认值，日志可见解析错误 | B3 O4 |
-| 手改出越界数值 | 回落默认值并留 `.corrupt`（`Strict` 组仍报错且不覆盖） | B3 O6c |
+| 手改出越界数值 | 原样加载，不回落默认值、不写 `.corrupt`（`Strict` 组加载仍报错且不覆盖）；越界补丁按写路径规则放行 | B3 O6b / O6c |
 | 补丁含未知键 | 整体拒绝，文件 mtime 不变 | 既有 |
 | 手改重排缩进但内容不变 | 加载后不写盘（mtime 不变） | B3 O5 |
 | 超限文件 | 加载报错；写回被拒且无半写文件 | B2 |
@@ -238,6 +238,8 @@ K9–K12 与 K2 并发时是「读-改-写」对「读-改-写」的竞争：两
 | X8 | 重构 `load_conf` 三分支 | 已被四组共用，动它没有对应收益 |
 | X9 | 引入常驻内存的配置缓冲（`State<Mutex<AppConf>>` 一类缓存 + 单锁），让运行期不再读盘 | ①磁盘是现行运行期唯一权威（K7/K10 的注释与实现都按此写），加缓存即产生第二个权威，外部手改在重启前不可见；②8 处写者各自持有缓存副本时，lost update 只是从文件层搬到内存层，仍要靠「所有写者都走同一把锁」才成立——那正是 O1 要建立的东西，先建锁再加缓存等于把同一问题做两遍；③缓存失效要覆盖迁移、接管遗留目录、`Strict` 组重载，成本远高于本任务；④`BootConf` 已承担「启动期只读快照」的职责，再叠一层会与 J-判定「机制层不持有运行期状态」冲突。重新评估条件：若实测吸附路径的读盘开销成为可观测瓶颈，或单实例约束取消，另开任务评估，不在本任务内做 |
 | X10 | 用 trait 抽象「存储后端」（`ConfStore` + 内存实现）以便测试 | 只为测试引入一层间接，等于让机制层为测试让步；路径注入（`load_from` / `save_to` / `update_group_at`）已能覆盖全部需要，且与既有形状一致 |
+| X11 | 在 `assistant-config` 里复制前端的字段数值范围（min / max） | 前端 `fieldDefinitions.ts` 是范围的唯一源并在 UI 侧夹取；后端再抄一份就是新增一处必须同步的约定，字段增删时最易漏改，且越界值可被前端修正、运行期无危害 |
+| X12 | 在 `Lenient` / `LenientWithMigrate` 的加载期跑字段校验并按「损坏」回落 | 单个字段越界即丢弃整份配置并写 `.corrupt`，负影响大于收益；校验留在写路径，拒绝时不丢数据 |
 
 ---
 

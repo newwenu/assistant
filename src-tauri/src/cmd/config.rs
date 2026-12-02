@@ -120,25 +120,26 @@ fn apply_orb_side_effects(app: &AppHandle, prev: &OrbConf, conf: &OrbConf) {
 }
 
 pub(crate) fn apply_app_conf(app: &AppHandle, patch: serde_json::Value) -> Result<(), String> {
+    apply_app_conf_merged(app, patch).map(|_| ())
+}
+
+fn apply_app_conf_merged(app: &AppHandle, patch: serde_json::Value) -> Result<AppConf, String> {
     let (prev, merged) = assistant_config::apply_patch::<AppConf>(patch)?;
     apply_app_side_effects(app, &prev, &merged);
-    Ok(())
+    Ok(merged)
 }
 
 /// 与 `patch_conf` 共用同一把配置锁，供窗口几何等非命令入口写入配置。
-pub(crate) fn update_app_conf(app: &AppHandle, patch: serde_json::Value) -> Result<(), String> {
+/// 返回写回后的配置，调用点无需再读一次盘。
+pub(crate) fn update_app_conf(
+    app: &AppHandle,
+    patch: serde_json::Value,
+) -> Result<AppConf, String> {
     let _guard = CONF_LOCK.lock().map_err(|e| e.to_string())?;
-    apply_app_conf(app, patch)
+    apply_app_conf_merged(app, patch)
 }
 
-pub(crate) fn apply_orb_conf(app: &AppHandle, mut patch: serde_json::Value) -> Result<(), String> {
-    if let Some(map) = patch.as_object_mut() {
-        let dropped_w = map.remove("ball_width").is_some();
-        let dropped_h = map.remove("ball_height").is_some();
-        if dropped_w || dropped_h {
-            log::warn!("orb conf: ball_width/ball_height are command-only, patch keys ignored");
-        }
-    }
+pub(crate) fn apply_orb_conf(app: &AppHandle, patch: serde_json::Value) -> Result<(), String> {
     let (prev, merged) = assistant_config::apply_patch::<OrbConf>(patch)?;
     apply_orb_side_effects(app, &prev, &merged);
     Ok(())

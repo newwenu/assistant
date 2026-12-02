@@ -152,7 +152,7 @@ pub fn vault_ssh_auto_add_all(app: AppHandle) -> Result<Vec<String>, VaultErrorD
             )
             .map_err(VaultErrorDto::from)?;
 
-        let bridge = super::ssh_bridge_from_conf();
+        let bridge = super::ssh_bridge_from(&conf);
         let mut added = Vec::new();
 
         for entry in &ssh_entries {
