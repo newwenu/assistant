@@ -289,7 +289,7 @@
 | 第四基根（便携根）只提供位置事实 | [I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md) |
 | 磁盘可用空间事实 | [I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md) |
 | 不受管根与只读引用 | [I93c-unmanaged-root-pre-spec](./I93c-unmanaged-root-pre-spec.md) |
-| 配置组落点与子目录范式 | [I91-config-subdir-spec](./I91-config-subdir-spec.md) |
+| 配置组落点与子目录范式 | I91-config-subdir-spec（已归档） |
 | 文档命名与编号 | [doc-naming-spec](./doc-naming-spec.md) |
 | 拆分判据 | [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
 </content>

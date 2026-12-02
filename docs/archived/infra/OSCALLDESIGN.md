@@ -7,7 +7,7 @@
 > **实施规格**见 I38c §13（已归档）（`shell` 暂不提供）、I38a（已归档）（Policy / Gateway）。
 > **ToolBox 桥接**见 I18b-tool-unified-bridge-spec（已归档）。
 > **Tool Call 状态追踪**见 I38d（已归档）。
-> **阶段与门禁**见 [I38-roadmap](../store/I38-agent-roadmap.md)。
+> **阶段与门禁**见 [I38-roadmap](../../store/I38-agent-roadmap.md)。
 
 ---
 

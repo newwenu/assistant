@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-12-01 |
 | 类型 | 设计规格（编译期版本标记、契约、门禁） |
-| 关联 | [doc-naming-spec](./doc-naming-spec.md)、[tasklist-writing-spec](./tasklist-writing-spec.md)、[I92-frontend-layer-boundary-spec](./I92-frontend-layer-boundary-spec.md)（前端只渲染不推算的既有取向） |
+| 关联 | [doc-naming-spec](../../store/doc-naming-spec.md)、[tasklist-writing-spec](../../store/tasklist-writing-spec.md)、[I92-frontend-layer-boundary-spec](../../store/I92-frontend-layer-boundary-spec.md)（前端只渲染不推算的既有取向） |
 | 一句话 | 开发分支没有发布流程、工作区常态 dirty，`0.1.0` 跨几十个 commit 不变，无法区分「这次跑的是哪个构建」；本规格给展示版本加一个由 `cfg!(debug_assertions)` 派生的 `-dev` 前缀，并附上构建日期，经单次命令交给前端；版本号单一真源为 `Cargo.toml`、由 Cargo 原生注入，不采集 git、不做运行期探测、不设一致性门禁、不读 JSON |
 
 编号前缀约定：`N` 现状取证、`J` 判定、`D` 数据模型、`C` 采集、`G` 门禁、`I` 不变式、`A` 验收、`X` 不做、`R` 风险、`P` 阶段。前缀互不重叠。`P` 序号仅用于本文档内部排序，不等同于全库实施阶段编号。
@@ -19,14 +19,14 @@
 |---|---|---|
 | J1 | 开发分支追溯只回答「**这个二进制是什么版本、哪天构建**」，不回答「工作区是否与产物一致」 | `dev` 上版本号长期不变，缺的是「这是不是新构建」这一位信息；`tauri dev` 的 watcher 已保证 `src-tauri` 改动必然重编，一致性不需要额外机制（N2 / N3） |
 | J2 | `-dev` 前缀只出现在 **DTO 的展示字段**，**不进包版本** | MSI `ProductVersion` 要求纯 SemVer，`bundle.targets = "all"`、Windows 主平台；前缀若进入 `Cargo.toml`，`tauri build` 会直接失败（N12） |
-| J3 | 前缀由 `cfg!(debug_assertions)` 在 **Rust 侧**派生，前端不判断构建类型 | 与 [I92](./I92-frontend-layer-boundary-spec.md) 的「视图只消费封装结果」一致；两处判断必然漂移（J10） |
+| J3 | 前缀由 `cfg!(debug_assertions)` 在 **Rust 侧**派生，前端不判断构建类型 | 与 [I92](../../store/I92-frontend-layer-boundary-spec.md) 的「视图只消费封装结果」一致；两处判断必然漂移（J10） |
 | J4 | 构建日期唯一来源为 `build.rs` 注入的 `BUILD_TIME`，删除 `__BUILD_DATE__` | `__BUILD_DATE__` 是 Vite 启动日期，与 Rust 编译时刻可差数小时，两个时间戳并存必然互相矛盾（N8） |
 | J5 | **不采集 git**：不注入 sha / branch / dirty，不监听 `.git`，命令内不调用 `git` | 追溯目标只需版本与构建日期（J1）；采集 git 需 `.git` 监听、子进程调用、Windows 闪窗处理与降级分支，成本远超收益（X5） |
 | J6 | 版本号**单一真源**为 `src-tauri/Cargo.toml` 的 `[package] version`；Rust 用 Cargo 原生注入的 `CARGO_PKG_VERSION`，安装包删除 `tauri.conf.json` 的 `version` 走 Tauri 原生回退 | Cargo 本就把 `Cargo.toml` 的版本编译进 crate，这是零代码路径；`build.rs` 读 `package.json` 需在 `[build-dependencies]` 引入 JSON 解析，与 J9 冲突，且参考项目无一如此（N13 / N15） |
 | J7 | 契约落 `assistant-protocol`（新增 `build_info` 模块），DTO 必须登记 `protocol_bindings.rs` 的 `declarations` 数组，命令必须注册 `ipc.rs` | 契约唯一来源在 protocol crate；`protocol_bindings` 会校验「所有 `#[derive(TS)]` 的 `pub struct` / `pub enum` 均已登记」，`command_contract.rs` 会校验「声明命令均已注册」（N5 / N6） |
 | J8 | 版本取值必须在 `assistant-app` 侧完成，`assistant-protocol` 只定义字段形状 | 各 crate 的 `CARGO_PKG_VERSION` 是**各自 crate的**版本；protocol 用 `version.workspace = true` 继承，取值语义错位（N14） |
 | J9 | 不新增第三方依赖 | 仓库门禁与体积约束；本议题所需能力全部由 `std` 与既有依赖覆盖（N10） |
-| J10 | 前端**只渲染、不推算**：不拼前缀、不取版本、不读 git | 与 [I92](./I92-frontend-layer-boundary-spec.md) 一致；展示字段全部来自单次命令返回 |
+| J10 | 前端**只渲染、不推算**：不拼前缀、不取版本、不读 git | 与 [I92](../../store/I92-frontend-layer-boundary-spec.md) 一致；展示字段全部来自单次命令返回 |
 
 ---
 
@@ -52,8 +52,8 @@
 
 ### 1.3 与既有文档的关系
 
-- [I92-frontend-layer-boundary-spec](./I92-frontend-layer-boundary-spec.md)：前端「只渲染不推算」（J3 / J10）沿用其分层取向。
-- 文档形态与清单分工一律回指 [doc-naming-spec](./doc-naming-spec.md) 与 [tasklist-writing-spec](./tasklist-writing-spec.md)，本文不复述。
+- [I92-frontend-layer-boundary-spec](../../store/I92-frontend-layer-boundary-spec.md)：前端「只渲染不推算」（J3 / J10）沿用其分层取向。
+- 文档形态与清单分工一律回指 [doc-naming-spec](../../store/doc-naming-spec.md) 与 [tasklist-writing-spec](../../store/tasklist-writing-spec.md)，本文不复述。
 
 ---
 

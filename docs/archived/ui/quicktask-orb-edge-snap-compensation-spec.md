@@ -3,8 +3,8 @@
 > 性质：轻量任务（quicktask）。单议题：删除渲染引擎驱动几何之后已失效的 `ORB_SNAP_BORDER_X = 24` 贴边补偿，并把巡检的「视觉框」修正为球体实际占位（窗口四周各内缩 `ORB_CHROME_INSET`）。
 > 状态：已完成。
 > 日期：2026-12-02。
-> 依据：[doc-naming-spec](./doc-naming-spec.md) §7、[crate-architecture](./crate-architecture.md)；历史成因见 [DEVLOG](../DEVLOG.md)（`ORB_SNAP_BORDER_X` 条目）。
-> 关联：[quicktask-low-risk-crate-cleanup-spec](./quicktask-low-risk-crate-cleanup-spec.md)（同属「无引用常量 / 冗余抽象清理」方向，本文只处理 Orb 贴边一处）。
+> 依据：[doc-naming-spec](../../store/doc-naming-spec.md) §7、[crate-architecture](../../store/crate-architecture.md)；历史成因见 [DEVLOG](../../DEVLOG.md)（`ORB_SNAP_BORDER_X` 条目）。
+> 关联：[quicktask-low-risk-crate-cleanup-spec](../infra/quicktask-low-risk-crate-cleanup-spec.md)（同属「无引用常量 / 冗余抽象清理」方向，本文只处理 Orb 贴边一处）。
 
 ---
 

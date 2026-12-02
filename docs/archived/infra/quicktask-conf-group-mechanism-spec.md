@@ -2,7 +2,7 @@
 
 > 性质：轻量任务（quicktask）。单议题：`assistant-config` 配置组的机制层把「锁纪律、总量上界、损坏留证、迁移判据、命令专用键、校验时机」由调用点约定收进机制层；不动构建链、不放宽关闭态与双语对齐门禁、无新增第三方依赖；源码落点 3 个目录（`crates/assistant-config/src`、`src/cmd`、`src/window`）；内联清单 14 项（13 项改动 + 1 项全量门禁；§8.2 的 2 项冒烟不在清单内、不计入完成判定）。
 > 状态：已完成（O1–O6 已落地；门禁 `cargo fmt` / `cargo test` / `contract:gen` / `typecheck` / `lint` 全绿）。
-> 依据：[doc-naming-spec](./doc-naming-spec.md) §7、[tasklist-writing-spec](./tasklist-writing-spec.md)、[I91-config-subdir-spec](./I91-config-subdir-spec.md)（配置子目录，已实施）、[I27-ext-data-store-spec](./I27-ext-data-store-spec.md) §13（`MAX_BYTES` / `lock_group` 的设计来源）、[crate-architecture](./crate-architecture.md)。
+> 依据：[doc-naming-spec](../../store/doc-naming-spec.md) §7、[tasklist-writing-spec](../../store/tasklist-writing-spec.md)、[I91-config-subdir-spec](./I91-config-subdir-spec.md)（配置子目录，已实施）、[I27-ext-data-store-spec](../../store/I27-ext-data-store-spec.md) §13（`MAX_BYTES` / `lock_group` 的设计来源）、[crate-architecture](../../store/crate-architecture.md)。
 
 ---
 
@@ -199,7 +199,7 @@ K9–K12 与 K2 并发时是「读-改-写」对「读-改-写」的竞争：两
 
 ## 8 验收口径
 
-分两档：门禁只收**可复现**的判据（任何一次 `cargo test` 都能给出同一结论）；不可复现的手工项一律降为冒烟，不计入完成判定。依据：[tasklist-writing-spec](./tasklist-writing-spec.md) §3.2 要求完成判据可观察，门禁额外要求可复现。
+分两档：门禁只收**可复现**的判据（任何一次 `cargo test` 都能给出同一结论）；不可复现的手工项一律降为冒烟，不计入完成判定。依据：[tasklist-writing-spec](../../store/tasklist-writing-spec.md) §3.2 要求完成判据可观察，门禁额外要求可复现。
 
 ### 8.1 门禁（自动化）
 

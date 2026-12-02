@@ -503,7 +503,7 @@ OpenBitFun ┌ 用户模式 ┐ → Allow | 问人 | 拒绝
 
 对审批链而言意义只有一句：**AI 裁决的安全下限，由它底下那一层决定。** codex 的双向裁决之所以能成立，是因为底下有 L4；把同一形态搬到只有 L2/L3 的环境里，AI 就从「第二道闸」变成「唯一一道闸」。openhuman 的 `Local` 后端在没有可用 OS jail 时静默替换成 `NoopBackend`，正是这个风险的实例——**枚举值解析成功，不等于边界已经建立。**
 
-四层模型的完整证据、各项目的 L4 / L3 / L2 实现细节、三种降级语义、事后违规观测（四个项目均无运行时文件系统监控），见 [agent-sandbox-reference-analysis.md](../store/agent-sandbox-reference-analysis.md) §5.4。
+四层模型的完整证据、各项目的 L4 / L3 / L2 实现细节、三种降级语义、事后违规观测（四个项目均无运行时文件系统监控），见 agent-sandbox-reference-analysis（已归档）§5.4。
 
 ---
 
@@ -551,7 +551,7 @@ OpenBitFun ┌ 用户模式 ┐ → Allow | 问人 | 拒绝
 
 5. **「多问一次」的成本没有度量**。goose 的 `smart_approve` 目标是降打扰，但代码里没有「本次会话减少了多少次确认」的指标；codex 有 `GuardianV2Event::FastDecision` 之类的埋点，但没有「用户因 AI 审批而多点了几次」的统计。**打扰量是这个机制唯一的收益指标，却普遍没有被测量**。
 
-6. **沙箱不可用时的降级语义没有统一**。codex 会发启动警告（bwrap 缺失 / 无 user namespace / WSL1 不支持），并在策略不兼容时直接拒绝启用；openhuman 的 `Local` 则静默替换成 `NoopBackend`，只把句柄状态从 `Ready` 改成 `Inactive`。两者都不 fail-open，但**「谁知道边界没了」这件事差别很大**：一个是启动期可见的告警，一个是需要调用方主动读取状态字段才能发现。openhuman 的 `sandbox/README.md` 因此写下「Do not treat a resolved `SandboxBackendKind` as a security boundary on its own」——这句话既是它自己的免责声明，也概括了三个有沙箱项目共同的问题。详见 [agent-sandbox-reference-analysis.md](../store/agent-sandbox-reference-analysis.md) §5.4。
+6. **沙箱不可用时的降级语义没有统一**。codex 会发启动警告（bwrap 缺失 / 无 user namespace / WSL1 不支持），并在策略不兼容时直接拒绝启用；openhuman 的 `Local` 则静默替换成 `NoopBackend`，只把句柄状态从 `Ready` 改成 `Inactive`。两者都不 fail-open，但**「谁知道边界没了」这件事差别很大**：一个是启动期可见的告警，一个是需要调用方主动读取状态字段才能发现。openhuman 的 `sandbox/README.md` 因此写下「Do not treat a resolved `SandboxBackendKind` as a security boundary on its own」——这句话既是它自己的免责声明，也概括了三个有沙箱项目共同的问题。详见 agent-sandbox-reference-analysis（已归档）§5.4。
 
 ---
 
@@ -573,7 +573,7 @@ OpenBitFun ┌ 用户模式 ┐ → Allow | 问人 | 拒绝
 | codex 结果分类 | `codex/codex-rs/ext/guardian-reviewer/src/outcome.rs` |
 | codex 评审截止时间 | `codex/codex-rs/ext/guardian-reviewer/src/deadline.rs` |
 | codex 上下文预算 | `codex/codex-rs/guardian-context/src/` |
-| 沙箱与操作范围检测（四层模型、各项目实现、降级语义） | `docs/store/agent-sandbox-reference-analysis.md` §5.4 |
+| 沙箱与操作范围检测（四层模型、各项目实现、降级语义） | agent-sandbox-reference-analysis（已归档）§5.4 |
 | openhuman 访问预设 | `openhuman/crates/openhuman-embed/src/harness/access.rs` |
 | openhuman 门决策类型 | `openhuman/crates/openhuman-core/src/security/policy/types.rs` |
 | openhuman 策略说明 | `openhuman/crates/openhuman-core/src/security/policy/README.md` |

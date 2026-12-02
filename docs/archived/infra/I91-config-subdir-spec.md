@@ -5,7 +5,7 @@
 | 状态 | 设计规格（B1–B6 已实施，A1–A5 通过；A6 待手工核对） |
 | 日期 | 2026-11-30 |
 | 类型 | 目录模型变更 + 配置组落点 + 受管登记表 + 冗余测试简化 |
-| 依据 | [test-lifecycle-spec](./test-lifecycle-spec.md)、[tasklist-writing-spec](./tasklist-writing-spec.md)、[doc-naming-spec](./doc-naming-spec.md)、[ARCHITECTURE](../ARCHITECTURE.md) |
+| 依据 | [test-lifecycle-spec](../../store/test-lifecycle-spec.md)、[tasklist-writing-spec](../../store/tasklist-writing-spec.md)、[doc-naming-spec](../../store/doc-naming-spec.md)、[ARCHITECTURE](../../ARCHITECTURE.md) |
 | 关联 | I84-managed-root-config-base-spec（已归档，三基根模型）、I27-ext-data-store-spec（扩展配置草案，本次同步 §3.6 / N16）、I79-storage-entry-stats-mode-spec（已归档）、I81-storage-entry-open-dir-spec（已归档）、I85-storage-entry-manage-dialog-spec（已归档） |
 | 一句话 | 配置基根下**统一**收拢一层 `config/` 子目录，`E15`/`E17`/`E18` 与未来的扩展配置一律落 `<配置基根>/config/<FILE_NAME>`；Windows/macOS 上配置基根与数据基根同值，因此实际落点是 `<app_data_dir>/config/`，使配置文件不再与 `attachments/`、`assistant.db` 等业务数据混在数据基根首层 |
 
@@ -179,7 +179,7 @@ pub const OWNER_DECLARED_SEGMENTS: &[&str] = &[CONF_SUBDIR];
 
 ## 5 测试简化与补强
 
-判据来自 [test-lifecycle-spec](./test-lifecycle-spec.md)：只保留「独立事实」「未被别处守住的约束」「真实装配路径」三类；删除同义反复、自我印证、零强度与锁旧形状的断言。
+判据来自 [test-lifecycle-spec](../../store/test-lifecycle-spec.md)：只保留「独立事实」「未被别处守住的约束」「真实装配路径」三类；删除同义反复、自我印证、零强度与锁旧形状的断言。
 
 ### 5.1 删除（冗余）
 
@@ -216,7 +216,7 @@ pub const OWNER_DECLARED_SEGMENTS: &[&str] = &[CONF_SUBDIR];
 | D2 | `docs/store/I27-ext-data-store-spec.md` | 反转 §3.6 的「不开子目录」决策与 §12 `N16`：`E20` 落 `<配置基根>/config/extensions.json`，`segments = [CONF_SUBDIR, FILE_NAME]`、`key = config/extensions.json`、`OWNER_DECLARED_SEGMENTS` 含 `CONF_SUBDIR`；同步 §1 `D1`、§2 事实表、§3.1 分工表、§3.2 文件形态、§5.2 登记行、§5.4 `lexicon` 行、`INV8`、`R1`、验收清单 |
 | D3 | `docs/CODE-INDEX.md` | `npm run docs:index -- --summary` 重生成 |
 
-> 两个规格不得并存冲突（[tasklist-writing-spec](./tasklist-writing-spec.md) §2.4）：I27 的 §3.6 / `N16` 必须在本批同步改为「统一 `config/` 子目录」，不得保留「配置基根无子目录」的旧结论。
+> 两个规格不得并存冲突（[tasklist-writing-spec](../../store/tasklist-writing-spec.md) §2.4）：I27 的 §3.6 / `N16` 必须在本批同步改为「统一 `config/` 子目录」，不得保留「配置基根无子目录」的旧结论。
 
 ---
 

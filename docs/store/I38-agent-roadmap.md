@@ -19,7 +19,7 @@
 1. 本文：阶段、状态、门禁。
 2. 当前阶段的 spec（见 §4 文档地图）。
 3. 决策记录：I18 design（工具架构）、I36 design（已归档，运行时）。
-4. 专项：`OSCALLDESIGN.md`（Shell 洋葱）、I18b（ToolBox 桥接）、I30（已归档，toolcall 剥离）、I31（已归档，阶段一工具框架）。
+4. 专项：OSCALLDESIGN（已归档，Shell 洋葱）、I18b（ToolBox 桥接）、I30（已归档，toolcall 剥离）、I31（已归档，阶段一工具框架）。
 
 ---
 
@@ -162,7 +162,7 @@ P8.1 规格已留档但**暂缓接入**（可选备选，见本表末行）；P8
 | toolcall 从 chat 剥离 | I30（已归档） | 阶段一 A 段 |
 | 阶段一工具框架 | I31（已归档） | 阶段一 |
 | ToolBox 桥接 | I18b（已归档） | 专项规格 |
-| Shell 洋葱模型 | [OSCALLDESIGN](../designed/OSCALLDESIGN.md) | 专项设计 |
+| Shell 洋葱模型 | OSCALLDESIGN（已归档） | 专项设计 |
 
 本表只回答「谁管什么」，**不写进度**（阶段级进度见 §2，任务级勾选见各 tasklist）；各文档内部 Step / T / C 编号的勾选由该文档自身维护，属规格内部条目，不是阶段状态。
 

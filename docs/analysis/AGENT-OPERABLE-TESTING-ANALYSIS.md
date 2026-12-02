@@ -463,7 +463,7 @@
 |---|---|---|---|---|
 | 1 | 构造入口的参数化形态 | **deps 结构体**，而非环境变量 | 环境变量在 11 个 `resolve()` 调用点不可靠：任何一处未读环境变量就回到真实目录；结构体是编译期可见的单点 | **部分落地**：入口已改为 `run(clock, dirs)` 两参数，尚未收成单一 deps 结构体 |
 | 2 | `AppDirs` 的持有形态 | **managed state** | 与 M7.10 的 `VaultRepo` 同型：唯一持有者 + 从 state 取用，消解分散解析 | **未落地**：`cmd/` 层仍有 11 处 `resolve()`，说明未从 state 取用 |
-| 3 | 命令表的真源位置 | **Rust 常量表**，前端与判据从它派生 | 代码生成在 N=1 时负收益（`FEATURE-OPTIONAL-BINARY-ANALYSIS.md` 已述）；常量表可被 `include!` 与文本解析同时消费 | **部分落地**：真源已在 `tests/support/command_source.rs` 并派生 `commands.contract.ts`，但位置仍在测试支撑目录，运行期不可见 |
+| 3 | 命令表的真源位置 | **Rust 常量表**，前端与判据从它派生 | 代码生成在 N=1 时负收益（FEATURE-OPTIONAL-BINARY-ANALYSIS（已归档）已述）；常量表可被 `include!` 与文本解析同时消费 | **部分落地**：真源已在 `tests/support/command_source.rs` 并派生 `commands.contract.ts`，但位置仍在测试支撑目录，运行期不可见 |
 | 4 | 静默信号的口径 | **状态推导**（turn + 审批 + 同步三计数），而非「无事件 N 秒」 | 后者在任何有负载的机器上不可判定，等价于 sleep（§5.2） | **未落地**：审批计数已有、turn/会话可按会话判定但无枚举、同步计数缺失；缺聚合投影（§2.4） |
 | 5 | 测试面的隔离单位 | **feature（`dev-hooks`）**，而非 `debug_assertions` | 需要在 release 构建上验证「零残留」，而 debug 构建本身也可能被分发；feature 让两种构建都可生成、都可断言 | **未落地**：feature 未建立 |
 | 6 | 取证产物落点 | **`local/logs/<run-id>/`** | 与既有日志、崩溃转储同根（`AppDirs::logs()`），不污染数据根，不进入漫游 | **部分落地**：三段产物已有且落点都挂在 `AppDirs` / `CaptureBackend` 缝上，注入 `AppDirs` 即可把 `local` 基根指到 run 目录；缺 run-id 分层（日志单文件轮转会跨启动覆盖） |

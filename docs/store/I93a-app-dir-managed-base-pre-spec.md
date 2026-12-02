@@ -5,7 +5,7 @@
 | 状态 | 设计规格（待实施；OQ1–OQ4 未闭） |
 | 日期 | 2026-12-01 |
 | 类型 | 目录模型变更（第四基根 + 第三 scope 观测面） |
-| 依据 | [I93-local-model-embedded-spec](./I93-local-model-embedded-spec.md)（本文件是其前置，消费方准入策略见其 §5.4）、[I91-config-subdir-spec](./I91-config-subdir-spec.md)（`layer` 词表与登记表 `segments` 的范式）、[doc-naming-spec](./doc-naming-spec.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
+| 依据 | [I93-local-model-embedded-spec](./I93-local-model-embedded-spec.md)（本文件是其前置，消费方准入策略见其 §5.4）、I91-config-subdir-spec（已归档，`layer` 词表与登记表 `segments` 的范式）、[doc-naming-spec](./doc-naming-spec.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
 | 关联 | I84-managed-root-config-base-spec（已归档，三基根模型与 `RootScope` 的来历）、I61 / I67 / I79 / I81（存储条目、对账、采样档、可开目录，均已归档）、I85-storage-entry-manage-dialog-spec（已归档）、[I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md)（同阶段前置，消费方是同一批落点） |
 | 一句话 | 把「应用自身所在目录」提升为第四个受管基根 `RootScope::Portable`，根固定为 `<exe 目录>/data`，让大件用户产物（模型权重）落在应用旁边而不是系统盘。本文只定「这个基根在哪、怎么观测」；**要不要往里写**属消费方策略，不在本文判定。 |
 
@@ -297,7 +297,7 @@ RootScope::Portable => self.portable.as_ref()
 |---|---|
 | 消费方（模型落点、分区条目、设置页） | [I93-local-model-embedded-spec](./I93-local-model-embedded-spec.md) |
 | 磁盘余量事实（同阶段前置） | [I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md) |
-| 配置子目录与 `layer` 词表 | [I91-config-subdir-spec](./I91-config-subdir-spec.md) |
+| 配置子目录与 `layer` 词表 | I91-config-subdir-spec（已归档） |
 | 三基根模型（本文在其上增第四根） | I84-managed-root-config-base-spec（已归档） |
 | 存储盘点与对账口径 | I61 / I67 / I79 / I81（已归档） |
 | 文档命名与编号 | [doc-naming-spec](./doc-naming-spec.md) |

@@ -5,7 +5,7 @@
 | 状态 | 设计规格（已实施） |
 | 日期 | 2026-11-29 |
 | 类型 | 编排模板 schema 升版 + 节点级配置（协议 / 装配链路 / 前端 UI）+ 模板生命周期管理与其界面（列表容错 / 删除 / 工具栏入口 + 管理弹窗） |
-| 依据 | [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（拆分判据，§15 只引用不复述）、[doc-naming-spec](./doc-naming-spec.md)、[tasklist-writing-spec](./tasklist-writing-spec.md)、[ARCHITECTURE](../ARCHITECTURE.md) |
+| 依据 | [CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)（拆分判据，§15 只引用不复述）、[doc-naming-spec](../../store/doc-naming-spec.md)、[tasklist-writing-spec](../../store/tasklist-writing-spec.md)、[ARCHITECTURE](../../ARCHITECTURE.md) |
 | 关联 | I69a-agent-orchestration-base-spec（已归档）、I69b-agent-orchestration-contract-spec（已归档）、I69f-agent-orchestration-tool-assembly-spec（已归档）、I38h-workspace-spec（已归档）、I70-approval-granularity-spec（已归档）、I38d-agent-frontend-modes-spec（已归档） |
 | 一句话 | 把编排的 `turn` 节点从「一句话 + 模式/供应商/模型」扩成「可选地收紧工具装配、指定自己的会话、由该会话携带工作区」，模板 schema 由 1 升到 2；旧模板不迁移，但补齐列表容错、删除与一个可打开 / 可删除的模板管理界面，使拒载不等于数据锁死 |
 
@@ -295,7 +295,7 @@
 
 ## 15 代码结构（扁平度与文件长度）
 
-本波要在 `OrchestrationPage.tsx`（约 1100 行、八类变化原因，N23）与 `TemplateStore` 上落功能，两者都处在「职责数先于行数」的审查档上。本节不新立拆分判据，只把 [CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) 的判据落到本波的具体落点：哪些先抽、抽成什么、哪些不许动、提交怎么分。
+本波要在 `OrchestrationPage.tsx`（约 1100 行、八类变化原因，N23）与 `TemplateStore` 上落功能，两者都处在「职责数先于行数」的审查档上。本节不新立拆分判据，只把 [CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md) 的判据落到本波的具体落点：哪些先抽、抽成什么、哪些不许动、提交怎么分。
 
 | 编号 | 约定 |
 |---|---|

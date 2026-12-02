@@ -3,7 +3,7 @@
 - 状态：已执行
 - 日期：2026-11-30
 - 规格：[I90-agent-orchestration-node-config-spec](./I90-agent-orchestration-node-config-spec.md)
-- 适用：[tasklist-writing-spec](./tasklist-writing-spec.md)
+- 适用：[tasklist-writing-spec](../../store/tasklist-writing-spec.md)
 
 批次依赖：R0 → R1 → R2 → R3 → R4 → R5，单向，不可同批合入（规格 §16 O0–O4、§1 J18）。R0 内部先 R0a 后 R0b；R3 先于 R4（规格 §16 O4）。
 

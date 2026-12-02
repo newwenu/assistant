@@ -140,7 +140,7 @@
 
 1. `src-tauri/tauri.conf.json` 的 `bundle` 段只有 `active` / `targets` / `category` / `copyright` / `icon`，**无 `externalBin`、无 `resources`**——sidecar 从未被使用过。
 2. 「不引入外部服务」是既有约束：[ARCHITECTURE](../ARCHITECTURE.md) §2 的技术栈表与 [KB-RAG-REFERENCE-ANALYSIS](./KB-RAG-REFERENCE-ANALYSIS.md) §1 已把「独立向量库进程」「外挂向量服务」列为与单进程形态冲突。
-3. 产物切换属 package 级能力：[FEATURE-OPTIONAL-BINARY-ANALYSIS](./FEATURE-OPTIONAL-BINARY-ANALYSIS.md) `D3` / `D3'` 已判定「特性 id 无法安全切换可执行文件产物」，多产物只能升级为独立 package。
+3. 产物切换属 package 级能力：FEATURE-OPTIONAL-BINARY-ANALYSIS（已归档）`D3` / `D3'` 已判定「特性 id 无法安全切换可执行文件产物」，多产物只能升级为独立 package。
 
 **判定**：D3 与特性体系**直接冲突**，不是「多一个开关」。
 
@@ -239,7 +239,7 @@
 |---|---|---|
 | [KB-RAG-REFERENCE-ANALYSIS](./KB-RAG-REFERENCE-ANALYSIS.md) | 引用 `F2`（`sqlite-vec` + `bundled-sqlcipher`）、`R4`（外挂向量服务冲突）、`N8`（检索基建空白） | `N8` 仍成立：全仓仍无 `sqlite-vec` / `tantivy` / `fastembed`；主库仍是 `bundled-sqlcipher` |
 | [MODEL-LEVEL-ORCHESTRATION-ANALYSIS](./MODEL-LEVEL-ORCHESTRATION-ANALYSIS.md) | 引用命题 3（适配器最小面可被非 turn 执行体调用）、命题 10（伴生键必须独立） | 无变化；本文补充「最小面不含 embeddings」这一事实（`N1`） |
-| [FEATURE-OPTIONAL-BINARY-ANALYSIS](./FEATURE-OPTIONAL-BINARY-ANALYSIS.md) | 引用 `D3` / `D3'`（产物切换只能靠独立 package） | 门控机制本身已由 [feature-gating-spec](../store/feature-gating-spec.md) 定型；本文只引用规格，不引用该文的旧数值 |
+| FEATURE-OPTIONAL-BINARY-ANALYSIS（已归档） | 引用 `D3` / `D3'`（产物切换只能靠独立 package） | 门控机制本身已由 [feature-gating-spec](../store/feature-gating-spec.md) 定型；本文只引用规格，不引用该文的旧数值 |
 
 ---
 

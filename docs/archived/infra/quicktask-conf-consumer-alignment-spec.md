@@ -2,7 +2,7 @@
 
 > 性质：轻量任务（quicktask）。单议题：让配置的**使用方**与机制层已有语义（`need_write`、单次读盘、读取失败留痕）对齐；不动构建链、不放宽关闭态与双语对齐门禁、无新增第三方依赖；源码落点 3 个目录（`src-tauri/src/cmd`、`src-tauri/src/window`、`src-tauri/src/screenshot`）；内联清单 11 项（10 项改动 + 1 项全量门禁）。
 > 状态：已完成（A1、B1、C1 已落地；门禁 `cargo fmt` / `cargo test` / `contract:gen` / `typecheck` / `lint` 全绿）。
-> 依据：[doc-naming-spec](./doc-naming-spec.md) §7、[tasklist-writing-spec](./tasklist-writing-spec.md)、[quicktask-conf-group-mechanism-spec](./quicktask-conf-group-mechanism-spec.md)（机制层，已完成）、[I91-config-subdir-spec](./I91-config-subdir-spec.md)（配置子目录，已实施）。
+> 依据：[doc-naming-spec](../../store/doc-naming-spec.md) §7、[tasklist-writing-spec](../../store/tasklist-writing-spec.md)、[quicktask-conf-group-mechanism-spec](./quicktask-conf-group-mechanism-spec.md)（机制层，已完成）、[I91-config-subdir-spec](./I91-config-subdir-spec.md)（配置子目录，已实施）。
 
 ---
 

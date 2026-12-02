@@ -6,7 +6,7 @@
 | 日期 | 2026-12-01 |
 | 类型 | **可选特性**（`local_model` feature：前端 `src/features/local_model/` + 可选 crate `assistant-local-model` + 特性插件 + 受管分区 + 外部根登记表 + 设置页 + 工具页 + **聊天接入** + 验收） |
 | 依据 | [local-model-embedded-analysis](../analysis/local-model-embedded-analysis.md)（拓扑、后端选型、排除项的核对结论）、[feature-gating-spec](./feature-gating-spec.md)（§7.1 新增特性 11 步、`R5` 用 `dep:`、`R6` cfg 只落两处、`R18` 只禁止**纯前端**工具占 feature）、[doc-naming-spec](./doc-naming-spec.md)、[dom-identifier-spec](./dom-identifier-spec.md)、[tasklist-writing-spec](./tasklist-writing-spec.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
-| 关联 | [ARCHITECTURE](../ARCHITECTURE.md)、[crate-architecture](./crate-architecture.md)、[I88-notes-tool-spec](./I88-notes-tool-spec.md)（特性工具 + 特性 crate + 自述分区的结构范本）、[I91-config-subdir-spec](./I91-config-subdir-spec.md)（配置组落点）、[I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md)（前置：`<root>` 的第四基根只提供位置，不含准入与回退）、[I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md)（前置：可用空间事实）、[I93c-unmanaged-root-pre-spec](./I93c-unmanaged-root-pre-spec.md)（前置：不受管根与只读引用）、[I93d-local-model-storage-spec](./I93d-local-model-storage-spec.md)（子规格：位置选择、目录布局、文件层、存储分区、存储类命令与 DTO）、KB-RAG-REFERENCE-ANALYSIS（已归档，向量检索被单进程约束排除的结论来源）、MODEL-LEVEL-ORCHESTRATION-ANALYSIS（已归档，伴生通道形态，本版不用）、`src/features/__tests__/coreBoundary.test.ts`（新增特性改动 core 文件数的机器化清单） |
+| 关联 | [ARCHITECTURE](../ARCHITECTURE.md)、[crate-architecture](./crate-architecture.md)、[I88-notes-tool-spec](./I88-notes-tool-spec.md)（特性工具 + 特性 crate + 自述分区的结构范本）、I91-config-subdir-spec（已归档，配置组落点）、[I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md)（前置：`<root>` 的第四基根只提供位置，不含准入与回退）、[I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md)（前置：可用空间事实）、[I93c-unmanaged-root-pre-spec](./I93c-unmanaged-root-pre-spec.md)（前置：不受管根与只读引用）、[I93d-local-model-storage-spec](./I93d-local-model-storage-spec.md)（子规格：位置选择、目录布局、文件层、存储分区、存储类命令与 DTO）、KB-RAG-REFERENCE-ANALYSIS（已归档，向量检索被单进程约束排除的结论来源）、MODEL-LEVEL-ORCHESTRATION-ANALYSIS（已归档，伴生通道形态，本版不用）、`src/features/__tests__/coreBoundary.test.ts`（新增特性改动 core 文件数的机器化清单） |
 | 一句话 | 本地模型是**可选特性**（`local_model` feature，`default: false`）：进程内静态链接 llama.cpp（CPU 地板 + macOS Metal / Windows·Linux Vulkan），模型有两类来源——**受管**（用户自备 GGUF 导入 `local-models/`）与**不受管**（用户登记的外部目录，只读就地使用）；设置页与工具页经**特性自有十三条命令 + 一条流式事件**使用，聊天则经**既有 `chat_*` 命令**（宿主注入适配器，`provider_id` 用保留字面量 `local-model`）；不注册 Provider、不写 `providers` 表、不起 sidecar、不发网络请求、不做向量检索 |
 
 本文只做三件事：把分析文档的判定**落到可执行的接口与文件落点**、把「隐私不出进程」拆成**可断言的不变量**、把装配与门禁**逐项对齐 feature-gating 的 11 步**。历史文档与参考项目只提供结论，不提供设计。
@@ -915,7 +915,7 @@ DOM 标识（`dom-identifier-spec`）：
 | crate 分层与依赖方向 | [crate-architecture](./crate-architecture.md) |
 | 聊天内核端口与适配器注入（`TurnInput.adapter` 由宿主构造、内核只消费） | [I36b-agent-kernel-conformance-spec](./I36b-agent-kernel-conformance-spec.md) |
 | 特性工具 + 特性 crate + 自述分区的完整范本 | [I88-notes-tool-spec](./I88-notes-tool-spec.md) |
-| 配置组落点与子目录 | [I91-config-subdir-spec](./I91-config-subdir-spec.md) |
+| 配置组落点与子目录 | I91-config-subdir-spec（已归档） |
 | `<root>` 的第四基根（便携根）：只给位置，不含准入与回退 | [I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md) |
 | 磁盘可用空间事实 | [I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md) |
 | 不受管根与只读引用 | [I93c-unmanaged-root-pre-spec](./I93c-unmanaged-root-pre-spec.md) |

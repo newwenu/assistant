@@ -8,15 +8,15 @@
 
 | 域 | 内容 | 文件数 |
 |---|---|---|
-| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器、工具临时区所有者、后台任务关闭记录、编排层 P18、用户拒绝审批提示、编排分析与术语词表、任务资源管理分析、审批策略配置分析 | 101 |
+| [agent/](./agent/) | Agent 运行时、工具框架与 MCP、Agent Loop、审批、压缩与节点布局、身份与能力事实、运行时审计、沙箱与代码规模审计、Turn 观测面、长行读取与超级工具、工具三阶段状态、审批粒度与卡片决策化、沙箱执行层阶段规格、路径引用体系、审批恢复执行态、资源监视器、工具临时区所有者、后台任务关闭记录、编排层 P18、用户拒绝审批提示、编排分析与术语词表、任务资源管理分析、审批策略配置分析、编排节点配置、参考项目沙盒分析 | 104 |
 | [vault/](./vault/) | 密码箱：密钥体系、条目加密、同步、审计、生物识别、恢复与 IPC 契约、审计摄取 | 39 |
 | [chat/](./chat/) | 对话与消息链路：服务拆分、流事件、历史、分支、重试、附件/多模态、截图提问、Token Usage、对话视图区域化与滚动 | 36 |
-| [ui/](./ui/) | Orb、主窗口与 mini 模式、设置系统、i18n、Mascot、时钟与布局、观测画布与存储管理器、Provider 设置页、存储条目统计/目录/管理弹窗、Orb 引擎几何、派生缓存整目录清空、Agent 画布渲染分析、画布停靠坞、编排拖放与启动 | 58 |
-| [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没、启动分层、可选功能二进制编译、串口调试特性、受管目录配置基根、应用启动分析、可切分性优化、一致性门禁消除、crate 边界优化、测试套件整改 | 58 |
+| [ui/](./ui/) | Orb、主窗口与 mini 模式、设置系统、i18n、Mascot、时钟与布局、观测画布与存储管理器、Provider 设置页、存储条目统计/目录/管理弹窗、Orb 引擎几何、派生缓存整目录清空、Agent 画布渲染分析、画布停靠坞、编排拖放与启动、CSS 颜色变量统一、Orb 贴边补偿移除 | 60 |
+| [infra/](./infra/) | 编译与依赖、crate 架构、DTO 与协议、配置归属、命令层、日志、应用目录、拆分规划、横切分析、错误吞没、启动分层、可选功能二进制编译、串口调试特性、受管目录配置基根、应用启动分析、可切分性优化、一致性门禁消除、crate 边界优化、测试套件整改、配置子目录、开发构建追溯、配置组机制与使用方对齐、低风险 crate 清理、依赖与可选二进制分析、OS 调用设计 | 68 |
 
 ## 文档清单
 
-### agent/ (101)
+### agent/ (104)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -121,6 +121,9 @@
 | [`ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md`](./agent/ORCHESTRATION-CONCEPT-SEMANTIC-TRANSFER.md) | analysis | 编排概念语义转移与用户词表（唯一出处） |
 | [`TASK-RESOURCE-MANAGER-ANALYSIS.md`](./agent/TASK-RESOURCE-MANAGER-ANALYSIS.md) | analysis | 任务资源管理器分析（观测与管理的边界） |
 | [`APPROVAL-STRATEGY-CONFIGURATION-ANALYSIS.md`](./agent/APPROVAL-STRATEGY-CONFIGURATION-ANALYSIS.md) | analysis | 审批策略配置粒度分析（现状、参考项目与可行设计候选） |
+| [`I90-agent-orchestration-node-config-spec.md`](./agent/I90-agent-orchestration-node-config-spec.md) | store | I90 — Agent 编排节点配置：工具装配、会话绑定与工作区 |
+| [`I90-agent-orchestration-node-config-tasklist.md`](./agent/I90-agent-orchestration-node-config-tasklist.md) | store | I90 编排节点配置任务清单 |
+| [`agent-sandbox-reference-analysis.md`](./agent/agent-sandbox-reference-analysis.md) | store | 参考项目沙盒实现深度分析 |
 
 ### vault/ (39)
 
@@ -207,7 +210,7 @@
 | [`I35-screenshot-qa-spec.md`](./chat/I35-screenshot-qa-spec.md) | achievement10 | I35 — 截屏提问规格（rev11 已实现；§11.3 手动验收待执行） |
 | [`I48-chat-region-layout-and-scroll-spec.md`](./chat/I48-chat-region-layout-and-scroll-spec.md) | store | I48 — 对话视图区域化与滚动意图 实施规格（S1a–S3 已实施） |
 
-### ui/ (58)
+### ui/ (60)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -269,8 +272,10 @@
 | [`I89-canvas-dock-spec.md`](./ui/I89-canvas-dock-spec.md) | store | I89 — 画布停靠坞规格（区域化停靠、面板移动与悬浮） |
 | [`quicktask-orchestration-canvas-ux-spec.md`](./ui/quicktask-orchestration-canvas-ux-spec.md) | store | quicktask — 编排画布交互体验（浮层分区与落卡） |
 | [`quicktask-orchestration-drop-and-start-spec.md`](./ui/quicktask-orchestration-drop-and-start-spec.md) | store | quicktask — 编排拖放与启动收口 |
+| [`quicktask-css-color-token-unification-spec.md`](./ui/quicktask-css-color-token-unification-spec.md) | store | CSS 颜色与变量统一 |
+| [`quicktask-orb-edge-snap-compensation-spec.md`](./ui/quicktask-orb-edge-snap-compensation-spec.md) | store | 移除 Orb 贴边补偿常量 |
 
-### infra/ (58)
+### infra/ (68)
 
 | 文档 | 原批次 | 标题 |
 |---|---|---|
@@ -332,3 +337,13 @@
 | [`I87-crate-boundary-optimization-spec.md`](./infra/I87-crate-boundary-optimization-spec.md) | store | I87 — crate 边界优化规格（P2 消环已落地、P3 暂缓冻结） |
 | [`I87-crate-boundary-optimization-tasklist.md`](./infra/I87-crate-boundary-optimization-tasklist.md) | store | I87 — crate 边界优化任务清单（暂缓 37 条维持冻结） |
 | [`test-suite-remediation-tasklist.md`](./infra/test-suite-remediation-tasklist.md) | store | 测试套件整改任务清单（唯一任务级进度表，已收口归档） |
+| [`DEPENDENCY-ANALYSIS.md`](./infra/DEPENDENCY-ANALYSIS.md) | root | 后端依赖分析与优化建议 |
+| [`FEATURE-OPTIONAL-BINARY-ANALYSIS.md`](./infra/FEATURE-OPTIONAL-BINARY-ANALYSIS.md) | analysis | 可选功能二进制编译：引入方式的合理性分析 |
+| [`OSCALLDESIGN.md`](./infra/OSCALLDESIGN.md) | designed | OS Call 设计文档 |
+| [`I91-config-subdir-spec.md`](./infra/I91-config-subdir-spec.md) | store | I91 — 配置子目录收拢：`config/` |
+| [`I91-config-subdir-tasklist.md`](./infra/I91-config-subdir-tasklist.md) | store | I91 任务清单 — 配置子目录收拢 `config/` |
+| [`I94-dev-build-traceability-spec.md`](./infra/I94-dev-build-traceability-spec.md) | store | I94 — 开发分支构建版本标记规格 |
+| [`I94-dev-build-traceability-tasklist.md`](./infra/I94-dev-build-traceability-tasklist.md) | store | I94 任务清单 — 开发分支版本标记 |
+| [`quicktask-conf-consumer-alignment-spec.md`](./infra/quicktask-conf-consumer-alignment-spec.md) | store | 配置使用方与机制层对齐 |
+| [`quicktask-conf-group-mechanism-spec.md`](./infra/quicktask-conf-group-mechanism-spec.md) | store | 配置组机制补强 |
+| [`quicktask-low-risk-crate-cleanup-spec.md`](./infra/quicktask-low-risk-crate-cleanup-spec.md) | store | 低风险 crate 结构清理 |

@@ -2,7 +2,7 @@
 
 > 性质：轻量任务（quicktask）。单议题：把 `assistant-clock` / `assistant-i18n` / `assistant-orb` / `assistant-crash` / `assistant-config` 五个低风险 crate 的结构债一次性清理，且**不改 wire 契约（DTO）与前端类型**；不动构建链、不放宽关闭态与双语对齐门禁、无新增第三方依赖；源码落点 5 个 crate 的 `src` 目录 + 1 个调用点目录（`src-tauri/src/cmd/timekeeper`）；内联清单 15 项。
 > 状态：已完成（B1–B5 已落地；五个 crate 的 `cargo test` 全绿）。
-> 依据：[doc-naming-spec](./doc-naming-spec.md) §7、[tasklist-writing-spec](./tasklist-writing-spec.md)、[crate-architecture](./crate-architecture.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md)（单一职责与去重复实现）。
+> 依据：[doc-naming-spec](../../store/doc-naming-spec.md) §7、[tasklist-writing-spec](../../store/tasklist-writing-spec.md)、[crate-architecture](../../store/crate-architecture.md)、[CODE-SPLIT-PRINCIPLE](../../principle/CODE-SPLIT-PRINCIPLE.md)（单一职责与去重复实现）。
 > 关联：[quicktask-conf-group-mechanism-spec](./quicktask-conf-group-mechanism-spec.md)（本文 `assistant-config` 三项沿用其机制层口径，不推翻既有设计）。
 
 ---
