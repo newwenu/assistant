@@ -29,7 +29,7 @@
 | D10 | `ext_id` 取前端工具 id：核心工具在 `src/tools/<id>/meta.ts` 的 `id`（由 `src/tools/framework/registry.ts` glob `../*/meta.ts` 聚合），特性工具在 `src/features/<feature>/tool/meta.ts`（经 `src/features/aggregate.ts` 注入 `setFeatureTools`）；LLM 工具与 MCP 工具不属本单元（N9） |
 | D11 | 接入是**工具自身的选择**：本规格不规定任何工具必须接入，也不承担任何工具既有存储的迁移（§7.3） |
 | D12 | **数据存储不在本设施内**：记录 / 历史 / 索引 / 日志 / 大文件 / 二进制归工具自己的特性 crate（§3.4、N20） |
-| D13 | 不进启动快照：启动期不加载任何扩展配置，只在工具读写时按需打开单个文件（§4.3） |
+| D13 | 不进启动快照：启动期不加载任何扩展配置，只在工具读写时按需打开单个文件（§4.3）。唯一豁免是「已知单条目启动点查」（§4.3 末），仅限位置声明这类装配期必须知道的事实 |
 | D14 | 不复用 `patch_conf` 命令、不复用 `amend`、不注册 `conf_side_effects`：扩展键命名归工具，不能过前端 `patchToSnakeCase`；写入口是 `ExtStore`（§6.4） |
 | D15 | **不实现 `ConfGroup`**：`ConfGroup::FILE_NAME` 是 `&'static str` 常量，与「文件名随 `ext_id` 变化」结构冲突。`ExtStore` 只复用 `load_json_config_strict` / `save_json_config_with_limit` / `atomic_write` / `recover_temp` 四个原语，因此不触发装配契约 A8、不注册 conf applier、不声明 `MAX_BYTES`（§4.6） |
 | D16 | **命名靠结构、不靠规则表**：`ext-` 前缀 + 固定后缀 `.json` + `ext_id` 字符集不含 `.` / `/` / 大写 / 空格，使平台保留名、尾点、大小写折叠、隐藏文件、路径穿越**全部不可达**，无需任何平台特定判据（§3.7） |
@@ -204,7 +204,8 @@ pub const EXT_FILE_SUFFIX: &str = ".json";
 /// 单条目文件上界（序列化后字节）。
 pub const MAX_ENTRY_BYTES: u64 = 64 * 1024;
 /// 目录级写锁键（不用 `ConfGroup::GROUP`：本条目不是配置组，§4.6）。
-pub const EXT_LOCK_KEY: &str = "ext";
+/// 私有：串行化由 `ExtStore` 自己承担，调用方不需要也不应持有这把锁。
+const EXT_LOCK_KEY: &str = "ext";
 
 /// `ext_id` → 文件名。唯一的「id 参与路径」的构造点，且是拼接而非解析。
 pub fn ext_file_name(ext_id: &str) -> String {
@@ -221,8 +222,12 @@ pub fn ext_file_name(ext_id: &str) -> String {
 pub struct ExtStore { dir: PathBuf }
 
 impl ExtStore {
-    /// 目录由调用方给（生产 = `AppDirs::managed_path_of(CoreEntry::ExtConf)`，单测 = 临时目录）。
+    /// 目录由调用方给（生产 = `AppDirs::managed_path_of(CoreEntry::ExtConf)`；单测 = 临时目录）。
     pub fn new(dir: PathBuf) -> Self;
+    /// 不依赖 `AppDirs` 的装配期点查构造器：目录固定为
+    /// `json_config::get_conf_dir()/extensions`。只走纯路径推导，不读任何配置，
+    /// 调用方无从把它换成会回指可迁移根的实现（I93e §1 约束 2 / INV24）。
+    pub fn for_default_dir() -> Result<Self, ExtConfError>;
     pub fn get(&self, ext_id: &str) -> Result<Option<Value>, ExtConfError>;
     pub fn set(&self, ext_id: &str, value: Value) -> Result<(), ExtConfError>;
     pub fn delete(&self, ext_id: &str) -> Result<bool, ExtConfError>;
@@ -235,12 +240,15 @@ impl ExtStore {
 get(ext_id):
   校验 ext_id                          # 不可信输入，先于任何磁盘访问
   path = dir.join(ext_file_name(id))
-  tmp = recover_temp(path)             # 读出并删除残留 .tmp；原语本身不写回
-  tmp 为 Some(bytes):
+  tmp = path.with_extension("tmp")
+  tmp 存在:                            # 只有慢路径进锁；无 tmp 时全程无锁（INV10）
+      _guard = lock_named(EXT_LOCK_KEY)   # 锁必须先于 recover_temp：它要删 tmp，
+                                          # 与 set 的 atomic_write 竞争同一文件
+      bytes = recover_temp(path)       # 读出并删除残留 .tmp；锁内只取一次锁
+      bytes 为 None（已被并发删掉） -> 继续按主文件读，仍持锁至本块结束
       bytes.len() > MAX_ENTRY_BYTES -> Corrupt（不写回、不落盘）
       解析失败 / 非 object -> Corrupt（不写回、不落盘）
-      _guard = lock_named(EXT_LOCK_KEY)   # 接管写回是写操作，须与 set/delete 互斥
-      atomic_write(path, bytes)           # 唯一写回点：把残留 .tmp 落成主文件
+      atomic_write(path, bytes)        # 唯一写回点：把残留 .tmp 落成主文件
       return Some(value)
   path 不存在 -> None                  # 不创建目录、不写盘
   metadata.len() > MAX_ENTRY_BYTES -> Corrupt   # 读侧一律 Corrupt，见 §4.5
@@ -268,7 +276,8 @@ delete(ext_id):
 
 其它要点：
 
-- `get` **空态不落盘**：目录不存在或文件不存在时返回 `None`，不创建目录、不写文件（不复用 `load_conf` 的「缺失即落默认值并写回」语义，§4.6）。**唯一写盘点**是「存在残留 `.tmp` 时的接管写回」（§4.2 上文），且该路径持 `lock_named`。
+- `get` **空态不落盘**：目录不存在或文件不存在时返回 `None`，不创建目录、不写文件（不复用 `load_conf` 的「缺失即落默认值并写回」语义，§4.6）。**唯一写盘点**是「存在残留 `.tmp` 时的接管写回」（§4.2 上文），且该路径的锁在 `recover_temp` **之前**取得。
+- 锁必须包住 `recover_temp`，不能只包住写回：`recover_temp` 会**删除** `.tmp`，而 `set` 的 `atomic_write` 正在同一个 `.tmp` 上 `create → rename`。只在写回前取锁时，并发 `get` 会在锁外读到半截字节（误判 `Corrupt`）并把 `set` 的临时文件删掉，使一次成功写入变成 `ENOENT`。代价是「有 `.tmp`」这一慢路径全程持锁；**无 `.tmp` 的常规读路径仍然无锁**（INV10）。
 - `set` 只在成功时写盘；失败（校验 / 限额 / IO）不留半写文件（`atomic_write` 保证）。
 - 锁粒度是「一个目录一把锁」：`lock_named(EXT_LOCK_KEY)`。不做 per-ext 锁——`lock_named` 的键是 `&'static str`，per-ext 键需要把动态 `String` `Box::leak` 到 `'static`，那是无界内存泄漏；而写入时机是用户点保存、单文件 ≤64 KiB，争用可忽略（OQ2 已关闭）。
 - 目录级锁不影响 O(1)：锁是**互斥**成本，不是 I/O 复杂度；`set` 仍只碰一个文件（INV15）。
@@ -283,6 +292,16 @@ delete(ext_id):
 3. 少一处启动失败面。
 
 A′ 让这一条更彻底：启动期连「遍历目录」都不做——不需要知道有哪些扩展存在（N15）。
+
+**豁免：已知单条目启动点查**（唯一豁免，[I93e](./I93e-custom-root-spec.md) §2.4）。某些扩展的**位置声明**必须在装配期就知道（否则「模型放在哪」只能靠猜或回退默认），因此允许在装配期对**一个已知 `ext_id`** 做一次点查。全部条件：
+
+1. 只读**一个**已知条目，不枚举目录、不感知其它扩展存在；
+2. 单文件 ≤ 64 KiB，一次 `recover_temp` + 一次读；
+3. 不写盘（除 `get` 接管残留 `.tmp` 的既有路径外）；
+4. 任何失败（缺失 / 损坏 / 非对象 / 超限）按「未声明」降级，**不**进入启动失败面，也不覆盖用户文件（§4.4 的 `Strict` 在该点查路径上降级为「忽略」）；
+5. 除该声明外，其它任何扩展配置**不得**在装配期读取；新增需求必须回到本节修订。
+
+判据：豁免是「**位置声明**」这一语义专属的，不是「装配期可以随便读扩展配置」。一个扩展若既在装配期读声明、又在装配期读业务配置，即违反本条。
 
 ### 4.4 为什么 `Strict`（损坏不写回）
 
@@ -334,9 +353,9 @@ save_json_config_with_limit(path, …)    # 序列化 + 上界 + atomic_write
 atomic_write(path, bytes)               # .tmp + rename
 ```
 
-`conf_lock::lock_named(EXT_LOCK_KEY)` 提供目录级写锁（§13.2）。
+`conf_lock::lock_named(EXT_LOCK_KEY)` 提供目录级写锁（§13.2）。锁键是**模块私有**常量：串行化由 `ExtStore` 自己承担，外部拿不到这把锁，也就不可能把「写 + 读回」包进同键锁区间而重入（`lock_named` 不可重入）。
 
-复杂度小结（D17 / INV15）：`get` 1 次 `recover_temp` 探测 + 1 次 `metadata` + 1 次读（仅接管残留 `.tmp` 时多 1 次写）；`set` 1 次写；`delete` 2 次 `remove_file`。三者都不遍历目录，**与已接入扩展数无关**。唯一的 O(N) 是统计（§5.5），且只发生在存储页刷新时。
+复杂度小结（D17 / INV15）：`get` 1 次 `.tmp` 存在性探测 + 1 次 `metadata` + 1 次读（仅接管残留 `.tmp` 时多 1 次读 + 1 次写，且该分支持锁）；`set` 1 次写；`delete` 2 次 `remove_file`。三者都不遍历目录，**与已接入扩展数无关**。唯一的 O(N) 是统计（§5.5），且只发生在存储页刷新时。
 
 ### 4.7 错误与 wire 映射
 
@@ -668,7 +687,7 @@ function mergeDefaults<T extends JsonObject>(defaults: T, stored: unknown): T {
 | INV7 | 限额硬拒绝：单条目序列化后 > 64 KiB 直接拒绝，**不截断、不部分写**（D8） |
 | INV8 | 登记一致：`CoreEntry::ALL` 含 `ExtConf`；`MANAGED_ROOTS` 含 `E20` 且 `key == "config/extensions"`；`EXPECTED_ENTRY_COUNT == 14`；`OWNER_DECLARED_SEGMENTS` 不变；登记表自检（V19）通过 |
 | INV9 | 非目标封闭：不在本单元提供记录 / 历史 / 索引 / 日志 / 大文件 / 二进制存储（§3.4 / N20） |
-| INV10 | 写入串行：同一进程内 `set` / `delete` / 「残留 `.tmp` 接管写回」由 `lock_named(EXT_LOCK_KEY)` 互斥；`get` 的常规读路径**不加锁**（读的是原子替换后的完整文件） |
+| INV10 | 写入串行：同一进程内 `set` / `delete` / 「残留 `.tmp` 接管」由 `lock_named(EXT_LOCK_KEY)` 互斥，且该锁**包住 `recover_temp` 的读 + 删 + 写回**；`get` 的常规读路径（无 `.tmp`）**不加锁**（读的是原子替换后的完整文件） |
 | INV11 | 不静默覆盖：条目文件损坏（解析失败 / 非对象 / 超大）时 `get` 报错且**不改写**；其它扩展条目不受影响（§3.3 / §4.4） |
 | INV12 | 启动无关：启动期不加载、不遍历任何扩展配置（D13 / §4.3） |
 | INV13 | 配置专用：`ext-<id>.json` 只承载用户偏好；数据形态一律出界（§3.4） |
@@ -754,7 +773,8 @@ pub fn lock_named(key: &'static str) -> MutexGuard<'static, ()> { /* 现有 lock
 ```
 
 - 仍然**只有一张锁登记表**（不新增第二套机制），因此不存在「两套锁同时持有」的死锁面。
-- `ExtStore` 用 `lock_named(EXT_LOCK_KEY)`（`EXT_LOCK_KEY = "ext"`）。
+- `ExtStore` 用 `lock_named(EXT_LOCK_KEY)`（`EXT_LOCK_KEY = "ext"`，模块私有，外部不可见）。
+- 持锁期间不得调用任何「解析可迁移根」的函数（`available_root()` / `target_root()`）：那会在锁内触发 `OnceLock` 首次初始化，而其闭包可能读本存储（`.tmp` 接管分支要再取同一把锁 → 同线程重入死锁；跨线程则 ABBA）。
 - 不做 per-ext 锁：键必须 `'static`，动态 `ext_id` 需要 `Box::leak`，那是无界泄漏；目录级锁的争用成本可忽略（§4.2）。
 - 回归面：`lock_group` 的既有单测（同组互斥 / 异组并发）必须全部保持通过——它只是变成薄封装，行为不变。
 
@@ -856,6 +876,8 @@ pub fn lock_named(key: &'static str) -> MutexGuard<'static, ()> { /* 现有 lock
 | 2026-12-02 | §7.1 / §7.2：import 改为 `@/types/protocol.contract`，`JsonValue` 改为 `unknown`（服务层）与 `Record<string, unknown>`（工具侧） | 同上；`JsonValue` 只生成在 vault 域（`src/vault/core/contract/serde_json/`），core 引用会破坏分层边界，且 `protocol_bindings` 不产出依赖 import |
 | 2026-12-02 | §14 / V2：R1 补入 `lexicon.ts` 词表键与中 / 英 i18n（已落地）；R2 去掉输入 DTO；A8 的 `*_conf.rs` `GROUP` 检查改为先判 `impl ConfGroup for` | 与 §5.4、`assembly_contract.rs` 的实际改动对齐：`ext_conf.rs` 是非配置组存储（D15），按文件名后缀一律要求 `GROUP` 会误判 |
 | 2026-12-02 | §7.1 / §7.2 代码块改为对象导出的 `extConfService`（与 `settingService` / `storageService` / `providerService` / `mcpService` 同款），`defineExtConfig` 显式声明 `ExtConfig<T>` 返回类型 | 服务层既有形态一律是 `export const xxxService = { … }`，具名函数导出是仓库里没有的第二形态；显式返回类型让 `save` / `reset` 的 wire 形状（`null` / `boolean`）落在类型上而不是靠推断 |
+| 2026-12-03 | §4.2 / INV10：`get` 的锁从「写回前」前移到 `recover_temp` **之前**，只对「存在 `.tmp`」的慢路径加锁，无 `.tmp` 的常规读路径仍无锁 | `recover_temp` 会删 `.tmp`，而 `set` 的 `atomic_write` 正在同一文件上 `create → rename`；锁只包写回时，并发 `get` 会锁外读到半截字节（误判 `Corrupt`）并删掉 `set` 的临时文件，把一次成功写入变成 `ENOENT` |
+| 2026-12-03 | §4.1 / §4.6 / §13.2：`EXT_LOCK_KEY` 由 `pub` 改为模块私有；新增 `ExtStore::for_default_dir()`（目录只走 `json_config::get_conf_dir()`）；明确持锁期间不得调 `available_root()` / `target_root()` | 锁键导出 + 「`get` 慢路径会取写锁」的反直觉契约，让调用方把「写 + 读回」包一层同键锁即重入（`lock_named` 不可重入）；目录来源若换成 `LocalModelConf::get_conf_dir()` 会回指 `available_root()`，重入 `OnceLock` 死锁（I93e §1 约束 2 / INV24），把构造器收进 `assistant-config` 可在依赖图上封死 |
 
 ---
 

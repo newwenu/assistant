@@ -1,9 +1,9 @@
 # I27 任务清单 — 扩展配置存储（A′ 一条目一文件）
 
-- 状态：R0b–R2 已落地；R3 代码已落地，仅剩 V30–V35 人工核对
+- 状态：R0b–R2 已落地；R3 代码已落地，仅剩 V30–V35 人工核对；R3P 结构修正已落地并通过门禁
 - 日期：2026-12-02
 - 规格：[I27-ext-data-store-spec](./I27-ext-data-store-spec.md)
-- 合入约束：R0b → R0c → R1 → R2 → R3；R0b 与 R0c 可并行（不同 crate、无互相依赖），R1 起严格串行；R4 可选，归首个接入方自己的批次
+- 合入约束：R0b → R0c → R1 → R2 → R3 → R3P；R0b 与 R0c 可并行（不同 crate、无互相依赖），R1 起严格串行；R4 可选，归首个接入方自己的批次
 
 > 执行前必须读批次标题所指规格章节与编号。条目只写落点与动作，判定、取值、流程与验收正文见规格。
 
@@ -138,6 +138,29 @@ wave: R3
 ```
 
 > gate-result: R3 | 2026-12-02 23:33 | 未通过 · 跳过 1 · 执行 11/12 项 | 18.2s | base=d38b92d4+dirty(49) | v=1 sig=ac51b4c147b70643 · 自动生成行，请勿手动编辑；重复执行会原地替换本行
+
+---
+
+## R3P I27 结构修正（§4.2 / §4.6 / §13.2、INV10）
+
+依赖：R3。合入：单独一批。规格改动见 §18（2026-12-03 两行）。
+
+- [x] `src-tauri/crates/assistant-config/src/ext_conf.rs`：`get` 慢路径的锁前移到 `recover_temp` 之前（§4.2、INV10）
+- [x] 同上文件：`EXT_LOCK_KEY` 由 `pub` 改为模块私有（§4.1、§13.2）
+- [x] 同上文件：新增 `ExtStore::for_default_dir()`（§4.2；I93e §1 约束 2 的依赖图封死点）
+- [x] 同上文件：单测 `for_default_dir_is_the_config_root_extensions`、`get_without_temp_does_not_wait_for_write_lock`
+
+完成判据：`cargo test -p assistant-config` 与命令层 `ext_conf` 用例全绿；`cargo fmt --check`、`cargo clippy -D warnings` 通过。
+
+```gate-accept
+wave: R3P
+- name: 配置 crate 用例
+  run: cargo test -p assistant-config
+- name: 命令层扩展配置用例
+  run: cargo test ext_conf
+```
+
+> gate-result: R3P | 2026-12-03 00:50 | 通过 7/7 项 | 6.5s | base=82ded387+dirty(47) | v=1 sig=87c37e1339a10aa6 · 自动生成行，请勿手动编辑；重复执行会原地替换本行
 
 ---
 

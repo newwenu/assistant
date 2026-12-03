@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::atomic_write::{atomic_write, recover_temp};
 use super::conf_lock::lock_named;
-use super::json_config::{load_json_config_strict, save_json_config_with_limit};
+use super::json_config::{get_conf_dir, load_json_config_strict, save_json_config_with_limit};
 
 /// 受管目录名（首段由 `CONF_SUBDIR` 提供，本常量是第二段）。
 pub const EXTS_DIR_NAME: &str = "extensions";
@@ -21,7 +21,10 @@ pub const EXT_FILE_SUFFIX: &str = ".json";
 /// 单条目文件上界（序列化后字节）。
 pub const MAX_ENTRY_BYTES: u64 = 64 * 1024;
 /// 目录级写锁键（不用 `ConfGroup::GROUP`：本条目不是配置组，I27 §4.6）。
-pub const EXT_LOCK_KEY: &str = "ext";
+///
+/// 私有：串行化由 `ExtStore` 自己承担，调用方永远不需要这把锁。导出会让「写 +
+/// 读回」在外面再包一层同键锁成为可能，而 `lock_named` 不可重入（I27 §4.6）。
+const EXT_LOCK_KEY: &str = "ext";
 
 const LOG_TAG: &str = "ExtConf";
 
@@ -78,8 +81,8 @@ impl std::error::Error for ExtConfError {
     }
 }
 
-/// 目录由调用方给（生产 = `AppDirs::managed_path_of(CoreEntry::ExtConf)`，
-/// 单测 = 临时目录）。
+/// 目录由调用方给（生产 = `AppDirs::managed_path_of(CoreEntry::ExtConf)`；
+/// 不依赖 `AppDirs` 的装配期点查用 [`ExtStore::for_default_dir`]；单测 = 临时目录）。
 pub struct ExtStore {
     dir: PathBuf,
 }
@@ -89,31 +92,47 @@ impl ExtStore {
         Self { dir }
     }
 
+    /// 生产构造器：目录固定为配置基根下的 `extensions/`。
+    ///
+    /// 刻意只走 `json_config::get_conf_dir()`（纯路径推导，不读任何配置），使
+    /// 「读声明要先知道根」这条链在依赖图上封死：`assistant-config` 不依赖任何
+    /// 可迁移根，调用方无从把它换成 `LocalModelConf::get_conf_dir()`（那会回指
+    /// `available_root()` 并重入 `OnceLock`，见 I93e §1 约束 2 / INV24）。
+    pub fn for_default_dir() -> Result<Self, ExtConfError> {
+        let dir = get_conf_dir()
+            .map_err(|e| ExtConfError::Io(std::io::Error::other(e.to_string())))?
+            .join(EXTS_DIR_NAME);
+        Ok(Self::new(dir))
+    }
+
     /// 文件不存在返回 `None`，且**不创建目录、不写盘**；唯一写盘点是接管残留
     /// `.tmp` 后的写回（I27 §4.2）。
     pub fn get(&self, ext_id: &str) -> Result<Option<Value>, ExtConfError> {
         validate_ext_id(ext_id)?;
         let path = self.dir.join(ext_file_name(ext_id));
 
-        if let Some(bytes) = recover_temp(&path) {
-            if bytes.len() as u64 > MAX_ENTRY_BYTES {
-                return Err(ExtConfError::Corrupt(format!(
-                    "ext config {} is {} bytes, exceeds limit of {} bytes",
-                    path.display(),
-                    bytes.len(),
-                    MAX_ENTRY_BYTES
-                )));
-            }
-            let value: Value = serde_json::from_slice(&bytes)
-                .map_err(|e| ExtConfError::Corrupt(format!("ext config is corrupt: {e}")))?;
-            if !value.is_object() {
-                return Err(ExtConfError::Corrupt(
-                    "ext config is not a JSON object".into(),
-                ));
-            }
+        let temp = path.with_extension("tmp");
+        if temp.exists() {
             let _guard = lock_named(EXT_LOCK_KEY);
-            atomic_write(&path, &bytes).map_err(map_write_error)?;
-            return Ok(Some(value));
+            if let Some(bytes) = recover_temp(&path) {
+                if bytes.len() as u64 > MAX_ENTRY_BYTES {
+                    return Err(ExtConfError::Corrupt(format!(
+                        "ext config {} is {} bytes, exceeds limit of {} bytes",
+                        path.display(),
+                        bytes.len(),
+                        MAX_ENTRY_BYTES
+                    )));
+                }
+                let value: Value = serde_json::from_slice(&bytes)
+                    .map_err(|e| ExtConfError::Corrupt(format!("ext config is corrupt: {e}")))?;
+                if !value.is_object() {
+                    return Err(ExtConfError::Corrupt(
+                        "ext config is not a JSON object".into(),
+                    ));
+                }
+                atomic_write(&path, &bytes).map_err(map_write_error)?;
+                return Ok(Some(value));
+            }
         }
 
         let meta = match std::fs::metadata(&path) {
@@ -204,8 +223,8 @@ mod tests {
     use tempfile::TempDir;
 
     use super::{
-        ext_file_name, validate_ext_id, ExtConfError, ExtStore, EXTS_DIR_NAME, EXT_FILE_PREFIX,
-        EXT_FILE_SUFFIX, MAX_ENTRY_BYTES,
+        ext_file_name, lock_named, validate_ext_id, ExtConfError, ExtStore, EXTS_DIR_NAME,
+        EXT_FILE_PREFIX, EXT_FILE_SUFFIX, EXT_LOCK_KEY, MAX_ENTRY_BYTES,
     };
 
     fn store() -> (TempDir, PathBuf, ExtStore) {
@@ -393,5 +412,30 @@ mod tests {
         );
         assert!(!dir.join(ext_file_name("a")).exists(), "非法 .tmp 不得写回");
         assert!(!dir.join("ext-a.tmp").exists(), "非法 .tmp 应已被删除");
+    }
+
+    #[test]
+    fn for_default_dir_is_the_config_root_extensions() {
+        let Ok(conf_dir) = super::get_conf_dir() else {
+            return;
+        };
+        let store = ExtStore::for_default_dir().unwrap();
+        assert_eq!(store.dir, conf_dir.join(EXTS_DIR_NAME));
+    }
+
+    #[test]
+    fn get_without_temp_does_not_wait_for_write_lock() {
+        let (_temp, _dir, store) = store();
+        let _guard = lock_named(EXT_LOCK_KEY);
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(store.get("absent"));
+        });
+
+        let result = rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("常规读路径不得等待目录级写锁");
+        assert_eq!(result.unwrap(), None);
     }
 }
