@@ -66,7 +66,7 @@ pub(crate) fn create_window(app: &AppHandle, label: &str, dirs: &AppDirs) -> Res
         ));
     }
 
-    // `E14` 接管落点（I67 §13.3）：显式声明 user data folder，不再依赖 Tauri 内部默认。
+    // `EBWebView` 接管落点（I67 §13.3）：显式声明 user data folder，不再依赖 Tauri 内部默认。
     // 值即 Tauri 强制默认（`app_local_data_dir()`），故落点不变、不迁移、不产生第二份
     // profile；`dirs` 取自启动期唯一解析结果（N15），取不到时保持 Tauri 默认并记 warn
     // （窗口创建不因此失败）。

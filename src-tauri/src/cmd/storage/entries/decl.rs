@@ -121,7 +121,7 @@ pub(super) fn static_for(entry: CoreEntry) -> EntryStatic {
             counts_self_logs: false,
             note: Some("Chromium 缓存可重建，用户态数据不删；运行期由 WebView2 持有句柄"),
         },
-        // `E15` / `E17` / `E18`：配置文件归应用自持，但内容是用户业务数据，只展示、不提供回收入口
+        // `config/config.json` / `config/orb-config.json` / `config/mascot-config.json`：配置文件归应用自持，但内容是用户业务数据，只展示、不提供回收入口
         // （`action = None` / `NotEligible` / `BusinessData`，§13.4.2）。三条共用同一形状，
         // 用 or-pattern 合并，避免三份重复字面量。
         CoreEntry::Config | CoreEntry::OrbConfig | CoreEntry::MascotConfig => EntryStatic {
@@ -133,7 +133,7 @@ pub(super) fn static_for(entry: CoreEntry) -> EntryStatic {
             counts_self_logs: false,
             note: Some("配置文件承载用户设置，只展示占用，不提供清理入口"),
         },
-        // `E20` 扩展配置目录（I27 §5.4）：字段取值与配置文件同形，但 `note` 必须单独一支——
+        // `config/extensions` 扩展配置目录（I27 §5.4）：字段取值与配置文件同形，但 `note` 必须单独一支——
         // 内容是工具自有配置而非用户设置，并入上面的 or-pattern 会共享错误文案。
         CoreEntry::ExtConf => EntryStatic {
             action: StorageReclaimActionDto::None,
@@ -144,8 +144,8 @@ pub(super) fn static_for(entry: CoreEntry) -> EntryStatic {
             counts_self_logs: false,
             note: Some("扩展（工具）自有的配置；删除后工具会回到默认值"),
         },
-        // `E19` 临时区（I77 §4.5）：会话删除时随会话释放，也可由用户一键清空整根。
-        // 静态 `Eligible`（同 `E2` / `E4` / `E14`）：执行器不依赖采样数字，采样失败也不该藏按钮。
+        // `tool-scratch` 临时区（I77 §4.5）：会话删除时随会话释放，也可由用户一键清空整根。
+        // 静态 `Eligible`（同 `attachments/derived` / `tool-index` / `EBWebView`）：执行器不依赖采样数字，采样失败也不该藏按钮。
         CoreEntry::ToolScratch => EntryStatic {
             action: StorageReclaimActionDto::ClearAll,
             eligibility: StorageEligibilityDto::Eligible,

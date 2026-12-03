@@ -11,8 +11,8 @@ use super::PLAN_TTL_SECONDS;
 /// 已校验的条目快照：执行时只认「计划里出现过的 `key + action`」。
 ///
 /// `policy` 是计划时刻的策略快照（§7.3 第 4 条）：配置热更新后执行侧要拿它比对，
-/// 不一致就 `skipped`，不按旧策略删。`E2` / `E4` 的策略是静态档，比对恒等；
-/// 带配置保留期的 `E3` 在 T3 接入时才真正用得上。
+/// 不一致就 `skipped`，不按旧策略删。`attachments/derived` / `tool-index` 的策略是静态档，比对恒等；
+/// 带配置保留期的 `tool-results` 在 T3 接入时才真正用得上。
 #[derive(Debug, Clone, PartialEq)]
 pub struct CachedPlanEntry {
     pub key: String,

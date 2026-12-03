@@ -16,7 +16,7 @@ use crate::protocol::dto::{
 use super::super::sample::attachment_reason;
 use super::report::{entry_result, error_dto, failure_errors, status_of, Totals};
 
-/// `E1`：执行时按 owner 重算孤儿集合（不认计划里的数量），逐个在 ID 锁内查引用再删。
+/// `attachments`：执行时按 owner 重算孤儿集合（不认计划里的数量），逐个在 ID 锁内查引用再删。
 ///
 /// 三条纪律：①引用集合在 `spawn_blocking` 内、持 DB 连接时重算（§5.2 第 4 条），
 /// 计划里的孤儿数只用于预览；②`mtime` 不早于 `sampledAt` 的文件由 owner 跳过
@@ -106,7 +106,7 @@ pub(super) async fn execute_orphans(
     entry_result(key, action, totals, errors, status_of(totals))
 }
 
-/// `E2`：执行时由 owner 自枚举 `derived/` 并清空（不认计划里的数量），
+/// `attachments/derived`：执行时由 owner 自枚举 `derived/` 并清空（不认计划里的数量），
 /// 只删「采样前就已存在」的侧车（`mtime < sampledAt`）。
 pub(super) async fn execute_derived(
     store: &AttachmentStore,
@@ -139,7 +139,7 @@ pub(super) async fn execute_derived(
     entry_result(key, action, totals, errors, status_of(totals))
 }
 
-/// `E4`：全量重建缓存，删掉索引根下全部 `*.idx`（与 `index_stats` 同一遍历）。
+/// `tool-index`：全量重建缓存，删掉索引根下全部 `*.idx`（与 `index_stats` 同一遍历）。
 pub(super) async fn execute_index(
     dirs: &AppDirs,
     key: String,
@@ -180,7 +180,7 @@ pub(super) async fn execute_index(
     entry_result(key, action, totals, errors, status_of(totals))
 }
 
-/// `E3`：按计划时刻的保留天数收集过期候选（带字节）并逐个删除。
+/// `tool-results`：按计划时刻的保留天数收集过期候选（带字节）并逐个删除。
 ///
 /// 三条纪律：①计划生成后策略被改（§7.3 第 4 条）→ `skipped`，不按旧策略删；
 /// ②候选的字节在收集时取，删除时不再重算（删完取不到，§3.10 接口形状 1）；
@@ -331,7 +331,7 @@ pub(super) async fn execute_section(
     entry_result(key.to_string(), action, totals, errors, status_of(totals))
 }
 
-/// `E14`：运行期不删——只登记「待执行」，由下次启动在 `Builder::run` 之前消费。
+/// `EBWebView`：运行期不删——只登记「待执行」，由下次启动在 `Builder::run` 之前消费。
 ///
 /// WebView2 运行中持有 profile 文件句柄，运行期 `remove_dir_all` 会失败或损坏 profile，
 /// 因此本执行器**只写标记、零删除**（§13.3.5）。返回 `scheduled`，让前端如实显示
@@ -380,7 +380,7 @@ pub(super) async fn execute_webview(
     }
 }
 
-/// `E19`：一键清空整根临时区（I77 §4.1）。
+/// `tool-scratch`：一键清空整根临时区（I77 §4.1）。
 ///
 /// 三条纪律：①判据只有一个——用户显式点清空，**不读会话表、不算差集**（INV5）；
 /// ②整根全清，`removed_bytes` 由 owner 在删除前统计（INV8）；

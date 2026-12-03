@@ -15,10 +15,10 @@ use super::super::entries::EntrySample;
 use super::policy::config_policy;
 use super::stats::{from_dir_stats, from_io};
 
-/// `E1`：与顶层字段同源，直接由调用方给的那份 `list_all` 结果派生。
+/// `attachments`：与顶层字段同源，直接由调用方给的那份 `list_all` 结果派生。
 ///
 /// 可回收量 = 孤儿（未被任何会话引用）的字节与条数：判据与 `build_base` 同源
-/// （同一份 `entries` + 同一份引用集合），因此页面上「孤儿合计」与 `E1` 的
+/// （同一份 `entries` + 同一份引用集合），因此页面上「孤儿合计」与 `attachments` 的
 /// `reclaimableBytes` 恒等。引用集合取不到时留 `null` → 资格按不可算降级（fail-closed）。
 ///
 /// 这里只算数字，不做资格判定：`eligible` / `reason` / 确认档位全在 `entries.rs` 按登记表
@@ -73,7 +73,7 @@ pub(super) fn sample_tool_results(storage: &Arc<dyn ToolResultStorage>) -> Entry
     sample
 }
 
-/// `E3` 判据现算（I79 §5.2）：缓存只存观测，策略每次读向 owner 重取。
+/// `tool-results` 判据现算（I79 §5.2）：缓存只存观测，策略每次读向 owner 重取。
 ///
 /// 保留天数来自配置，属「随时可变」的判据输入；缓存若把它一起冻住，改配置后资格要
 /// 滞后一个 TTL 才生效，且需要「配置变更通知缓存」的反向依赖。这里只读 owner 的内存值，
@@ -91,7 +91,7 @@ pub(super) fn sample_index(root: &Path) -> EntrySample {
     match index_stats(root) {
         Ok(stats) => {
             let mut sample = from_dir_stats(stats);
-            // `E4` 的可回收量就是全部索引文件：owner 判定「可重建」，管理器不自判。
+            // `tool-index` 的可回收量就是全部索引文件：owner 判定「可重建」，管理器不自判。
             sample.reclaimable = Some((sample.bytes.unwrap_or(0), sample.count.unwrap_or(0)));
             sample
         }
@@ -102,7 +102,7 @@ pub(super) fn sample_index(root: &Path) -> EntrySample {
     }
 }
 
-/// `E2`：`list_derived` 是唯一遍历点，整目录字节即可回收量（侧车全部可重建）。
+/// `attachments/derived`：`list_derived` 是唯一遍历点，整目录字节即可回收量（侧车全部可重建）。
 pub(super) fn derived_sample(
     entries: &[assistant_storage::attachment_store::DerivedEntry],
 ) -> EntrySample {
@@ -123,17 +123,17 @@ pub(super) fn sample_crashes(root: &Path) -> EntrySample {
     from_io(assistant_crash::dump_stats(root))
 }
 
-/// `E12`：日志目录由 `tauri-plugin-log` 轮转，插件不暴露 stats API。
+/// `logs`：日志目录由 `tauri-plugin-log` 轮转，插件不暴露 stats API。
 ///
-/// 目录本身是应用自有路径（`AppDirs::logs()`），因此走与 `E5` 相同的
+/// 目录本身是应用自有路径（`AppDirs::logs()`），因此走与 `mascot-assets` 相同的
 /// [`crate::app_dirs::fs_stats::tree_stats`]（伴生文件同口径计入，见该模块说明）。
 /// 回收仍归插件，管理器只观测。
 pub(super) fn sample_logs(root: &Path) -> EntrySample {
     from_io(crate::app_dirs::fs_stats::tree_stats(root))
 }
 
-/// `E19`：shell 临时区（I77 §3.8）。观测与清空共用所有者同一份遍历（`dir_tree_stats`），
-/// 用户清空是整根全清，故 `reclaimable` 直接等于整根字节与条目数（与 `E4` 同档）。
+/// `tool-scratch`：shell 临时区（I77 §3.8）。观测与清空共用所有者同一份遍历（`dir_tree_stats`），
+/// 用户清空是整根全清，故 `reclaimable` 直接等于整根字节与条目数（与 `tool-index` 同档）。
 pub(super) fn sample_scratch(store: &Arc<dyn ToolScratchStore>) -> EntrySample {
     let stats = match store.stats() {
         Ok(stats) => stats,
@@ -147,7 +147,7 @@ pub(super) fn sample_scratch(store: &Arc<dyn ToolScratchStore>) -> EntrySample {
     sample
 }
 
-/// `E14`：WebView2 profile 整棵树由应用接管观测，可回收量只算缓存白名单子目录。
+/// `EBWebView`：WebView2 profile 整棵树由应用接管观测，可回收量只算缓存白名单子目录。
 ///
 /// `bytes` 是整棵树（与扫描同一棵树 ⇒ `residualBytes` 只剩噪声量级）；`reclaimable`
 /// 是缓存子目录求和——用户态部分（Cookies / Local Storage / IndexedDB）不删，因此
@@ -166,7 +166,7 @@ pub(super) fn sample_webview(profile: &Path) -> EntrySample {
     }
 }
 
-/// `E15` / `E17` / `E18`：core 侧配置文件，只 `metadata`、不读内容、不开库（与 `E6` 同形）。
+/// `config/config.json` / `config/orb-config.json` / `config/mascot-config.json`：core 侧配置文件，只 `metadata`、不读内容、不开库（与 `assistant.db` 同形）。
 ///
 /// 文件不存在 → `file_stats` 返回全零 → [`from_io`] 折成 `missing` / `0 B`（`missing` 是
 /// 合法状态：仅 Linux 上 config 基根与数据基根分离，这些条目恒 `missing`；Windows / macOS
@@ -176,13 +176,13 @@ pub(super) fn sample_config_file(path: &Path) -> EntrySample {
     from_io(crate::app_dirs::fs_stats::file_stats(path))
 }
 
-/// `E20`：扩展配置目录（I27 §5.5）。目录条目走单层统计——递归会走进 `extensions/`
+/// `config/extensions`：扩展配置目录（I27 §5.5）。目录条目走单层统计——递归会走进 `extensions/`
 /// 之外的任何东西，而 `SelfFilesOnly` 的语义就是「只看第一层」（伴生 `.tmp` 同口径计入）。
 pub(super) fn sample_ext_dir(root: &Path) -> EntrySample {
     from_io(crate::app_dirs::fs_stats::self_files_stats(root))
 }
 
-/// `E6`：主库只读 `metadata`；失败按 `unavailable`（文件正在替换 / 迁移，§7.1 特例 2）。
+/// `assistant.db`：主库只读 `metadata`；失败按 `unavailable`（文件正在替换 / 迁移，§7.1 特例 2）。
 pub(super) fn sample_database(db: &DbState) -> EntrySample {
     match db.db_file_stats() {
         Ok(stats) => from_dir_stats(stats),
@@ -216,7 +216,7 @@ mod tests {
         assert_eq!(sample.availability, StorageAvailabilityDto::Available);
     }
 
-    /// `E1` 的可回收量只算孤儿：引用集合里的 ID 不计入。
+    /// `attachments` 的可回收量只算孤儿：引用集合里的 ID 不计入。
     #[test]
     fn attachment_sample_reclaimable_counts_only_orphans() {
         let entries = vec![entry("a.png", 10, 100), entry("b.pdf", 20, 200)];
@@ -239,7 +239,7 @@ mod tests {
     /// V6：基根分离时 `sample_config_file` 只读配置基根下的文件，不被数据基根同名文件误导。
     #[test]
     fn config_sample_follows_config_base_not_data_base() {
-        use crate::app_dirs::registry::{find_by_entry, CoreEntry};
+        use crate::app_dirs::registry::{find_by_core, CoreEntry};
 
         let dir = tempfile::tempdir().expect("tempdir");
         let data = dir.path().join("data");
@@ -250,7 +250,7 @@ mod tests {
         let dirs = crate::app_dirs::AppDirs::with_bases_and_config(data.clone(), local, config);
         let path = dirs.managed_path_of(CoreEntry::Config);
 
-        let key = find_by_entry(CoreEntry::Config.id()).expect("已登记").key;
+        let key = find_by_core(CoreEntry::Config).expect("已登记").key;
         let decoy = data.join(key);
         std::fs::create_dir_all(decoy.parent().expect("陷阱父目录")).expect("建陷阱父目录");
         std::fs::write(&decoy, b"xxxx").expect("写数据基根同名文件");

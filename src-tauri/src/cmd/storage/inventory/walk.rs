@@ -3,7 +3,7 @@
 //! 只读、有界（深度 / 条目数 / 耗时），字节与条数同一次遍历产出（第 3 条，绝不分两次扫）。
 //! 触界降级为 `null` 并记入 `truncatedNodes`；读不到只降级为 `null`，不算触界。
 //!
-//! `inventory = false` 的条目（`E12`）**仍要 `observe`**：它确实占盘，缺了分母就不完整
+//! `inventory = false` 的条目（`logs`）**仍要 `observe`**：它确实占盘，缺了分母就不完整
 //! （I67 §3.5）。`inventory = false` 只关减法（`subtract_declared` 不主张登记值），
 //! 不关观测——「不做减法」与「不做观测」是两件事。
 
@@ -243,7 +243,7 @@ fn merge_observed(acc: &mut Observed, next: Observed) {
 }
 
 fn build_node(name: String, path: &Path, scope: RootScope, views: &[EntryView]) -> RawNode {
-    let (class, entry) = classify(&name, views);
+    let (class, key) = classify(&name, views);
     let observed = observe(path);
     let children = if class == StorageInventoryClassDto::Unregistered && path.is_dir() {
         children_of(path)
@@ -254,7 +254,7 @@ fn build_node(name: String, path: &Path, scope: RootScope, views: &[EntryView]) 
         name,
         scope,
         class,
-        entry,
+        key,
         scan_bytes: observed.bytes,
         scan_count: observed.count,
         children,
@@ -382,7 +382,7 @@ mod tests {
             name: name.to_string(),
             scope,
             class: StorageInventoryClassDto::Declared,
-            entry: None,
+            key: None,
             scan_bytes: scan,
             scan_count: scan.map(|_| 1),
             children: Vec::new(),

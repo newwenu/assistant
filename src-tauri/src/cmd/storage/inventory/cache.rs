@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 
 use crate::app_dirs::AppDirs;
-use crate::cmd::storage::entries::{find_by_entry, views, EntrySample, EntryView};
+use crate::cmd::storage::entries::{find_by_key, views, EntrySample, EntryView};
 use crate::cmd::storage::section::SectionRegistry;
 use crate::protocol::dto::{
     StorageInventoryClassDto, StorageInventoryDto, StorageInventoryNodeDto,
@@ -66,13 +66,13 @@ fn combine(a: Option<u64>, b: Option<u64>) -> Option<u64> {
     }
 }
 
-/// 该节点是否属于「只关减法、仍观测」的 `inventory = false` 首段（`E12`，§3.5）。
+/// 该节点是否属于「只关减法、仍观测」的 `inventory = false` 首段（`logs`，§3.5）。
 ///
-/// 只能按 `node.entry` 回查条目清单的 `inventory` 标志，不得匹配 `E` 字面量（§4.3）。
+/// 只能按 `node.key` 回查条目清单的 `inventory` 标志，不得匹配 `E` 字面量（§4.3）。
 fn is_unreconciled(node: &StorageInventoryNodeDto, views: &[EntryView]) -> bool {
-    node.entry
+    node.key
         .as_deref()
-        .and_then(|entry| find_by_entry(views, entry))
+        .and_then(|key| find_by_key(views, key))
         .is_some_and(|view| !view.inventory)
 }
 
@@ -302,7 +302,7 @@ mod tests {
             name: name.to_string(),
             scope: RootScope::Data,
             class,
-            entry: None,
+            key: None,
             scan_bytes: scan,
             scan_count: scan.map(|_| 1),
             children: Vec::new(),

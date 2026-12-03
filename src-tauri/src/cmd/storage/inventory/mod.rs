@@ -1,7 +1,7 @@
 //! 对账余量扫描与快照状态机（I61 §3.11）。
 //!
 //! 三条硬约束（G2 例外边界）：①**只读**——不删、不移、不写（连应用日志都不写，
-//! 避免污染 `E12` 的自指字节）；②产出**绝不回流** `entries`（G10）；③有界
+//! 避免污染 `logs` 的自指字节）；②产出**绝不回流** `entries`（G10）；③有界
 //! （深度 / 条目数 / 耗时）。扫描结果只作为「被减数」，减数来自条目本身。
 //!
 //! 减法放在**读路径**而不是扫描任务里：登记值必须与同一响应里的 `entries` 同源，
@@ -41,8 +41,8 @@ pub struct RawNode {
     pub name: String,
     pub scope: RootScope,
     pub class: StorageInventoryClassDto,
-    /// `declared` / `optionalNotMounted` 给出对应 `E` 编号，其余 `None`。
-    pub entry: Option<&'static str>,
+    /// `declared` / `optionalNotMounted` 给出对应条目 `key`，其余 `None`。
+    pub key: Option<&'static str>,
     pub scan_bytes: Option<u64>,
     pub scan_count: Option<u64>,
     pub children: Vec<StorageInventoryItemDto>,
@@ -51,7 +51,7 @@ pub struct RawNode {
 
 /// 单个 scope 的分母与不可命名部分（T1）：均在扫描时一次遍历产出，不重扫。
 ///
-/// `scan_bytes` / `scan_count` 是该 scope 全部首层节点（含 `inventory = false` 的 `E12`）
+/// `scan_bytes` / `scan_count` 是该 scope 全部首层节点（含 `inventory = false` 的 `logs`）
 /// 与不可命名条目的字节 / 条数之和；`None` 表示「有触界 / 读不到的部分」（下界，§3.6）。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ScopeScanTotals {

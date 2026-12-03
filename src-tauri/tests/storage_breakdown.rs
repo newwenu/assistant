@@ -86,13 +86,11 @@ fn optional_section_entries_join_core_after_registry_rows() {
     assert_eq!(views.len(), MANAGED_ROOTS.len() + 5, "core 条 + 分区 5");
     for (index, root) in MANAGED_ROOTS.iter().enumerate() {
         assert_eq!(views[index].core, Some(root.entry), "core 段按登记表顺序");
-        assert_eq!(views[index].entry, root.entry.id(), "对外标签即 core id");
         assert_eq!(views[index].key, root.key);
     }
     for (offset, decl) in fake_section::five_entries().iter().enumerate() {
         let view = &views[MANAGED_ROOTS.len() + offset];
-        assert_eq!(view.entry, decl.entry, "分区条目按自述顺序紧随 core");
-        assert_eq!(view.key, decl.key);
+        assert_eq!(view.key, decl.key, "分区条目按自述顺序紧随 core");
         assert_eq!(view.owner, decl.owner);
     }
 
@@ -132,7 +130,7 @@ fn owner_failure_degrades_to_null_and_unreadable() {
     set_sample(
         &views,
         &mut samples,
-        "E2",
+        "attachments/derived",
         EntrySample::degraded(StorageAvailabilityDto::Unreadable),
     );
 
@@ -220,7 +218,7 @@ fn non_eligible_entries_carry_reason_and_not_implemented_carries_note() {
 
 /// 未挂载分区：清单里既没有该条目，也不出现 `notImplemented` 占位行（§7.1「行不存在」）。
 ///
-/// `E12` 的占用由应用侧只读遍历得到，不再是恒 `notImplemented` 的降级行，
+/// `logs` 的占用由应用侧只读遍历得到，不再是恒 `notImplemented` 的降级行，
 /// 因此本用例对全部 core 条目一视同仁。
 #[test]
 fn unmounted_sections_leave_no_rows() {
@@ -237,7 +235,7 @@ fn unmounted_sections_leave_no_rows() {
     );
 }
 
-/// `Deferred` 条目（`E12`）有真实占用，但仍不参与 `complete`：异步档的数字由各条
+/// `Deferred` 条目（`logs`）有真实占用，但仍不参与 `complete`：异步档的数字由各条
 /// `availability` / `observedAt` 表达，`complete` 只承诺「同步档全部有结论」（I79 §7.2）。
 #[test]
 fn complete_ignores_deferred_entries() {
@@ -250,7 +248,7 @@ fn complete_ignores_deferred_entries() {
     set_sample(
         &views,
         &mut samples,
-        "E12",
+        "logs",
         EntrySample::degraded(StorageAvailabilityDto::Unreadable),
     );
     let dto = assemble(&views, &samples);
@@ -263,7 +261,7 @@ fn complete_ignores_deferred_entries() {
     set_sample(
         &views,
         &mut samples,
-        "E5",
+        "mascot-assets",
         EntrySample::degraded(StorageAvailabilityDto::Unavailable),
     );
     let dto = assemble(&views, &samples);
@@ -273,7 +271,7 @@ fn complete_ignores_deferred_entries() {
     );
 }
 
-/// `E13` 观测验收：诊断目录只认三类产物（`panic_*.log` / `crash_*.dmp` / `crash_*.log`），
+/// `crashes` 观测验收：诊断目录只认三类产物（`panic_*.log` / `crash_*.dmp` / `crash_*.log`），
 /// 无关文件不计入，符号链接不计入且不降级（I61 §3.10 E13）。
 #[test]
 fn e13_dump_stats_counts_only_crash_artifacts() {

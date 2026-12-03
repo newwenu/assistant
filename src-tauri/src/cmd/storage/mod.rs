@@ -53,7 +53,7 @@ impl From<RootScope> for StorageLayerDto {
 pub async fn get_storage_breakdown(app: AppHandle) -> Result<StorageBreakdownDto, String> {
     let sampled_at = now_seconds();
 
-    // 基根解析失败是装配级错误（与 `E1` 同级）：整命令 `Err`，
+    // 基根解析失败是装配级错误（与 `attachments` 同级）：整命令 `Err`，
     // 不在采样层把它伪装成「条目不可用」（§7.1 特例 1）。
     let dirs = crate::app_dirs::AppDirs::resolve().map_err(|e| e.to_string())?;
 
@@ -67,7 +67,7 @@ pub async fn get_storage_breakdown(app: AppHandle) -> Result<StorageBreakdownDto
             .map_err(|e| e.to_string())??
     };
 
-    // `E1` 的孤儿判据与顶层孤儿列表同一份引用集合：两边不可能对不上（§3.10 第 1 条）。
+    // `attachments` 的孤儿判据与顶层孤儿列表同一份引用集合：两边不可能对不上（§3.10 第 1 条）。
     let sampled = sample::collect(&app, &dirs, &store, &all_entries, Some(&refs.referenced)).await;
     // 页面档的 `Deferred` 条目只读缓存：缺数 / 过期的 key 交给后台补算（幂等，I79 §5.1 第 4 步）。
     sample::trigger_stats(&app, &sampled.triggers);
@@ -211,12 +211,12 @@ pub async fn delete_attachments(
     let removed_count = u32::try_from(removed_count)
         .map_err(|_| "removed attachment count exceeds u32".to_string())?;
 
-    // `E2` 的孤儿判据依赖附件集合：删掉附件会让原本非孤儿的侧车立刻变孤儿，
+    // `attachments/derived` 的孤儿判据依赖附件集合：删掉附件会让原本非孤儿的侧车立刻变孤儿，
     // 必须显式失效，否则可回收量最多滞后一个 TTL（INV13 / §8.5）。
     if removed_count > 0 {
         if let Some(cache) = app.try_state::<sample::EntryStatsCache>() {
             if let Some(root) =
-                crate::app_dirs::registry::find_by_entry(CoreEntry::AttachmentsDerived.id())
+                crate::app_dirs::registry::find_by_core(CoreEntry::AttachmentsDerived)
             {
                 cache.invalidate(&[root.key]);
             }

@@ -52,7 +52,7 @@ fn summary(entry: &AttachmentEntry) -> AttachmentSummary {
     }
 }
 
-/// 由同一份 `list_all` 派生顶层字段与 `E1`（§3.10 第 1 条）：两边不可能对不上。
+/// 由同一份 `list_all` 派生顶层字段与 `attachments`（§3.10 第 1 条）：两边不可能对不上。
 pub(super) fn build_base(entries: &[AttachmentEntry], refs: AttachmentRefs) -> BreakdownBase {
     let entry_map: HashMap<&str, &AttachmentEntry> = entries
         .iter()

@@ -56,7 +56,7 @@ impl_stats_view!(crate::app_dirs::fs_stats::DirStats);
 impl_stats_view!(assistant_tools::DirStats);
 impl_stats_view!(assistant_crash::DirStats);
 
-/// `E2`：回收错误的人类可读文案（`StorageReclaimErrorDto.message` 是允许的散文字段）。
+/// `attachments/derived`：回收错误的人类可读文案（`StorageReclaimErrorDto.message` 是允许的散文字段）。
 pub fn attachment_reason(error: &assistant_storage::attachment_store::AttachmentError) -> String {
     match error {
         assistant_storage::attachment_store::AttachmentError::Io(io) => {

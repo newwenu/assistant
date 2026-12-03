@@ -19,7 +19,7 @@ use crate::protocol::dto::{
 
 pub use assemble::{assemble_breakdown, build_plan_entry, judgeable};
 pub use slot::{index_of_core, index_of_key, sample_for, set_sample};
-pub use view::{declared_segments, find_by_entry, find_by_key, views, EntryView};
+pub use view::{declared_segments, find_by_key, views, EntryView};
 
 /// 一条条目的观测结果；`None` 表示「取不到」，绝不填 `0` 冒充（G6）。
 #[derive(Debug, Clone, PartialEq)]
@@ -29,7 +29,7 @@ pub struct EntrySample {
     pub oldest_at: Option<i64>,
     pub newest_at: Option<i64>,
     pub availability: StorageAvailabilityDto,
-    /// 策略自述覆盖（`E3` 与分区条目由 owner 给，其余用静态表）。
+    /// 策略自述覆盖（`tool-results` 与分区条目由 owner 给，其余用静态表）。
     pub policy: Option<ReclaimPolicyDto>,
     /// 分区随观测态自述的资格（`None` = 用静态那一档）。
     pub eligibility: Option<(StorageEligibilityDto, StorageReclaimReasonDto)>,
@@ -102,7 +102,7 @@ impl EntrySample {
     }
 }
 
-/// 旧字段与 `E1` 同源的那一份数据（§3.10 第 1 条：一次 `list_all` 同时填五处）。
+/// 旧字段与 `attachments` 同源的那一份数据（§3.10 第 1 条：一次 `list_all` 同时填五处）。
 pub struct BreakdownBase {
     pub total_bytes: u64,
     pub total_count: u32,

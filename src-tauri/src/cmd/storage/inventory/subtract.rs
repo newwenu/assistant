@@ -48,7 +48,7 @@ fn subtract_detail(
         {
             continue;
         }
-        // `inventory = false` 的首段（`E12`）只关减法、不关观测（I67 §3.5）：
+        // `inventory = false` 的首段（`logs`）只关减法、不关观测（I67 §3.5）：
         // 不主张登记值，`declaredBytes` / `declaredCount` 恒 `null`，从而 `residual` 也恒 `null`，
         // 避免持续写入造成的必然假 `overRegistered`。
         if !view.inventory {
@@ -95,7 +95,7 @@ pub(super) fn node_dto(
         name: node.name.clone(),
         class: node.class,
         scope: StorageLayerDto::from(node.scope),
-        entry: node.entry.map(str::to_string),
+        key: node.key.map(str::to_string),
         scan_bytes: node.scan_bytes,
         scan_count: node.scan_count,
         declared_bytes,
@@ -150,7 +150,7 @@ mod tests {
             name: name.to_string(),
             scope: RootScope::Data,
             class,
-            entry: None,
+            key: None,
             scan_bytes: scan,
             scan_count: scan.map(|_| 1),
             children: Vec::new(),
@@ -167,7 +167,7 @@ mod tests {
             Some(4_000),
         );
         let (declared_bytes, declared_count) = subtract_declared(&declared, &views, &samples, NOW);
-        // attachments 首段下有 E1 与 E2 两条登记。
+        // attachments 首段下有 attachments 与 attachments/derived 两条登记。
         assert_eq!(declared_bytes, Some(2048));
         assert_eq!(declared_count, Some(2));
 
@@ -183,7 +183,7 @@ mod tests {
         set_sample(
             &views,
             &mut samples,
-            "E1",
+            "attachments",
             EntrySample::degraded(StorageAvailabilityDto::Unreadable),
         );
         let node = raw(
@@ -205,7 +205,7 @@ mod tests {
         set_sample(
             &views,
             &mut samples,
-            "E1",
+            "attachments",
             EntrySample::observed(5_000, 1, None, None),
         );
         let node = raw(
@@ -226,7 +226,7 @@ mod tests {
         set_sample(
             &views,
             &mut samples,
-            "E1",
+            "attachments",
             EntrySample {
                 observed_at: Some(at),
                 ..EntrySample::observed(1024, 1, Some(100), Some(200))
@@ -249,7 +249,7 @@ mod tests {
         set_sample(
             &views,
             &mut samples,
-            "E1",
+            "attachments",
             EntrySample {
                 observed_at: Some(fresh_at),
                 ..EntrySample::observed(1024, 1, Some(100), Some(200))

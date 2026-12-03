@@ -15,9 +15,7 @@ use super::decl::static_for;
 
 #[derive(Debug, Clone)]
 pub struct EntryView {
-    /// 对外调试标签：core 条目等于 [`CoreEntry::id`]，分区条目由分区自述。
-    pub entry: &'static str,
-    /// core 条目身份（§4.3）：`Some` 时 `entry` 恒等于 `core.id()`；分区条目为 `None`。
+    /// core 条目身份（§4.3）：`Some` 时该行来自登记表；分区条目为 `None`。
     ///
     /// 按条目分支一律匹配本字段：core 是封闭枚举（编译期穷尽），分区由 `section` 路由。
     pub core: Option<CoreEntry>,
@@ -52,7 +50,6 @@ pub struct EntryView {
 fn core_view(root: &ManagedRoot) -> EntryView {
     let static_part = static_for(root.entry);
     EntryView {
-        entry: root.entry.id(),
         core: Some(root.entry),
         key: root.key,
         segments: root.segments,
@@ -76,7 +73,6 @@ fn core_view(root: &ManagedRoot) -> EntryView {
 
 fn section_view(index: usize, entry: &SectionEntry) -> EntryView {
     EntryView {
-        entry: entry.entry,
         core: None,
         key: entry.key,
         segments: entry.segments,
@@ -117,11 +113,6 @@ pub fn views(sections: &[StorageSectionHandle]) -> Vec<EntryView> {
 /// 按 `key` 定位视图：core 与分区条目同一入口（X15），不再有两套查找。
 pub fn find_by_key<'v>(views: &'v [EntryView], key: &str) -> Option<&'v EntryView> {
     views.iter().find(|view| view.key == key)
-}
-
-/// 按条目 id 定位视图。
-pub fn find_by_entry<'v>(views: &'v [EntryView], entry: &str) -> Option<&'v EntryView> {
-    views.iter().find(|view| view.entry == entry)
 }
 
 /// 已挂载分区声明的首段集合：对账据此判 `declared` / `optionalNotMounted`。

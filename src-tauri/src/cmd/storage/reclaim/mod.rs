@@ -32,7 +32,7 @@ pub const PLAN_TTL_SECONDS: i64 = 600;
 
 /// 执行侧依赖：全部由命令层从 `AppHandle` 取好后传入，本模块不碰 `AppHandle`。
 ///
-/// `dirs` / `attachments` 恒装配（`E1` / `E2` 是 Always 挂载）；`sections` / `tool_results`
+/// `dirs` / `attachments` 恒装配（`attachments` / `attachments/derived` 是 Always 挂载）；`sections` / `tool_results`
 /// / `db` 属可选能力，缺装配时对应条目整体不存在（未挂载 = 行不存在），不影响计划出数。
 pub struct ReclaimPorts<'a> {
     pub plans: &'a ReclaimPlanStore,
@@ -41,7 +41,7 @@ pub struct ReclaimPorts<'a> {
     /// 已注册的可选分区快照：空 = 关闭特性构建，清单里只剩 core 条目。
     pub sections: Vec<StorageSectionHandle>,
     pub tool_results: Option<Arc<dyn ToolResultStorage>>,
-    /// `E19` 的观测与清空句柄（与 `E3` 同款双重暴露，I77 §3.2）。
+    /// `tool-scratch` 的观测与清空句柄（与 `tool-results` 同款双重暴露，I77 §3.2）。
     pub scratch: Option<Arc<dyn ToolScratchStore>>,
     pub db: Option<DbState>,
     /// 统计缓存（I79 §8.5）：执行成功后按条失效；计划**不写**它（INV3）。

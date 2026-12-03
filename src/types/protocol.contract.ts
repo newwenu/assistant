@@ -597,7 +597,7 @@ export type StorageInventoryDto = { status: StorageInventoryStatusDto, scannedAt
  */
 totals: StorageInventoryTotalsDto, };
 export type StorageInventoryItemDto = { name: string, bytes: number | null, count: number | null, };
-export type StorageInventoryNodeDto = { name: string, class: StorageInventoryClassDto, scope: StorageLayerDto, entry: string | null, scanBytes: number | null, scanCount: number | null, declaredBytes: number | null, declaredCount: number | null, residualBytes: number | null, residualCount: number | null, overRegistered: boolean, children: Array<StorageInventoryItemDto>, };
+export type StorageInventoryNodeDto = { name: string, class: StorageInventoryClassDto, scope: StorageLayerDto, key: string | null, scanBytes: number | null, scanCount: number | null, declaredBytes: number | null, declaredCount: number | null, residualBytes: number | null, residualCount: number | null, overRegistered: boolean, children: Array<StorageInventoryItemDto>, };
 export type StorageInventoryScopeTotalsDto = { scanBytes: number | null, scanCount: number | null, declaredBytes: number | null, declaredCount: number | null, residualBytes: number | null, residualCount: number | null, unregisteredBytes: number | null, unregisteredCount: number | null, 
 /**
  * `inventory = false` 首段（`E12`）的扫描值：计入分母、不参与减法（I67 §3.5）。

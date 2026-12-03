@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::Path;
 
-use assistant_app::app_dirs::registry::{self, RootScope, MANAGED_ROOTS};
+use assistant_app::app_dirs::registry::{self, CoreEntry, RootScope, MANAGED_ROOTS};
 use assistant_app::app_dirs::AppDirs;
 use assistant_app::cmd::storage::entries::{
     assemble_breakdown, set_sample, views, BreakdownBase, EntrySample, EntryView,
@@ -55,7 +55,7 @@ fn node(name: &str, class: StorageInventoryClassDto, scan: Option<u64>) -> RawNo
         name: name.to_string(),
         scope: RootScope::Data,
         class,
-        entry: None,
+        key: None,
         scan_bytes: scan,
         scan_count: scan.map(|_| 1),
         children: Vec::new(),
@@ -140,9 +140,9 @@ fn conservation_classifies_every_first_level_entry() {
     );
 
     assert_eq!(declared[0].name, "attachments", "登记首段按登记表顺序在前");
-    assert_eq!(declared[0].entry, Some("E1"));
+    assert_eq!(declared[0].key, Some("attachments"));
     assert_eq!(declared[1].name, "logs");
-    assert_eq!(declared[1].entry, Some("E12"));
+    assert_eq!(declared[1].key, Some("logs"));
     assert_eq!(declared[1].scope, RootScope::Local);
     assert_eq!(
         (declared[1].scan_bytes, declared[1].scan_count),
@@ -152,8 +152,8 @@ fn conservation_classifies_every_first_level_entry() {
     assert!(!declared[1].truncated, "未触界不得伪装成触界");
     assert_eq!(optional[0].name, registry::OPTIONAL_SEGMENTS[0]);
     assert_eq!(
-        optional[0].entry, None,
-        "未挂载分区的条目在 core 侧不存在，不得挂条目编号"
+        optional[0].key, None,
+        "未挂载分区的条目在 core 侧不存在，不得挂条目 key"
     );
     assert_eq!(ignored[0].name, "Thumbs.db");
     assert_eq!(companion[0].name, "assistant.db-wal");
@@ -227,13 +227,13 @@ fn declared_node_subtracts_only_declared_samples() {
     set_sample(
         &views,
         &mut samples,
-        "E1",
+        "attachments",
         EntrySample::observed(4, 1, None, None),
     );
     set_sample(
         &views,
         &mut samples,
-        "E2",
+        "attachments/derived",
         EntrySample::observed(6, 1, None, None),
     );
 
@@ -260,13 +260,13 @@ fn declared_node_subtracts_only_declared_samples() {
     set_sample(
         &views,
         &mut samples,
-        "E1",
+        "attachments",
         EntrySample::observed(7, 1, None, None),
     );
     set_sample(
         &views,
         &mut samples,
-        "E2",
+        "attachments/derived",
         EntrySample::observed(6, 1, None, None),
     );
     finish(
@@ -399,7 +399,7 @@ fn bounded_scan_truncates_and_keeps_other_nodes() {
         (Some(10), Some(1)),
         "有界只降级触界节点，其余节点仍出数"
     );
-    assert_eq!(attachments.entry, Some("E1"));
+    assert_eq!(attachments.key, Some("attachments"));
 
     assert!(result.partial, "触界必须置 partial");
     assert!(
@@ -511,10 +511,7 @@ fn uppercase_companion_suffix_is_not_unregistered() {
             "{} 必须与 owner 侧同判 companion",
             scanned.name
         );
-        assert!(
-            scanned.entry.is_none(),
-            "伴生项不得挂任何条目编号（§3.11.3）"
-        );
+        assert!(scanned.key.is_none(), "伴生项不得挂任何条目 key（§3.11.3）");
     }
     assert!(
         result
@@ -546,7 +543,7 @@ fn optional_segment_states_follow_registered_sections() {
             .collect();
         assert_eq!(optional.len(), 1, "可选首段整体归未挂载");
         assert_eq!(optional[0].name, segment);
-        assert_eq!(optional[0].entry, None, "未挂载不挂条目编号");
+        assert_eq!(optional[0].key, None, "未挂载不挂条目 key");
     }
 
     // 单分区：自述 5 条进入清单，首段转为 declared。
@@ -567,9 +564,9 @@ fn optional_segment_states_follow_registered_sections() {
         .expect("首段必须出现");
     assert_eq!(declared.class, StorageInventoryClassDto::Declared);
     assert_eq!(
-        declared.entry,
-        Some(fake_section::five_entries()[0].entry),
-        "首段挂分区自述的首条条目编号"
+        declared.key,
+        Some(fake_section::five_entries()[0].key),
+        "首段挂分区自述的首条条目 key"
     );
 
     // 双分区：同一首段下两个分区，条目累加。
@@ -596,9 +593,9 @@ fn optional_segment_states_follow_registered_sections() {
         .expect("首段必须出现");
     assert_eq!(declared.class, StorageInventoryClassDto::Declared);
     assert_eq!(
-        declared.entry,
-        Some(fake_section::pair_entries()[0].entry),
-        "双分区首段挂第一个分区自述的首条条目编号"
+        declared.key,
+        Some(fake_section::pair_entries()[0].key),
+        "双分区首段挂第一个分区自述的首条条目 key"
     );
 }
 
@@ -618,7 +615,7 @@ fn foreign_section_is_rejected_and_absent_from_views() {
 /// V13（T6 / I91）：配置子目录整体被认领——首层只有 `config` 一个 `declared` 节点，
 /// 三条登记视图的声明值累加等于扫描值，余量为 0。
 ///
-/// 首段名一律从登记表取（`registry::find_by_entry`），测试里不写文件名/条目字面量。
+/// 首段名一律从登记表取（`registry::find_by_core`），测试里不写文件名/条目字面量。
 /// `E16` 不在此列：它是可选特性（vault）分区自注册的条目，核心侧不持有其知识。
 #[test]
 fn config_files_are_declared_and_reconciled() {
@@ -630,9 +627,16 @@ fn config_files_are_declared_and_reconciled() {
 
     let mut written = Vec::new();
     let mut subdir: Option<&str> = None;
-    for (offset, id) in ["E15", "E17", "E18"].into_iter().enumerate() {
-        let root = registry::find_by_entry(id).expect("配置条目必须已登记");
-        assert_eq!(root.scope, RootScope::Config, "{id} 落在配置基根");
+    for (offset, entry) in [
+        CoreEntry::Config,
+        CoreEntry::OrbConfig,
+        CoreEntry::MascotConfig,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let root = registry::find_by_core(entry).expect("配置条目必须已登记");
+        assert_eq!(root.scope, RootScope::Config, "{} 落在配置基根", entry.id());
         if let Some(previous) = subdir {
             assert_eq!(previous, root.segments[0], "三条配置条目共享同一子目录首段");
         } else {
@@ -658,7 +662,7 @@ fn config_files_are_declared_and_reconciled() {
     assert_eq!(declared.len(), 1, "配置子目录整体归一个 declared 节点");
     let observed = declared[0];
     assert_eq!(observed.name, dir_name, "首层节点名就是配置子目录名");
-    assert!(observed.entry.is_some(), "declared 节点必须挂条目编号");
+    assert!(observed.key.is_some(), "declared 节点必须挂条目 key");
     assert_eq!(observed.scan_count, Some(3), "目录内三个配置文件");
     assert!(
         !result
@@ -675,11 +679,11 @@ fn config_files_are_declared_and_reconciled() {
     );
 
     let mut samples = missing(&views);
-    for (id, (_, bytes)) in ["E15", "E17", "E18"].into_iter().zip(&written) {
+    for (key, bytes) in &written {
         set_sample(
             &views,
             &mut samples,
-            id,
+            *key,
             EntrySample::observed(*bytes, 1, None, None),
         );
     }

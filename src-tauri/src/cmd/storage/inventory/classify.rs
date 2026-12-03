@@ -23,7 +23,7 @@ pub fn classify(
             .first()
             .is_some_and(|segment| *segment == name)
     }) {
-        return (StorageInventoryClassDto::Declared, Some(view.entry));
+        return (StorageInventoryClassDto::Declared, Some(view.key));
     }
     if registry::OPTIONAL_SEGMENTS.contains(&name) {
         return (StorageInventoryClassDto::OptionalNotMounted, None);
@@ -76,7 +76,6 @@ mod tests {
     /// 已挂载可选分区的视图：只造一条单段条目，够分类断言用。
     fn section_view() -> EntryView {
         EntryView {
-            entry: "S1",
             core: None,
             key: optional_segment(),
             segments: registry::OPTIONAL_SEGMENTS,
@@ -124,11 +123,11 @@ mod tests {
             classify("stray", &core).0,
             StorageInventoryClassDto::Unregistered
         );
-        assert_eq!(classify("attachments", &core).1, Some("E1"));
+        assert_eq!(classify("attachments", &core).1, Some("attachments"));
     }
 
     #[test]
-    fn mounted_section_segment_is_declared_with_its_own_entry_id() {
+    fn mounted_section_segment_is_declared_with_its_own_key() {
         let mut mounted = core_views();
         mounted.push(section_view());
         let optional = optional_segment();
@@ -138,8 +137,8 @@ mod tests {
         );
         assert_eq!(
             classify(optional, &mounted).1,
-            Some("S1"),
-            "条目 id 只由分区自述提供"
+            Some(optional),
+            "条目 key 只由分区自述提供"
         );
     }
 

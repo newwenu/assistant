@@ -445,9 +445,9 @@ fn is_terminal_availability(availability: StorageAvailabilityDto) -> bool {
 
 /// 取数实现唯一（§6.1 约束 1）：core 按 `view.core` 穷尽匹配、分区按 `view.section` 路由。
 async fn sample_entry(view: &EntryView, sources: &SampleSources) -> EntrySample {
-    let entry = view.entry;
+    let key = view.key;
     match view.core {
-        // `E2` 的 owner 入口本身是 async（`list_derived` 内部自枚举），不必搬进阻塞池。
+        // `attachments/derived` 的 owner 入口本身是 async（`list_derived` 内部自枚举），不必搬进阻塞池。
         Some(CoreEntry::AttachmentsDerived) => match sources.store.list_derived().await {
             Ok(entries) => derived_sample(&entries),
             Err(error) => {
@@ -467,7 +467,7 @@ async fn sample_entry(view: &EntryView, sources: &SampleSources) -> EntrySample 
             {
                 Ok(sample) => sample,
                 Err(error) => {
-                    log::error!("条目 {entry} 的后台统计任务失败: {error}");
+                    log::error!("条目 {key} 的后台统计任务失败: {error}");
                     EntrySample::degraded(StorageAvailabilityDto::Unreadable)
                 }
             }
@@ -478,13 +478,12 @@ async fn sample_entry(view: &EntryView, sources: &SampleSources) -> EntrySample 
             .cloned()
         {
             Some(section) => {
-                let key = view.key;
                 match tauri::async_runtime::spawn_blocking(move || section_sample(&section, key))
                     .await
                 {
                     Ok(sample) => sample,
                     Err(error) => {
-                        log::error!("条目 {entry} 的后台统计任务失败: {error}");
+                        log::error!("条目 {key} 的后台统计任务失败: {error}");
                         EntrySample::degraded(StorageAvailabilityDto::Unreadable)
                     }
                 }
@@ -504,7 +503,7 @@ fn sample_core(
     db: &Option<DbState>,
 ) -> EntrySample {
     match core {
-        // `E1` 恒 `Inline`（INV1）：账本必须与响应内顶层字段同源，永不进后台补算。
+        // `attachments` 恒 `Inline`（INV1）：账本必须与响应内顶层字段同源，永不进后台补算。
         CoreEntry::Attachments => {
             log::error!("E1 恒 Inline，不应进入后台补算");
             EntrySample::degraded(StorageAvailabilityDto::Unavailable)
@@ -530,7 +529,7 @@ fn sample_core(
         core @ (CoreEntry::Config | CoreEntry::OrbConfig | CoreEntry::MascotConfig) => {
             sample_config_file(&dirs.managed_path_of(core))
         }
-        // `E20` 目录条目：与 `collect` 同源同形，走单层统计（`SelfFilesOnly`，§5.5）。
+        // `config/extensions` 目录条目：与 `collect` 同源同形，走单层统计（`SelfFilesOnly`，§5.5）。
         CoreEntry::ExtConf => sample_ext_dir(&dirs.managed_path_of(CoreEntry::ExtConf)),
         CoreEntry::ToolScratch => match scratch {
             Some(scratch) => sample_scratch(scratch),
@@ -552,7 +551,7 @@ mod tests {
     }
 
     fn deferred_key() -> &'static str {
-        crate::app_dirs::registry::find_by_entry(CoreEntry::AttachmentsDerived.id())
+        crate::app_dirs::registry::find_by_core(CoreEntry::AttachmentsDerived)
             .map(|root| root.key)
             .expect("E2 必须在登记表里")
     }

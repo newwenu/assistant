@@ -1,4 +1,4 @@
-//! 应用自有目录的观测工具（I61 §3.10）：`E5` / `E6` 及后续 app 自有条目共用。
+//! 应用自有目录的观测工具（I61 §3.10）：`mascot-assets` / `assistant.db` 及后续 app 自有条目共用。
 //!
 //! 只读、幂等、不持锁：管理器在 `spawn_blocking` 里调用，超时后线程仍会跑完。
 //! 遍历规则：不跟随符号链接、跳过非常规文件、目录自身不计；伴生文件
@@ -6,7 +6,7 @@
 //!
 //! 为什么不在各 crate 之间共享一份实现：`assistant-tools` / 密码库域 / `assistant-crash`
 //! 是互不依赖的域 crate，为一个 4 字段结构互相引入依赖会把无关模块绑在一起。
-//! 观测形状只在**同一 crate 内**共享（如 tools 的 `E3`/`E4`）。
+//! 观测形状只在**同一 crate 内**共享（如 tools 的 `tool-results`/`tool-index`）。
 
 use std::path::Path;
 use std::time::UNIX_EPOCH;
@@ -22,7 +22,7 @@ pub struct DirStats {
     pub newest_at: Option<i64>,
 }
 
-/// 单文件观测：只 `metadata`，不开库、不读取内容（`E6` / `E7` 形状）。
+/// 单文件观测：只 `metadata`，不开库、不读取内容（`assistant.db` 等单文件形状）。
 ///
 /// 文件不存在返回全零（`missing` 语义）；其余失败返回 `Err` 由管理器降级为
 /// `unavailable`（文件正被替换 / 迁移，§7.1）。符号链接与非常规文件不计入。
@@ -70,7 +70,7 @@ pub fn self_files_stats(dir: &Path) -> std::io::Result<DirStats> {
     Ok(stats)
 }
 
-/// 整棵子树的观测（`E5` 等递归条目）：递归、跳符号链接、跳非常规文件。
+/// 整棵子树的观测（`mascot-assets` 等递归条目）：递归、跳符号链接、跳非常规文件。
 ///
 /// 目录不存在是正常空态（按需创建），返回全零而不是错误。
 /// 伴生文件（`-journal` / `-wal` / `-shm` / `.tmp` / `.lock`）与普通文件同口径计入
@@ -82,7 +82,7 @@ pub fn tree_stats(dir: &Path) -> std::io::Result<DirStats> {
 
 /// 与 [`tree_stats`] 同一遍历，但把每个**已计入**文件回调给调用方。
 ///
-/// 用于「整棵树 + 其中某个子集」要同时取数的场景（`E14` 的整棵树与缓存白名单）：
+/// 用于「整棵树 + 其中某个子集」要同时取数的场景（`EBWebView` 的整棵树与缓存白名单）：
 /// 一次遍历给出两个量，避免同一棵树走两遍把元数据访问翻倍（采样预算见
 /// `sample::timeout`）。回调在跳符号链接 / 非常规文件之后触发，口径与 `tree_stats`
 /// 恒等（伴生文件同样计入）。

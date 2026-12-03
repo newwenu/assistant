@@ -63,12 +63,12 @@ pub async fn execute_storage_reclaim(
                     .await
             }
             Some(CoreEntry::ToolIndex) => execute_index(ports.dirs, key.to_string(), action).await,
-            // `E14` 运行期只能登记待执行：WebView2 持有 profile 句柄，唯一安全执行点是
+            // `EBWebView` 运行期只能登记待执行：WebView2 持有 profile 句柄，唯一安全执行点是
             // 下次启动、任何 webview 创建之前（§13.3.5）。
             Some(CoreEntry::WebViewProfile) => {
                 execute_webview(ports.dirs, key.to_string(), action).await
             }
-            // `E19` 临时区：用户显式清空整根，判据不来自磁盘差集（I77 §4.1）。
+            // `tool-scratch` 临时区：用户显式清空整根，判据不来自磁盘差集（I77 §4.1）。
             Some(CoreEntry::ToolScratch) => {
                 execute_scratch_clear(ports.scratch.clone(), key.to_string(), action).await
             }
@@ -113,7 +113,7 @@ pub async fn execute_storage_reclaim(
             result.failed_count,
             result.skipped_count
         );
-        // 回收成功后按条失效（INV5 / §8.5）：`E14` 只登记待执行、`removed_bytes == 0`，自然不失效。
+        // 回收成功后按条失效（INV5 / §8.5）：`EBWebView` 只登记待执行、`removed_bytes == 0`，自然不失效。
         if result.removed_bytes > 0 {
             if let Some(stats) = ports.stats {
                 stats.invalidate(&[result.key.as_str()]);
@@ -129,7 +129,7 @@ pub async fn execute_storage_reclaim(
     })
 }
 
-/// 白名单（§3.3）：core 只放行有执行器的 5 条（`E1 + A1` / `E2|E4|E14 + A5` / `E3 + A3`），
+/// 白名单（§3.3）：core 只放行有执行器的 5 条（`attachments` + A1 / `attachments/derived` | `tool-index` | `EBWebView` + A5 / `tool-results` + A3），
 /// 可选条目只放行「分区自述可执行的动作」——分区没声明的动作一律拒绝。
 ///
 /// 按 core 枚举判，不按下标、不按 `E*` 字符串：清单顺序调整不会悄悄改变可执行集合，
@@ -141,9 +141,9 @@ fn executor_action(view: &EntryView) -> Option<StorageReclaimActionDto> {
             Some(StorageReclaimActionDto::RebuildCache)
         }
         CoreEntry::ToolResults => Some(StorageReclaimActionDto::SweepExpired),
-        // `E19` 临时区：整根清空，与 `decl.rs` 的 `action` 必须同档（双重校验，漏一处即被整体拒绝）。
+        // `tool-scratch` 临时区：整根清空，与 `decl.rs` 的 `action` 必须同档（双重校验，漏一处即被整体拒绝）。
         CoreEntry::ToolScratch => Some(StorageReclaimActionDto::ClearAll),
-        // `E15` / `E17` / `E18` / `E20` 是用户业务数据（`Forbidden`），没有执行器：白名单直接拒绝。
+        // `config/config.json` / `config/orb-config.json` / `config/mascot-config.json` / `config/extensions` 是用户业务数据（`Forbidden`），没有执行器：白名单直接拒绝。
         CoreEntry::MascotAssets
         | CoreEntry::Database
         | CoreEntry::Logs

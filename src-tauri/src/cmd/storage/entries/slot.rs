@@ -27,16 +27,13 @@ pub fn sample_for<'a>(
     &samples[slot]
 }
 
-/// 按条目 id 覆写样本：条目 id 是对外契约，槽位现算。
+/// 按条目 `key` 覆写样本：core 与分区条目同一入口，槽位现算。
 pub fn set_sample(
     views: &[EntryView],
     samples: &mut [EntrySample],
-    entry: &str,
+    key: &str,
     sample: EntrySample,
 ) {
-    let slot = views
-        .iter()
-        .position(|view| view.entry == entry)
-        .expect("视图清单必须包含该条目");
+    let slot = index_of_key(views, key).expect("视图清单必须包含该 key");
     samples[slot] = sample;
 }

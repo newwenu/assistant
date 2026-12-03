@@ -11,7 +11,7 @@ use super::{EntrySample, EntryView};
 ///
 /// 分区自述的资格优先（`EntrySample::eligibility`）——锁态 / 观测失败该给哪一档由分区决定
 /// （安全域 repo 锁态 `locked`、DB 观测失败 `notEligible + unknown`，§7.1 特例 2）；core 侧随
-/// 观测态变化的只有 `E1` / `E3`（判据来自观测数字与 owner 自述的策略）与 `E14`（运行期由
+/// 观测态变化的只有 `attachments` / `tool-results`（判据来自观测数字与 owner 自述的策略）与 `EBWebView`（运行期由
 /// WebView2 持有 profile 句柄），其余条目一律取视图里那一档。core **不**按 `availability`
 /// 反推资格：把 `unavailable` 说成 `locked` 会让用户去解锁一个本来就不受保护读不到的东西
 /// （§7.1 特例 2 明令禁止）。
@@ -22,7 +22,7 @@ pub(super) fn eligibility_for(
     if let Some((eligibility, reason)) = sample.eligibility {
         return (eligibility, Some(reason));
     }
-    // 动态判据只属于 `E1` / `E3` / `E14`：其余 core 条目与分区条目一律取视图那一档。
+    // 动态判据只属于 `attachments` / `tool-results` / `EBWebView`：其余 core 条目与分区条目一律取视图那一档。
     // 枚举穷尽（含 `None`），新增 core 条目时编译器会点名这里，不会静默退化。
     let dynamic = match view.core {
         Some(CoreEntry::Attachments) => orphans_eligibility(sample),
@@ -71,7 +71,7 @@ pub(super) fn confirmation_for(
     }
 }
 
-/// `E1` 的资格随孤儿数量变化（§3.1）：有孤儿才 `eligible`，无孤儿 `notEligible` + `referenced`。
+/// `attachments` 的资格随孤儿数量变化（§3.1）：有孤儿才 `eligible`，无孤儿 `notEligible` + `referenced`。
 ///
 /// 孤儿数量只取 `reclaimable`（与顶层孤儿列表同源）。三态必须分开：`Some(n>0)` 才是
 /// `orphan`；`Some(0)` 是「算出来确实没有孤儿」→ `referenced`；`None` 是「引用集合取不到、
@@ -109,7 +109,7 @@ fn orphans_eligibility(
     }
 }
 
-/// `E3` 的资格随 owner 自述的保留天数变化（§3.1）：`> 0` 才 `eligible`。
+/// `tool-results` 的资格随 owner 自述的保留天数变化（§3.1）：`> 0` 才 `eligible`。
 ///
 /// 观测不可用时不推断：取不到数 → `notEligible` + `unknown`（§3.4 的 Q2），
 /// 绝不因「大概能删」而提前标 `eligible`。
@@ -142,7 +142,7 @@ fn tool_results_eligibility(
     }
 }
 
-/// `E14`：资格必须保持 `eligible`，否则前端没有清理入口，待执行标记永远写不进去
+/// `EBWebView`：资格必须保持 `eligible`，否则前端没有清理入口，待执行标记永远写不进去
 /// （`entryView` 只在 `eligible` 时给按钮）。
 ///
 /// 「运行期删不掉」不是资格问题，而是**执行时机**问题：WebView2 持有 profile 句柄，

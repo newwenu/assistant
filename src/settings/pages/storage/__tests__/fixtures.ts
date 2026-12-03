@@ -72,7 +72,7 @@ export function makeNode(
     name: "stray",
     class: "unregistered",
     scope: "data",
-    entry: null,
+    key: null,
     scanBytes: 512,
     scanCount: 2,
     declaredBytes: null,

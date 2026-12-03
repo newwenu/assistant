@@ -1,6 +1,6 @@
 //! 条目并行采样装配（I61 §3.10 + I79 §5.1）：按采样档分流。
 //!
-//! 三条纪律：①`E1` 与顶层字段同源，由调用方传入同一份 `list_all` 结果，这里不重扫；
+//! 三条纪律：①`attachments` 与顶层字段同源，由调用方传入同一份 `list_all` 结果，这里不重扫；
 //! ②`Inline` 条目并行现场采样，单条超时只降级该条（`unavailable` + 「统计超时」），不拖整页；
 //! ③超时只是放弃等待，任务线程仍会跑完——因此 owner stats 必须只读、幂等、不持锁。
 //!
@@ -94,12 +94,12 @@ pub struct SampleInputs<'a> {
     pub dirs: &'a AppDirs,
     pub store: &'a AttachmentStore,
     pub entries: &'a [AttachmentEntry],
-    /// `E1` 的孤儿判据：调用方已加载的引用集合（与顶层字段同一份，不重查 DB）。
+    /// `attachments` 的孤儿判据：调用方已加载的引用集合（与顶层字段同一份，不重查 DB）。
     pub referenced: Option<&'a HashSet<String>>,
     /// 已注册的可选分区快照：空 = 关闭特性构建，条目清单里只剩 core 条目。
     pub sections: Vec<StorageSectionHandle>,
     pub tool_results: Option<Arc<dyn ToolResultStorage>>,
-    /// `E19` 的观测句柄（`boot::tool_exec(app).scratch()`，与 `E3` 同款双重暴露）。
+    /// `tool-scratch` 的观测句柄（`boot::tool_exec(app).scratch()`，与 `tool-results` 同款双重暴露）。
     pub scratch: Option<Arc<dyn ToolScratchStore>>,
     pub db: Option<DbState>,
     /// `Deferred` 条目的缓存：页面档必给；计划档恒 `None`（计划不读也不写缓存，INV3）。

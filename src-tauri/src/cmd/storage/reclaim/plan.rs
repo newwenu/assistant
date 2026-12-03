@@ -26,7 +26,7 @@ pub async fn plan_storage_reclaim(
             (Vec::new(), true)
         }
     };
-    // `E1` 的孤儿判据要引用集合：取不到就留 `None`，资格按「判据不可算」降级（fail-closed）。
+    // `attachments` 的孤儿判据要引用集合：取不到就留 `None`，资格按「判据不可算」降级（fail-closed）。
     let referenced = match ports.db.clone() {
         Some(db) => tauri::async_runtime::spawn_blocking(move || ledger::load_attachment_refs(&db))
             .await

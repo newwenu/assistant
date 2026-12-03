@@ -15,7 +15,7 @@ fn main() {
 
     assistant_crash::install(Some(dirs.crashes()));
 
-    // `E14` 接管创建与回收（I67 §13.3）：必须在 `Builder::run` 之前——
+    // `EBWebView` 接管创建与回收（I67 §13.3）：必须在 `Builder::run` 之前——
     // 配置窗口在 `build()` 里创建，WebView2 一旦打开 profile，目录就无法由应用保证存在，
     // 缓存也无法安全删除。运行期的清理请求只写标记，唯一安全执行点就是这里。
     if let Err(e) = dirs.ensure_webview_profile() {

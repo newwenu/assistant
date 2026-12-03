@@ -1,10 +1,10 @@
-// 受管目录登记表：core 14 条资源监视条目（`E1`–`E6` / `E12`–`E15` / `E17`–`E20`）的唯一来源。
+// 受管目录登记表：core 14 条资源监视条目的唯一来源。
 //
 // 本模块只描述「哪个基根、哪一段、归哪条条目、由谁提供、是否参与对账」，
 // 不做路径拼接（拼接在 `roots.rs`）、不读配置、不访问磁盘。
 // 新增受管目录 = 加一个 `dir_name` 常量且加一条登记；只做前者由 V19 单测直接判红。
 //
-// 可选功能条目（`E7`–`E10` / `E16`）**不在这里**：它们由功能 crate 自述（见
+// 可选功能条目**不在这里**：它们由功能 crate 自述（见
 // `cmd::storage::section`），core 只保留首段事实 [`OPTIONAL_SEGMENTS`]（G16 / G19）。
 
 use assistant_config::conf_group::ConfGroup;
@@ -64,33 +64,25 @@ pub enum StatsMode {
 /// 新增 / 删除条目时编译器直接点名漏改的分支，不会退化成「匹配不到就静默继续」。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CoreEntry {
-    /// `E1`
     Attachments,
-    /// `E2`
     AttachmentsDerived,
-    /// `E3`
     ToolResults,
-    /// `E4`
     ToolIndex,
-    /// `E5`
     MascotAssets,
-    /// `E6`
     Database,
-    /// `E12`
     Logs,
-    /// `E13`
     Crashes,
-    /// `E14`（WebView2 profile，Windows 专属）
+    /// WebView2 profile，Windows 专属
     WebViewProfile,
-    /// `E15`（主配置 `config.json`）
+    /// 主配置 `config.json`
     Config,
-    /// `E17`（悬浮球配置 `orb-config.json`）
+    /// 悬浮球配置 `orb-config.json`
     OrbConfig,
-    /// `E18`（吉祥物配置 `mascot-config.json`）
+    /// 吉祥物配置 `mascot-config.json`
     MascotConfig,
-    /// `E20`（扩展配置目录 `config/extensions/`，一条目一文件）
+    /// 扩展配置目录 `config/extensions/`，一条目一文件
     ExtConf,
-    /// `E19`（shell 临时区 `tool-scratch`，I73 §3.8）
+    /// shell 临时区 `tool-scratch`，I73 §3.8
     ToolScratch,
 }
 
@@ -113,7 +105,7 @@ impl CoreEntry {
         Self::ExtConf,
     ];
 
-    /// 对外条目 id：`E1`–`E6` / `E12`–`E15` / `E17`–`E20`。
+    /// 对外条目 id：只用于跨 crate 分区自述查重与日志 / panic 文案。
     pub const fn id(self) -> &'static str {
         match self {
             Self::Attachments => "E1",
@@ -137,7 +129,7 @@ impl CoreEntry {
 /// core 条目的提供方标签：封闭枚举，展示文本只由 [`Owner::label`] 产出。
 ///
 /// 与 [`crate::cmd::storage::entries::EntryView::owner`]（`&'static str`）的分工：本枚举只覆盖
-/// core 14 条（13 个不同标签，`E2` 与 `E1` 同为 `AttachmentStore`）；可选分区条目的 owner
+/// core 14 条（13 个不同标签，`attachments/derived` 与 `attachments` 同为 `AttachmentStore`）；可选分区条目的 owner
 /// 由分区自述、是开放集，两者在 `EntryView` 汇合为展示文本。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
@@ -179,7 +171,7 @@ impl Owner {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ManagedRoot {
-    /// `E1`–`E6` / `E12`–`E15` / `E17`–`E20`（单点定义见 [`CoreEntry`]）。
+    /// 条目身份（单点定义见 [`CoreEntry`]）。
     pub entry: CoreEntry,
     /// 稳定身份（不是路径；等于 `segments` 用 `/` 连接）。
     pub key: &'static str,
@@ -196,7 +188,7 @@ pub struct ManagedRoot {
     pub risk: RiskTier,
     /// 该 scope 是否参与余量对账（`false` = 只分类、不遍历子树，见 OQ11）。
     ///
-    /// `E12` 为 `false`：日志由外部组件自持、内容全归本条目（不存在未认领项），
+    /// `logs` 为 `false`：日志由外部组件自持、内容全归本条目（不存在未认领项），
     /// 且对账扫描与条目观测是两次独立遍历，持续写入会让登记值与扫描值来自两个时刻，
     /// 减法必然产生假余量 / 假负数。关闭对账只关掉扫描与减法，不关掉登记与分类。
     pub inventory: bool,
@@ -210,7 +202,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         segments: &[dir_name::ATTACHMENTS],
         coverage: RootCoverage::SelfFilesOnly,
         owner: Owner::AttachmentStore,
-        // `E1` 恒 `Inline`（INV1）：账本来源，必须与顶层字段同源；`list_all` 已在命令层付过一次。
+        // `attachments` 恒 `Inline`（INV1）：账本来源，必须与顶层字段同源；`list_all` 已在命令层付过一次。
         stats_mode: StatsMode::Inline,
         risk: RiskTier::High,
         inventory: true,
@@ -312,7 +304,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         risk: RiskTier::Medium,
         inventory: true,
     },
-    // 配置文件（T6 / I91）：`E15` / `E17` / `E18` 统一落配置基根下的 `config/` 子目录，
+    // 配置文件（T6 / I91）：`config/config.json` / `config/orb-config.json` / `config/mascot-config.json` 统一落配置基根下的 `config/` 子目录，
     // 首段是 owner 子目录常量、次段是 owner 文件常量（零字面量复制）。
     // 三条都是单文件 `metadata`，故恒 `Inline`。
     ManagedRoot {
@@ -348,8 +340,8 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         risk: RiskTier::Forbidden,
         inventory: true,
     },
-    // `E19` shell 临时区（I73 §3.8）：大、易失、机器本地，故 `Local`；
-    // `inventory: false` 与 `E12` 同构——长命令运行期文件持续增删，
+    // `tool-scratch` shell 临时区（I73 §3.8）：大、易失、机器本地，故 `Local`；
+    // `inventory: false` 与 `logs` 同构——长命令运行期文件持续增删，
     // 登记值与扫描值来自两个时刻，减法必然产生假余量 / 假负数。
     ManagedRoot {
         entry: CoreEntry::ToolScratch,
@@ -363,7 +355,7 @@ pub const MANAGED_ROOTS: &[ManagedRoot] = &[
         risk: RiskTier::Low,
         inventory: false,
     },
-    // `E20` 扩展配置目录（I27）：一条目一文件，首段仍是 `CONF_SUBDIR`（第二段字面量归
+    // `config/extensions` 扩展配置目录（I27）：一条目一文件，首段仍是 `CONF_SUBDIR`（第二段字面量归
     // `assistant-config`），`SelfFilesOnly` 使统计与对账同范围（目录内无子目录）。
     ManagedRoot {
         entry: CoreEntry::ExtConf,
@@ -388,7 +380,7 @@ pub const IGNORED_NAMES: &[&str] = &[".DS_Store", "Thumbs.db", "desktop.ini"];
 /// `cmd::storage::section::SectionRegistry` 里有没有对应分区，不看 `#[cfg]`。
 pub const OPTIONAL_SEGMENTS: &[&str] = &["security"];
 
-/// 首段不由 `dir_name` 提供的条目（`E15` / `E17` / `E18`）：配置子目录名归 `assistant-config`。
+/// 首段不由 `dir_name` 提供的条目（`config/config.json` / `config/orb-config.json` / `config/mascot-config.json`）：配置子目录名归 `assistant-config`。
 ///
 /// 三条的首段都是 owner crate 的 `CONF_SUBDIR`（字面量只有一份）。V19 只放行这一项，
 /// 其它字面量首段仍判红。
@@ -413,12 +405,12 @@ pub fn openable(root: &ManagedRoot) -> bool {
     root.coverage != RootCoverage::SingleFile
 }
 
-/// 按条目 id（core 14 条）取登记项：条目 id 是对外契约，槽位由登记表现算。
-pub fn find_by_entry(entry: &str) -> Option<&'static ManagedRoot> {
-    MANAGED_ROOTS.iter().find(|root| root.entry.id() == entry)
+/// 按 core 条目身份取登记项：身份是封闭枚举，槽位由登记表现算，不经过 `id()` 字符串。
+pub fn find_by_core(entry: CoreEntry) -> Option<&'static ManagedRoot> {
+    MANAGED_ROOTS.iter().find(|root| root.entry == entry)
 }
 
-/// 按首段取登记项；首段唯一（`E2` 与 `E1` 共享 `attachments`，返回先登记的 `E1`）。
+/// 按首段取登记项；首段唯一（`attachments/derived` 与 `attachments` 共享首段，返回先登记的 `attachments`）。
 ///
 /// 只覆盖 core 14 条：可选首段（`OPTIONAL_SEGMENTS`）不命中登记表，由分区声明判定。
 pub fn find_by_first_segment(segment: &str) -> Option<&'static ManagedRoot> {
@@ -535,10 +527,10 @@ mod tests {
         assert!(validate_registry(&roots, dir_name::ALL).is_err());
     }
 
-    /// V1 / V26：`E1` 恒 `Inline`（账本来源必须与顶层字段同源），`E2` / `E4` 恒 `Deferred`。
+    /// V1 / V26：`attachments` 恒 `Inline`（账本来源必须与顶层字段同源），`attachments/derived` / `tool-index` 恒 `Deferred`。
     ///
-    /// 改档即测试红：`E1` 转异步会破坏 `total = once + shared + orphan` 的闭合，
-    /// `E2` / `E4` 转同步则会在响应内重付一遍已有遍历。
+    /// 改档即测试红：`attachments` 转异步会破坏 `total = once + shared + orphan` 的闭合，
+    /// `attachments/derived` / `tool-index` 转同步则会在响应内重付一遍已有遍历。
     #[test]
     fn stats_mode_keeps_ledger_inline_and_derived_index_deferred() {
         let mode = |entry: CoreEntry| {

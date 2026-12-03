@@ -50,10 +50,10 @@ impl Budget {
     }
 }
 
-fn timeout_sample(entry: &'static str, budget: Budget) -> EntrySample {
+fn timeout_sample(key: &'static str, budget: Budget) -> EntrySample {
     if budget.declared_inline {
         log::warn!(
-            "条目 {entry} 声明 Inline 但观测超过 {:?}：改档或修 owner，不要调大超时",
+            "条目 {key} 声明 Inline 但观测超过 {:?}：改档或修 owner，不要调大超时",
             budget.timeout
         );
     }
@@ -61,7 +61,7 @@ fn timeout_sample(entry: &'static str, budget: Budget) -> EntrySample {
 }
 
 pub(super) async fn timed<F>(
-    entry: &'static str,
+    key: &'static str,
     budget: Budget,
     work: F,
 ) -> (&'static str, EntrySample)
@@ -69,14 +69,14 @@ where
     F: Future<Output = EntrySample>,
 {
     match tokio::time::timeout(budget.timeout, work).await {
-        Ok(sample) => (entry, sample),
-        Err(_) => (entry, timeout_sample(entry, budget)),
+        Ok(sample) => (key, sample),
+        Err(_) => (key, timeout_sample(key, budget)),
     }
 }
 
 /// 阻塞型采样统一入口：`spawn_blocking` + 超时；超时后线程跑完才退出（不持锁即可）。
 pub(super) async fn timed_blocking<F>(
-    entry: &'static str,
+    key: &'static str,
     budget: Budget,
     work: F,
 ) -> (&'static str, EntrySample)
@@ -85,15 +85,15 @@ where
 {
     let handle = tauri::async_runtime::spawn_blocking(work);
     match tokio::time::timeout(budget.timeout, handle).await {
-        Ok(Ok(sample)) => (entry, sample),
+        Ok(Ok(sample)) => (key, sample),
         Ok(Err(error)) => {
             log::debug!("阻塞采样失败: {error}");
             (
-                entry,
+                key,
                 EntrySample::degraded(StorageAvailabilityDto::Unreadable),
             )
         }
-        Err(_) => (entry, timeout_sample(entry, budget)),
+        Err(_) => (key, timeout_sample(key, budget)),
     }
 }
 
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn timeout_sample_is_unavailable_without_numbers() {
-        let sample = timeout_sample("E2", Budget::plan());
+        let sample = timeout_sample("attachments/derived", Budget::plan());
         assert_eq!(sample.availability, StorageAvailabilityDto::Unavailable);
         assert_eq!(sample.bytes, None);
         assert_eq!(sample.count, None);

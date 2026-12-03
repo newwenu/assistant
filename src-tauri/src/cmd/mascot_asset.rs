@@ -45,7 +45,7 @@ pub(crate) fn mascot_assets_dir() -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
-/// 素材目录的观测（I61 §3.10，条目 `E5`）：只读递归，目录不存在是正常空态。
+/// 素材目录的观测（I61 §3.10，条目 `mascot-assets`）：只读递归，目录不存在是正常空态。
 ///
 /// 用 app 层的中立实现：素材不是工具产物，不得依赖 `assistant-tools` 的存储模块。
 pub fn asset_stats(assets_root: &Path) -> std::io::Result<crate::app_dirs::fs_stats::DirStats> {

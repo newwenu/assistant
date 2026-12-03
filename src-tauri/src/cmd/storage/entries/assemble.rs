@@ -90,7 +90,7 @@ pub fn assemble_breakdown(
         .map(|(view, sample)| build_entry(view, sample))
         .collect();
     // `complete` 只表达「同步档全部有结论」（I79 §7.2）：`Deferred` 条目的年龄由各条
-    // `availability` / `observedAt` 表达，不参与本判据（此前对 `E12` / `E14` 的枚举特判即此意）。
+    // `availability` / `observedAt` 表达，不参与本判据（此前对 `logs` / `EBWebView` 的枚举特判即此意）。
     let complete = views.iter().zip(samples.iter()).all(|(view, sample)| {
         view.stats_mode == StatsMode::Deferred
             || matches!(
@@ -128,7 +128,6 @@ mod tests {
 
     #[allow(clippy::too_many_arguments)]
     fn section_entry(
-        entry: &'static str,
         key: &'static str,
         segments: &'static [&'static str],
         risk: RiskTier,
@@ -138,7 +137,6 @@ mod tests {
         auto_active: bool,
     ) -> EntryView {
         EntryView {
-            entry,
             core: None,
             key,
             segments,
@@ -162,12 +160,11 @@ mod tests {
 
     /// core 条目 + 一个假分区（数据库 / 备份 / 仓库三条）：验证分区条目走同一装配路径。
     ///
-    /// 假条目 id 用 `S1`–`S3`：真实安全域条目由功能 crate 自述，
-    /// core 侧（含测试）不写这些 id 字面量（G17(b) / R-09 验收）。
+    /// 假分区条目只造 `key` / `segments`：真实安全域条目由功能 crate 自述，
+    /// core 侧（含测试）不写这些条目身份字面量（G17(b) / R-09 验收）。
     fn test_views() -> Vec<EntryView> {
         let mut list = views(&[]);
         list.push(section_entry(
-            "S1",
             "optional-zone/db",
             &[OPTIONAL, "db"],
             RiskTier::Forbidden,
@@ -177,7 +174,6 @@ mod tests {
             false,
         ));
         list.push(section_entry(
-            "S2",
             "optional-zone/backups",
             &[OPTIONAL, "backups"],
             RiskTier::Medium,
@@ -187,7 +183,6 @@ mod tests {
             true,
         ));
         list.push(section_entry(
-            "S3",
             "optional-zone/repo",
             &[OPTIONAL, "repo"],
             RiskTier::Forbidden,
@@ -208,13 +203,13 @@ mod tests {
         set_sample(
             views,
             &mut samples,
-            "E12",
+            "logs",
             EntrySample::degraded(StorageAvailabilityDto::NotImplemented),
         );
         set_sample(
             views,
             &mut samples,
-            "E3",
+            "tool-results",
             observed().with_policy(ReclaimPolicyDto {
                 source: StoragePolicySourceDto::Config,
                 retention_days: Some(30),
@@ -226,7 +221,7 @@ mod tests {
         set_sample(
             views,
             &mut samples,
-            "S2",
+            "optional-zone/backups",
             EntrySample::observed(1024, 6, Some(100), Some(200)).with_policy(ReclaimPolicyDto {
                 source: StoragePolicySourceDto::Constant,
                 keep_count: Some(5),
@@ -296,10 +291,10 @@ mod tests {
             "tool-results",
             "tool-index",
             "optional-zone/backups",
-            // `E14`：资格恒 `eligible`（否则前端无入口，待执行标记永远写不进），
+            // `EBWebView`：资格恒 `eligible`（否则前端无入口，待执行标记永远写不进），
             // 运行期不删由执行结果 `scheduled` 表达（§13.3.5）。
             "EBWebView",
-            // `E19`：资格恒 `eligible`（I77 §4.5 / V6）——清空的判据是用户显式意图，
+            // `tool-scratch`：资格恒 `eligible`（I77 §4.5 / V6）——清空的判据是用户显式意图，
             // 不依赖采样数字，采样失败也不该藏按钮。
             "tool-scratch",
         ];
@@ -337,7 +332,7 @@ mod tests {
                 entry.key
             );
         }
-        // `E12` 由插件自持：静态档恒 `ownerManaged`，观测不到统计也不改判资格。
+        // `logs` 由插件自持：静态档恒 `ownerManaged`，观测不到统计也不改判资格。
         let logs = dto
             .entries
             .iter()
@@ -353,13 +348,13 @@ mod tests {
         );
     }
 
-    /// `E1` / `E3` 的资格随观测态变化：判据不满足时降级，且 `reason` 用 §3.1 指定的那个词。
+    /// `attachments` / `tool-results` 的资格随观测态变化：判据不满足时降级，且 `reason` 用 §3.1 指定的那个词。
     #[test]
     fn dynamic_eligibility_follows_policy_and_orphans() {
         let views = test_views();
         let mut samples = samples(&views);
 
-        // `E1` 引用集合取不到（`reclaimable = None`）→ 判据不可算，`notEligible` + `unknown`。
+        // `attachments` 引用集合取不到（`reclaimable = None`）→ 判据不可算，`notEligible` + `unknown`。
         let dto = assemble(&views, &samples);
         let e1 = dto
             .entries
@@ -368,11 +363,11 @@ mod tests {
             .unwrap();
         assert_eq!(e1.reclaim.reason, Some(StorageReclaimReasonDto::Unknown));
 
-        // `E1` 算出来确实没有孤儿 → `notEligible` + `referenced`。
+        // `attachments` 算出来确实没有孤儿 → `notEligible` + `referenced`。
         set_sample(
             &views,
             &mut samples,
-            "E1",
+            "attachments",
             EntrySample {
                 reclaimable: Some((0, 0)),
                 ..observed()
@@ -387,11 +382,11 @@ mod tests {
         assert_eq!(e1.reclaim.eligibility, StorageEligibilityDto::NotEligible);
         assert_eq!(e1.reclaim.reason, Some(StorageReclaimReasonDto::Referenced));
 
-        // `E1` 有孤儿 → `eligible` + `orphan` + `strongConfirm`（风险档由条目决定）。
+        // `attachments` 有孤儿 → `eligible` + `orphan` + `strongConfirm`（风险档由条目决定）。
         set_sample(
             &views,
             &mut samples,
-            "E1",
+            "attachments",
             EntrySample {
                 reclaimable: Some((512, 2)),
                 ..observed()
@@ -412,11 +407,11 @@ mod tests {
         assert_eq!(e1.reclaim.reclaimable_bytes, Some(512));
         assert_eq!(e1.reclaim.reclaimable_count, Some(2));
 
-        // `E3` 保留天数 `0`（策略禁用）→ `notEligible` + `policyDisabled`。
+        // `tool-results` 保留天数 `0`（策略禁用）→ `notEligible` + `policyDisabled`。
         set_sample(
             &views,
             &mut samples,
-            "E3",
+            "tool-results",
             observed().with_policy(ReclaimPolicyDto {
                 source: StoragePolicySourceDto::Config,
                 retention_days: Some(0),
@@ -448,7 +443,7 @@ mod tests {
         set_sample(
             &views,
             &mut samples,
-            "S2",
+            "optional-zone/backups",
             EntrySample::observed(1024, 6, Some(100), Some(200))
                 .with_eligibility(
                     StorageEligibilityDto::Eligible,
@@ -464,7 +459,7 @@ mod tests {
         set_sample(
             &views,
             &mut samples,
-            "S3",
+            "optional-zone/repo",
             observed().with_eligibility(
                 StorageEligibilityDto::Eligible,
                 StorageReclaimReasonDto::UserData,
@@ -502,35 +497,35 @@ mod tests {
 
     /// V11：`complete` 只由 `Inline` 条目决定。
     ///
-    /// `Deferred` 条目即使降级（`E3` 是异步档）也不影响 `complete`；
-    /// 只有 `Inline` 条目（`E6`）取不到数才让 `complete = false`。
+    /// `Deferred` 条目即使降级（`tool-results` 是异步档）也不影响 `complete`；
+    /// 只有 `Inline` 条目（`assistant.db`）取不到数才让 `complete = false`。
     #[test]
     fn complete_is_decided_by_inline_entries_only() {
         let views = test_views();
         let dto = assemble(&views, &samples(&views));
-        assert!(dto.complete, "除 E12 外全部 available 时应为 true");
+        assert!(dto.complete, "除 logs 外全部 available 时应为 true");
 
         let mut degraded = samples(&views);
         set_sample(
             &views,
             &mut degraded,
-            "E3",
+            "tool-results",
             EntrySample::degraded(StorageAvailabilityDto::Unreadable),
         );
         let dto = assemble(&views, &degraded);
-        assert!(dto.complete, "Deferred 条目（E3）取不到数不得影响 complete");
+        assert!(dto.complete, "Deferred 条目（tool-results）取不到数不得影响 complete");
 
         let mut degraded = samples(&views);
         set_sample(
             &views,
             &mut degraded,
-            "E6",
+            "assistant.db",
             EntrySample::degraded(StorageAvailabilityDto::Unreadable),
         );
         let dto = assemble(&views, &degraded);
         assert!(
             !dto.complete,
-            "Inline 条目（E6）unreadable 时 complete = false"
+            "Inline 条目（assistant.db）unreadable 时 complete = false"
         );
     }
 
@@ -560,7 +555,7 @@ mod tests {
         set_sample(
             &views,
             &mut degraded,
-            "S3",
+            "optional-zone/repo",
             EntrySample::degraded(StorageAvailabilityDto::Locked).with_eligibility(
                 StorageEligibilityDto::Locked,
                 StorageReclaimReasonDto::Locked,
@@ -569,7 +564,7 @@ mod tests {
         set_sample(
             &views,
             &mut degraded,
-            "S1",
+            "optional-zone/db",
             EntrySample::degraded(StorageAvailabilityDto::Unavailable).with_eligibility(
                 StorageEligibilityDto::NotEligible,
                 StorageReclaimReasonDto::Unknown,

@@ -302,7 +302,7 @@ pub struct StorageInventoryNodeDto {
     pub name: String,
     pub class: StorageInventoryClassDto,
     pub scope: StorageLayerDto,
-    pub entry: Option<String>,
+    pub key: Option<String>,
     pub scan_bytes: Option<u64>,
     pub scan_count: Option<u64>,
     pub declared_bytes: Option<u64>,

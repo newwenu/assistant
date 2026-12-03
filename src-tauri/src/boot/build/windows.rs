@@ -15,7 +15,7 @@ pub fn build_orb_shell(ctx: &StartupCtx<'_>) -> Result<CapValue, CapErr> {
     crate::window::create::show_window(ctx.app, WINDOW_ORB)
         .map_err(|e| CapErr::build("orb_shell", e))?;
 
-    // `E14` 漂移守卫（I67 §13.3）：子目录名 `EBWebView` 由 WebView2 固定创建，仓库内没有
+    // `EBWebView` 漂移守卫（I67 §13.3）：子目录名 `EBWebView` 由 WebView2 固定创建，仓库内没有
     // 可比对的常量，因此建窗后校验存在性——Tauri / WebView2 若改落点或改名，启动日志
     // 直接暴露，不会静默把字节漏在 `unregistered`。
     #[cfg(target_os = "windows")]

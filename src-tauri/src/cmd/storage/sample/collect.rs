@@ -29,10 +29,10 @@ use super::sections::{refresh_judgement, section_sample};
 use super::timeout::{timed, timed_blocking, Budget, SampleFuture};
 use super::{EntryStatsCache, SampleInputs, SampleMode, Sampled};
 
-/// 采样整页：`E1` 由调用方给，`Inline` 现场采样、`Deferred` 读缓存。
+/// 采样整页：`attachments` 由调用方给，`Inline` 现场采样、`Deferred` 读缓存。
 ///
 /// `dirs` 由调用方解析并传入：`AppDirs::resolve()` 失败属装配级错误，
-/// 由命令整体返回 `Err`（与 `E1` 同级），不在采样层伪装成「条目不可用」。
+/// 由命令整体返回 `Err`（与 `attachments` 同级），不在采样层伪装成「条目不可用」。
 pub async fn collect(
     app: &AppHandle,
     dirs: &AppDirs,
@@ -122,7 +122,7 @@ pub async fn collect_with(inputs: SampleInputs<'_>, mode: SampleMode<'_>) -> Sam
         }
     }
 
-    // 句柄缺失的条目（`E3` / `E19` 在特性关闭构建下）不进缓存、也不触发补算（§5.1）：
+    // 句柄缺失的条目（`tool-results` / `tool-scratch` 在特性关闭构建下）不进缓存、也不触发补算（§5.1）：
     // 仍按现状返回 `notImplemented`，否则「无记录」会让每次读都白排一次后台任务。
     for (slot, view) in views.iter().enumerate() {
         if view.stats_mode != StatsMode::Deferred {
@@ -139,7 +139,7 @@ pub async fn collect_with(inputs: SampleInputs<'_>, mode: SampleMode<'_>) -> Sam
         }
     }
 
-    // `E1` 恒 `Inline`（INV1）：账本与顶层字段同源，永远取调用方给的同一份清单。
+    // `attachments` 恒 `Inline`（INV1）：账本与顶层字段同源，永远取调用方给的同一份清单。
     if let Some(slot) = views
         .iter()
         .position(|view| view.core == Some(CoreEntry::Attachments))
@@ -166,12 +166,12 @@ pub async fn collect_with(inputs: SampleInputs<'_>, mode: SampleMode<'_>) -> Sam
         };
 
         match view.core {
-            // `E1` 已由上面直接给定（调用方那份 `list_all`），不进任务。
+            // `attachments` 已由上面直接给定（调用方那份 `list_all`），不进任务。
             Some(CoreEntry::Attachments) => {}
-            // `E2`：派生侧车目录（owner 自持 `derived/`，管理器不拼路径）。
+            // `attachments/derived`：派生侧车目录（owner 自持 `derived/`，管理器不拼路径）。
             Some(CoreEntry::AttachmentsDerived) => {
                 let store = store.clone();
-                tasks.push(Box::pin(timed(view.entry, budget, async move {
+                tasks.push(Box::pin(timed(view.key, budget, async move {
                     match store.list_derived().await {
                         Ok(entries) => derived_sample(&entries),
                         Err(error) => {
@@ -181,11 +181,11 @@ pub async fn collect_with(inputs: SampleInputs<'_>, mode: SampleMode<'_>) -> Sam
                     }
                 })));
             }
-            // `E3`：工具结果落盘（策略由 owner 自述，含注入时刻）。
+            // `tool-results`：工具结果落盘（策略由 owner 自述，含注入时刻）。
             Some(CoreEntry::ToolResults) => match &storage {
                 Some(storage) => {
                     let storage = storage.clone();
-                    tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                    tasks.push(Box::pin(timed_blocking(view.key, budget, move || {
                         sample_tool_results(&storage)
                     })));
                 }
@@ -193,74 +193,74 @@ pub async fn collect_with(inputs: SampleInputs<'_>, mode: SampleMode<'_>) -> Sam
                     samples[slot] = EntrySample::degraded(StorageAvailabilityDto::NotImplemented)
                 }
             },
-            // `E4` / `E5` / `E13`：应用自有目录，各走 owner 的公开入口。
+            // `tool-index` / `mascot-assets` / `crashes`：应用自有目录，各走 owner 的公开入口。
             Some(CoreEntry::ToolIndex) => {
                 let root = dirs.indexes();
-                tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                tasks.push(Box::pin(timed_blocking(view.key, budget, move || {
                     sample_index(&root)
                 })));
             }
             Some(CoreEntry::MascotAssets) => {
                 let root = dirs.mascot_assets();
-                tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                tasks.push(Box::pin(timed_blocking(view.key, budget, move || {
                     sample_mascot(&root)
                 })));
             }
             Some(CoreEntry::Crashes) => {
                 let root = dirs.crashes();
-                tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                tasks.push(Box::pin(timed_blocking(view.key, budget, move || {
                     sample_crashes(&root)
                 })));
             }
-            // `E6`：主库文件，只 `metadata`、不开库。
+            // `assistant.db`：主库文件，只 `metadata`、不开库。
             Some(CoreEntry::Database) => match &db {
                 Some(db) => {
                     let db = db.clone();
-                    tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                    tasks.push(Box::pin(timed_blocking(view.key, budget, move || {
                         sample_database(&db)
                     })));
                 }
                 None => samples[slot] = EntrySample::degraded(StorageAvailabilityDto::Unavailable),
             },
-            // `E12`：日志由插件自持轮转（插件无 stats API），路径是应用自有目录，
+            // `logs`：日志由插件自持轮转（插件无 stats API），路径是应用自有目录，
             // 按 `fs_stats` 口径（伴生文件同口径计入）只读遍历。
             Some(CoreEntry::Logs) => {
                 let root = dirs.logs();
-                tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                tasks.push(Box::pin(timed_blocking(view.key, budget, move || {
                     sample_logs(&root)
                 })));
             }
-            // `E14`：WebView2 profile，整棵树由应用接管观测（§13.3）。
+            // `EBWebView`：WebView2 profile，整棵树由应用接管观测（§13.3）。
             Some(CoreEntry::WebViewProfile) => {
                 let profile = dirs.webview_profile();
-                tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                tasks.push(Box::pin(timed_blocking(view.key, budget, move || {
                     sample_webview(&profile)
                 })));
             }
-            // `E15` / `E17` / `E18`：core 侧配置文件，路径由 `AppDirs` 按登记表拼出
+            // `config/config.json` / `config/orb-config.json` / `config/mascot-config.json`：core 侧配置文件，路径由 `AppDirs` 按登记表拼出
             // （不复制段字面量，§13.4.3 第 5 条）。漏采样会让 `declared = 0`、
             // 整个文件被误报成余量（G11），因此必须与登记同批落地。
             Some(core @ (CoreEntry::Config | CoreEntry::OrbConfig | CoreEntry::MascotConfig)) => {
                 let path = dirs.managed_path_of(core);
-                tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                tasks.push(Box::pin(timed_blocking(view.key, budget, move || {
                     sample_config_file(&path)
                 })));
             }
-            // `E20`：扩展配置目录（I27 §5.4）。目录条目不能复用 `file_stats`，走单层统计
+            // `config/extensions`：扩展配置目录（I27 §5.4）。目录条目不能复用 `file_stats`，走单层统计
             // （`SelfFilesOnly` 与对账同口径，§5.5）。
             Some(CoreEntry::ExtConf) => {
                 let root = dirs.managed_path_of(CoreEntry::ExtConf);
-                tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                tasks.push(Box::pin(timed_blocking(view.key, budget, move || {
                     sample_ext_dir(&root)
                 })));
             }
-            // `E19`：shell 临时区（I77 §3.8）。句柄缺失 = 特性未装配，与 `E3` 同款降级。
+            // `tool-scratch`：shell 临时区（I77 §3.8）。句柄缺失 = 特性未装配，与 `tool-results` 同款降级。
             // 注意：本文件不是 `match`，编译器不点名，漏采样会让 `declared = 0`、
-            // 整棵树被误报成余量（与 `E12` 的同款 G11 缺陷）。
+            // 整棵树被误报成余量（与 `logs` 的同款 G11 缺陷）。
             Some(CoreEntry::ToolScratch) => match &scratch {
                 Some(scratch) => {
                     let scratch = scratch.clone();
-                    tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                    tasks.push(Box::pin(timed_blocking(view.key, budget, move || {
                         sample_scratch(&scratch)
                     })));
                 }
@@ -273,7 +273,7 @@ pub async fn collect_with(inputs: SampleInputs<'_>, mode: SampleMode<'_>) -> Sam
             None => match view.section.and_then(|index| sections.get(index)).cloned() {
                 Some(section) => {
                     let key = view.key;
-                    tasks.push(Box::pin(timed_blocking(view.entry, budget, move || {
+                    tasks.push(Box::pin(timed_blocking(view.key, budget, move || {
                         section_sample(&section, key)
                     })));
                 }
@@ -282,8 +282,8 @@ pub async fn collect_with(inputs: SampleInputs<'_>, mode: SampleMode<'_>) -> Sam
         }
     }
 
-    for (entry, sample) in join_all(tasks).await {
-        if let Some(slot) = views.iter().position(|view| view.entry == entry) {
+    for (key, sample) in join_all(tasks).await {
+        if let Some(slot) = views.iter().position(|view| view.key == key) {
             samples[slot] = sample;
         }
     }
