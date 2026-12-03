@@ -1,17 +1,17 @@
-# I93c — 不受管根（只读引用）
+# I93c — 本地模型外部目录（只读引用）
 
 | 项 | 值 |
 |---|---|
-| 状态 | 设计规格（待实施；OQ1 待实测，OQ2 / OQ3 已按默认收敛） |
-| 日期 | 2026-12-01 |
-| 类型 | 目录模型补充（第五类根：只读引用；不声明条目、不盘点、不清理、不迁移） |
-| 依据 | [I93-local-model-embedded-spec](./I93-local-model-embedded-spec.md)（消费方：模型来源的两种形态）、[I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md)（受管基根的定义，本文是它的**补集**）、[I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md)（余量事实只作用于受管根）、[doc-naming-spec](./doc-naming-spec.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
-| 关联 | I84-managed-root-config-base-spec（已归档，受管根模型的来历）、I61 / I67 / I79 / I81（已归档，存储条目、对账、可开目录）、[dom-identifier-spec](./dom-identifier-spec.md)、`src-tauri/crates/assistant-storage/src/workspaces.rs`（登记表的直接范本）、`src-tauri/src/app_dirs/form.rs`（路径形态规范化） |
-| 一句话 | 引入**不受管根**：用户显式登记的一个绝对路径目录，应用只在其中**读取** `*.gguf` 并就地使用，**永不写入、永不删除、永不声明为存储条目、永不参与盘点**；移除登记只删一行记录，盘上的文件原样保留。 |
+| 状态 | 设计规格（待实施；**不持久化**：外部目录只存于当前会话） |
+| 日期 | 2026-12-03 |
+| 类型 | 本地模型外部目录的特化：`UnmanagedRef` 策略档下「只读 `*.gguf` 就地使用」的引用契约。通用分类、策略档与共享层见 [I97-external-dir-spec](./I97-external-dir-spec.md) |
+| 依据 | [I97-external-dir-spec](./I97-external-dir-spec.md)（外部目录分类、`RootProfile`、共享层 `external_dir`）、[I93-local-model-embedded-spec](./I93-local-model-embedded-spec.md)（消费方：模型来源的两种形态）、[I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md)（受管基根的定义，本文是它的**补集**）、[I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md)（余量事实只作用于受管根）、[doc-naming-spec](./doc-naming-spec.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
+| 关联 | I38h-workspace-spec（已归档，同原语另一实例）、[I93d-local-model-storage-spec](./I93d-local-model-storage-spec.md)（存储域装配）、[I93e-custom-root-spec](./I93e-custom-root-spec.md)（同原语受管实例）、`src-tauri/crates/assistant-storage/src/workspaces.rs`（同机制参照） |
+| 一句话 | 本地模型把「用户已有的模型目录」当作**只读引用**：用户在**本次会话**显式打开一个绝对路径目录，应用只在其中**读取** `*.gguf` 并就地使用，**永不写入、永不删除、永不声明为存储条目、永不参与盘点、永不持久化**；关闭目录只丢弃会话内引用，盘上的文件原样保留。 |
 
-**文档性质**：设计规格。本文只定契约、判据与不变量，不记进度。实施顺序见 §8，验收见 §9。
+**文档性质**：设计规格。本文只定本域契约、判据与不变量，不记进度。实施顺序见 §8，验收见 §9。
 
-**编号约定**：`T1–T6` 术语、`J1–J12` 判定、`N1–N6` 现状基线、`C1–C7` 代码改动清单、`V1–V9` 验收判据、`INV1–INV6` 不变量、`X1–X7` 不做、`OQ1–OQ3` 待决、`K1–K4` 风险、`R1–R3` 批次。跨文档引用一律带文档前缀（`I93 §5.1`、`I93a J1`），裸写 `§` 指本文。
+**编号约定**：`T1–T5` 术语、`J1–J13` 判定（编号沿用，便于跨文档引用稳定）、`N1–N3` 现状基线、`C1–C6` 代码改动清单、`V1–V6` 验收判据、`INV1–INV4` 不变量、`X1–X9` 不做、`OQ1–OQ2` 待决、`K1–K4` 风险、`R1–R2` 批次。跨文档引用一律带文档前缀（`I97 J2`、`I93d §7`），裸写 `§` 指本文。
 
 本文中的「必须 / 禁止」为可验收约束；「应当」为默认做法。
 
@@ -19,315 +19,279 @@
 
 ## 0 术语
 
-| 编号 | 术语 | 含义 | 禁止 |
-|---|---|---|---|
-| T1 | **受管根（managed root）** | 由 `AppDirs` 解析、可被 `SectionRegistry` 声明条目、可被盘点、可被回收的基根（`data` / `local` / `config` / `portable` 四者） | 不把「可写」当定义——`config` 也是受管根但只存配置 |
-| T2 | **不受管根（unmanaged root）** | 用户显式登记的绝对路径目录，应用对它只有读权限的**引用**关系 | 不叫「外部基根」——它不是基根，没有 `RootScope`，不参与任何路径拼装 |
-| T3 | **引用（reference）** | 不受管根上的一条模型条目，身份是 `(规范化根路径, 文件名主干)` 二元组 | 不用「导入」描述——导入是复制进受管根（§3.3） |
-| T4 | **登记（registration）** | `local_model_roots` 表里的一行，记录「用户曾指定这个目录」这一事实 | 不叫「绑定」——绑定暗示双向约束，这里应用侧无任何义务 |
-| T5 | **受管路径 / 不受管路径** | 类型层面互斥的两类路径（`ManagedModelDir` / `ReadOnlyDir`），写操作只接受前者 | 不用 `PathBuf` 裸传——裸 `PathBuf` 让「哪类路径」退化为注释 |
-| T6 | **清点边界（jurisdiction）** | 存储页统计所覆盖的范围：仅受管根 | 不叫「统计范围」——边界是**权属**声明，不只是计算范围 |
+| 术语 | 定义 |
+|---|---|
+| **不受管根** | 用户在**本次会话显式打开**的绝对路径目录；在 I97 分类里是「基根外 + 非受管」，策略档 `UnmanagedRef`（I97 §1.2 / §2.1） |
+| **引用** | 「某个模型文件位于某目录」这一事实；**不是**所有权，不产生清理 / 迁移 / 盘点义务 |
+| **打开的目录** | 本次会话内前端持有的外部目录引用（canonical 原文）。**禁止**称为「登记」——它不是持久状态，进程退出即消失 |
+| **会话内引用** | 前端 `localModelStore` 中的 `openedRoots` 列表；生命周期 = 进程生命周期 |
+| **受管路径 / 不受管路径** | 落在受管根内 / 外的路径。判据是「是否为受管根的子树」，不是「是否存在」 |
+
+共享层、原因码、生命周期档的定义见 I97 §0 / §4 / §5，本文不复述。
 
 ---
 
 ## 1 现状与问题
 
-### 1.1 受管模型只覆盖「搬进来」，不覆盖「原地用」
+### 1.1 现状
 
-I93 的模型来源是「用户自备 GGUF 经文件选择器**导入**受管分区」，即：复制一份进 `<root>/local-models/models/`。这条路径对「刚从网上下载一个模型」成立，但对另一类真实场景不成立：
+- 模型只能放在受管根（`local-models` 分区）里；用户想用散落在别处的模型文件（例如从别处下载、别的工具生成、外接盘上的目录），只能先复制进来。
+- 现有存储模型（`I93a`）把「受管根」定义成**应用拥有**的目录：声明条目、参与盘点、可清理、可迁移。这是**正确且必需**的，但它把「用户已有目录里的模型」挡在门外。
+- 现有「工作区」（`cmd/workspace.rs` + `workspaces` 表）已经解决了同一形态的问题：用户显式选择目录、路径即身份、移除只删行。但工作区**持久化**且面向任意文件，与模型的读取 / 身份规则不同。
 
-- 用户的模型早已躺在某个盘上的目录里（可能几十 GiB、多个模型、还混着其它文件）；
-- 复制一份意味着**空间翻倍**（7B 模型动辄 4–8 GiB，多模型场景直接吃掉整个盘）；
-- 用户并不希望应用管理这个目录——不希望它出现在存储页、不希望被回收流程碰、不希望被当作应用自己的数据。
+### 1.2 问题
 
-现有模型里**没有**表达「我只读、我不拥有」的位置。
+要支持「用别处的模型」，必须回答三个问题：
 
-### 1.2 受管根的三处硬约束不适用于这类目录
+1. **权属**：这些目录归谁管？→ 归用户，应用不拥有。
+2. **边界**：应用对它们能做什么？→ 只能读。
+3. **生命周期**：应用要不要记住它们？→ **不要**（见 §2 J7）。
 
-`I93a §1.2` 已确认：`RootScope` 封闭、`OPTIONAL_SEGMENTS` 白名单、盘点只走受管树——因此「用户自选任意路径」**不能**作为受管基根。本文的结论不是推翻它，而是给出**补集**：同一批路径约束恰恰说明这类目录必须走另一条通道（只读引用），而不是硬塞进受管模型。
+回答 1、2 构成「不受管根」；回答 3 决定本文**没有**登记表。
 
-### 1.3 已有范式：最近工作区登记表
+### 1.3 与其它外部目录的关系
 
-`assistant-storage/src/workspaces.rs` 已经在做结构相同的事：
+工作区与自选根是同一路径原语的另两个实例，差别只在策略档（工作区 `Workspace`、自选根 `ManagedBase(Custom)`）。三种形态的逐维对照、为什么工作区不能成为 `RootScope` 值、路径包含交叉风险，**全部**在 I97 §1.2 / §1.3 / `OQ5`，本文不复述。
 
-| 特征 | 工作区 | 本文 |
-|---|---|---|
-| 主键 | 规范化绝对路径 | 同 |
-| 用户显式选择 | `choose_workspace_dir` | 同 |
-| 移除登记 | `forget(conn, path)` **只删行** | 同 |
-| 失效容忍 | `probe_missing` 逐条 `is_dir()` | 同 |
-| 路径规范化 | `tool_setup::validate_workspace_root`（绝对 + `canonicalize` + `is_dir`） | 复用同一函数 |
-| 显示形态 | `app_dirs::strip_verbatim_prefix` 剥离 Windows verbatim 前缀 | 复用同一函数 |
+本文只覆盖「`UnmanagedRef` + 本地模型消费」这一格：`*.gguf` 首层扫描、`(rootPath, id)` 二元身份、`describe` 重建、会话内 `openedRoots`。
 
-差异只有一处：工作区目录会被**写入**（工具在其内改文件），本文的目录**只读**。所以本文额外需要一条类型级约束（§3.1）。
+### 1.4 基线（现状事实）
 
-### 1.4 基线
+| # | 事实 |
+|---|---|
+| `N1` | 盘点只遍历 `data/local`；`OPTIONAL_SEGMENTS` 当前为 `["security"]`（vault 已注册），`local-models` 尚未实施（I93d §7 待加） |
+| `N2` | `RootScope` 是封闭枚举（`Data` / `Local` / `Config`），新增成员会牵动 `path_for` 与全部 `match`；`Portable` / `Custom` 由 I93a / I93e 引入 |
+| `N3` | `cmd/storage/open_dir.rs` 只接受 `registry` 中的 key，不接受任意路径 |
 
-| 编号 | 事实 | 位置 |
-|---|---|---|
-| N1 | 盘点只遍历 `data()` / `local()` 两棵首层树，`RootScope::Config => continue`（I93a 之后再加 `portable` 一棵） | `src-tauri/src/cmd/storage/inventory/walk.rs` |
-| N2 | `RootScope` 是封闭枚举，`SectionEntry.scope` 是 `&'static` | `src-tauri/src/app_dirs/registry.rs`、`src-tauri/src/cmd/storage/section.rs` |
-| N3 | 存储条目的「打开目录」只接受 registry 里的 key，外部路径天然不可经存储页打开 | `src-tauri/src/cmd/storage/open_dir.rs` |
-| N4 | 登记表范式：`path TEXT PRIMARY KEY` + `created_at` / `used_at`，`forget` 只删行 | `src-tauri/crates/assistant-storage/src/workspaces.rs` |
-| N5 | 模块自持 schema 的范式：特性模块内 `const SCHEMA` + `ensure_schema(conn)`，由 `db.rs` 调一次 | `src-tauri/crates/assistant-storage/src/orchestration.rs`、`db.rs` |
-| N6 | `open_path` 在 Windows 上是 `ShellExecute`，传可执行文件即执行 | `src-tauri/src/cmd/workspace.rs` 注释 |
+路径校验、开目录复检、显示剥离、失效探测的基线事实见 I97 §3 / §4。
 
 ---
 
 ## 2 判定
 
-| 编号 | 判定 | 理由 |
+| # | 判定 | 理由 |
 |---|---|---|
-| J1 | 不受管根**只能**是用户显式登记的绝对路径；登记不改变任何基根、不产生 `RootScope`、不影响 `available_root()` | 受管根的判定必须保持「一次判定、全进程一致」（I93d §1 的 `OnceLock`）；若登记能改基根，两套判定会分叉 |
-| J2 | 对不受管根**禁止**任何写操作：不建目录、不写文件、不 `rename`、不 `remove`、不改时间戳 | 「我们并不清除」是本文的全部意义；只要允许一次写，就无法再向用户承诺所有权边界 |
-| J3 | 写操作签名**只接受** `&ManagedModelDir`；`ManagedModelDir` 只能由 `open()` 构造，而 `open()` 校验路径末两段恰为 `local-models/models` | 把「只读」从约定变成**编译期不可违反**：外部路径无法构造出该类型，因此进不了任何写函数 |
-| J4 | 不受管根**不声明**为存储条目：不进 `OPTIONAL_SEGMENTS`、不进 `SectionRegistry`、不进 `registry::MANAGED_ROOTS` | 声明条目就意味着「应用拥有它」，与 T2 矛盾（I93a X2 的理由同源） |
-| J5 | 不受管根**不参与盘点**：`walk.rs` 不新增分支，`StorageInventoryTotalsDto` 不新增字段，存储页不出现任何相关行 | 盘点是「我们管了多少」的账；把不受管目录算进来会让账目失真，且用户会以为这些目录受应用保护 |
-| J6 | 路径即身份：登记表主键是 `canonicalize` 后的绝对路径；同一目录重复登记幂等（`upsert`），不产生第二行 | 与 `workspaces` 完全同构；用派生 id 会引入第二真源 |
-| J7 | 登记存 **DB**（`local_model_roots`），不进配置组 | 配置组文件落在 `local-models/` 分区内、随基根切换而移动（I93 D16）；登记是**机器级状态**，必须在切换基根后存活。DB 落 `Data` 基根，不随切换移动 |
-| J8 | 移除登记**只删行**，不碰文件；UI 文案必须是「仅取消引用，不删除文件」 | 用户最怕的是「点了一下，模型没了」；文案与行为必须同时到位 |
-| J9 | 失效容忍：路径不存在 / 不是目录 / 不可读时，登记行**保留**并标 `missing = true`，不自动删除 | 外接盘未插、网络盘未挂载都是常态；自动删登记等于丢掉用户的选择（同 `workspaces` 的 `probe_missing`） |
-| J10 | 扫描范围**只到首层**：只列该目录下的 `*.gguf`，不递归、不跟随软链 | 递归扫未知目录可能命中巨量文件、软链环、权限错误；首层是可预测、有界、与受管 `models/` 同构的。需要更深时把子目录登记为另一个根 |
-| J11 | 身份消歧：模型引用是 `(rootPath, id)`；受管模型 `rootPath = null`，不受管模型 `rootPath = 登记路径` | 两个目录里都有 `qwen2.5-7b.gguf` 是常态；只用文件名当键必然串台 |
-| J12 | **就地加载，不复制**；「复制进受管根」是独立的显式动作（导入），由用户自己触发 | 用户选择外部目录的动机就是省空间；自动复制会立刻推翻这个动机 |
+| J1 | 不受管根只能是用户在**本次会话**显式打开的绝对路径 | 即 I97 `J1` 在本域的应用：引用关系必须由用户当场授权 |
+| J2 | 对不受管根**零写入**：不创建、不修改、不删除、不重命名任何文件；不改 mtime | 即 I97 `J7` + 策略档 `Writable::None`（I97 §2.2）；「我们从不碰你的目录」是这条能力的存在前提 |
+| J3 | 所有写入类函数签名只接受 `&ManagedModelDir`；不受管路径**在类型上构造不出可写句柄** | 把策略下沉到类型系统，`J2` 由编译器保证，不靠评审（§3.1） |
+| J4 | 不受管根不声明存储条目：不进 `SectionRegistry`、不进 `OPTIONAL_SEGMENTS`、不进 `CoreEntry` | 声明条目即声明所有权，与「引用」语义冲突（I97 `INV30`） |
+| J5 | 不受管根不参与盘点：`storage_inventory`、`breakdown`、`totals` 逐字节不变 | 不受管数据不是我们的账（I97 §1.4「不观测」） |
+| J6 | 路径即身份：canonical 化后的绝对路径 + 文件名主干构成 `(rootPath, id)` | 与工作区同一判据；不做额外大小写折叠（I97 `J5`、`OQ1`） |
+| J7 | **不持久化**：外部目录列表只存在于当前前端会话；进程退出即清空。禁止写入 DB 表、配置组、`ExtStore` 或自建文件 | 会话行已持久化复合身份（I93 D3a），列表是**便利视图**而非真源；持久化会引入第二真源与「损坏即静默清空」的失败面（I97 §5 `P4`） |
+| J8 | **旧会话引用可解析**：会话行 `model_id` 是身份唯一真源；当前目录里找不到该模型时，前端调 `local_model_describe` 按复合身份重建一条，**禁止**静默回退到该 provider 的默认模型 | 否则「打开旧会话 → 选择器悄悄换模型 → 发消息写错 `model_id`」，违反 I36b `V3` |
+| J9 | 关闭外部目录只丢弃会话内引用，**不删文件**；UI 文案必须写明 | 即 I97 `J7` 在本域的应用；对象从「行」变成「引用」 |
+| J10 | 扫描只列**首层**：不递归、不跟随软链、单目录条数有上限 | 即 I97 `J6` 在本域的应用；模型文件天然按目录聚集 |
+| J11 | 身份是 `(rootPath, id)` 二元；两个根下的同名文件是两条不同条目 | 避免「同名串台」把 A 根的模型当成 B 根的 |
+| J12 | 就地加载：直接用原路径读 header 与推理，不复制、不硬链、不软链进受管根 | 复制会产生第二份数据与清理义务，违背 J4 |
+| J13 | 目录不可读时**显式报错**（`invalidRoot`），不得静默变成空列表或空结果 | 失败必须可见；「空列表」会让用户以为模型丢了 |
 
 ---
 
 ## 3 设计
 
-### 3.1 两类路径（`assistant-local-model/src/paths.rs`）
+### 3.1 两类路径（类型级只读保证）
 
 ```rust
-pub struct ManagedModelDir(PathBuf);
+pub struct ManagedModelDir(PathBuf);   // 只能由 open() 构造：末两段必须恰为 local-models/models
+pub struct ReadOnlyDir(PathBuf);       // 只能由 open_readonly() 构造：绝对路径 + is_dir()
 
 impl ManagedModelDir {
-    /// 唯一构造入口：末两段必须是 `local-models` / `models`。
-    pub fn open(dir: PathBuf) -> Result<Self, PathError>;
-    pub fn path(&self) -> &Path;
+    pub fn open(root: &Path) -> Result<Self, PathError>;   // 唯一构造入口，经共享层校验
 }
-
-pub struct ReadOnlyDir(PathBuf);
-
 impl ReadOnlyDir {
-    /// 构造只做「绝对 + is_dir」，不校验首段（外部目录本就不在分区体系内）。
-    pub fn open(dir: PathBuf) -> Result<Self, PathError>;
-    pub fn path(&self) -> &Path;
+    pub fn open_readonly(path: &Path) -> Result<Self, PathError>; // 委托 I97 §4.1 validate_root，不写任何东西
 }
 ```
 
-签名约束（J3）：
+规则：
 
-| 函数 | 参数 | 说明 |
-|---|---|---|
-| `import` / `remove` / `open_part` / `rename_part` | `&ManagedModelDir` | 所有写操作 |
-| `scan` | `&ManagedModelDir` + `&[ReadOnlyDir]` | 读操作两类都收 |
-| `read_header` | `&Path` | 纯读，两类共用 |
+- `files.rs` 中所有写函数（`write_model` / `remove_model` / `rename_model` / `import_model`）**只接受** `&ManagedModelDir`；
+- `scan` 接受 `&[ReadOnlyDir]` 与 `&ManagedModelDir`，只读；
+- 不受管路径**无法**构造 `ManagedModelDir`（`open()` 会因末两段不匹配而失败），于是 J2 在编译期成立。
 
-`ManagedModelDir::open` 的校验不依赖任何全局状态，所以它是**内容式**保证：即便调用方传入外部路径，也只会得到 `Err`，不可能得到可写句柄。负例单测（`V2`）覆盖这一点。
+`PathError` 的原因码取值由 I97 §4.1 定义（`notAbsolute` / `notDirectory` / `unreadable`），本文不新增原因码。
 
-### 3.2 登记表（`assistant-storage/src/local_model_roots.rs`）
+### 3.2 会话内引用（前端 `localModelStore`）
 
-```sql
-CREATE TABLE IF NOT EXISTS local_model_roots (
-  path     TEXT PRIMARY KEY,
-  added_at INTEGER NOT NULL,
-  used_at  INTEGER NOT NULL
-);
+```ts
+openedRoots: string[];        // canonical 原文，按打开顺序
+models: LocalModelInfoDto[];  // 受管条目 + 各已打开根的首层条目 + 会话行 describe 条目
 ```
 
-| 函数 | 语义 |
+| 动作 | 语义 |
 |---|---|
-| `ensure_schema(conn)` | 由 `db.rs` 在迁移链末尾调一次（N5 范式） |
-| `list(conn)` | 按 `used_at DESC` 返回全部登记（含失效行） |
-| `upsert(conn, path)` | 幂等登记；已存在则只更新 `used_at` |
-| `forget(conn, path)` | **只删行**（J8） |
-| `touch(conn, path)` | 加载/扫描命中时更新 `used_at` |
+| `openRoot(path)` | 调 `local_model_scan_dir(path)`；成功后把返回的 `rootPath` 追加进 `openedRoots`（字符串相等则只刷新，不新增） |
+| `refreshRoot(rootPath)` | 重扫同一根，替换该根的全部条目 |
+| `closeRoot(rootPath)` | 从 `openedRoots` 移除，该根条目从 `models` 消失；**不删文件**（J9） |
+| `describeRef(modelId)` | 会话行模型不在 `models` 中时，调 `local_model_describe(modelId)` 补一条（J8） |
 
-路径规范化与显示复用既有两处（`INV6`）：
+规则：
 
-| 环节 | 复用 |
-|---|---|
-| 登记前校验 | `tool_setup::validate_workspace_root`（绝对 + `canonicalize` + `is_dir`） |
-| 显示 | `app_dirs::strip_verbatim_prefix`（剥离 Windows `\\?\` 前缀） |
-
-存 canonical 形式、显示剥离形式：两者是同一路径的两种形态，**不**在 DB 里存两份。
+- **不落任何持久存储**（J7）：`openedRoots` 的生命周期等于进程生命周期；
+- 重启后列表为空，但**旧会话照常可运行**（J8）；
+- 目录不可读 → `invalidRoot` 显式报错（J13）；
+- 去重只做「canonical 字符串相等」，不做大小写折叠（I97 `J5`）。
 
 ### 3.3 引用身份与扫描
 
-| 项 | 受管模型 | 不受管模型 |
-|---|---|---|
-| 来源判定 | `rootPath = null` | `rootPath = 登记路径` |
-| `id` | 文件名主干 | 文件名主干（仅在所属根内唯一） |
-| 列表来源 | `scan(&ManagedModelDir)` | `scan(&[ReadOnlyDir])`，逐根调用 |
-| 加载 | 读受管根内文件 | 读登记路径下文件（**就地**，J12） |
-| 删除 | 允许（删受管文件） | **禁止**，命令返回 `unmanagedRoot` |
-| 导入到受管根 | — | 允许（显式动作：复制 → `.part` → `rename`） |
+| 项 | 规则 |
+|---|---|
+| 身份 | `model_id = "external:<canonicalRootPath>\|<fileStem>"`（复合格式见 I93 D3a；反解只在该适配器一处实现） |
+| 扫描范围 | `<rootPath>` 首层 `*.gguf`，不递归（J10） |
+| 条数上限 | 单根 256 条；超出返回 `tooManyFiles`，不截断静默丢弃 |
+| 条目字段 | 与受管条目同构（`id` / `displayName` / `sizeBytes` / `rootPath` / `source: external`）；header 读取失败不剔除条目，标 `invalid: true` |
+| 符号链接 | 首层软链不跟随、不计入（避免目录逃逸） |
+| `describe` | 入参为会话行 `model_id` 原串；`managed:<id>` 读受管路径，`external:<root>\|<id>` 校验根后读 `<root>/<id>.gguf`；文件缺失 → `notFound`，根不可读 → `invalidRoot`；**无副作用、无状态** |
+| 错误码 | `invalidRoot`（含原因码）、`tooManyFiles`、`notFound`、`unmanagedRoot`（删除外部模型时拒绝） |
 
-`id` 非法字符（`/`、`\`、`:`、`.` 起始等）在扫描时直接跳过，与受管侧同一套过滤。
+`local_model_describe` 是 J8 的落点：它让「旧会话引用的模型」在**不打开目录**的情况下也能重建，因此 J7 的「不持久化」不会削弱会话可运行性。
 
 ### 3.4 观测面
 
-| 面 | 行为 |
-|---|---|
-| 存储页条目行 | **不出现**（J4） |
-| 盘点节点与 `totals` | **不计入**（J5） |
-| 存储页「打开目录」 | 不可达：`open_dir.rs` 只认 registry key（N3） |
-| 设置页（local model） | 单列「外部模型目录」块：路径、模型数、`missing` 徽标、打开、移除登记、添加 |
-| 日志 | 登记 / 移除 / 扫描失败各一行；**不**打印目录内容 |
+- 存储页：**零行**。不受管根不出现在任何分区、任何总计里（J5、INV3）。
+- 设置页：模型来源页单列一块「本次已打开的外部目录」，每行显示：路径（`stripVerbatimPrefix` 后）、条目数、只读徽章、`打开` / `刷新` / `关闭` 三个动作；顶部一个「打开目录…」按钮。
+- 文案：关闭按钮必须写明「仅从列表移除，不会删除目录中的文件」（J9）。
 
-「外部模型目录」块与「存储位置」块是**两块**，语义不同：
+### 3.5 本地模型的三条否定断言
 
-| 块 | 回答的问题 |
-|---|---|
-| 存储位置（I93 D16） | 我们**把新文件写到哪里**（受管，两档） |
-| 外部模型目录（本文） | 我们**从哪些目录额外读取**（不受管，任意个） |
+三条可验收的**否定形态**（`git diff` 为空即通过）：
 
-### 3.5 边界对照
-
-| 维度 | 受管根 | 不受管根 |
-|---|---|---|
-| 解析者 | `app_dirs` / `portable` | 用户显式登记 |
-| 条目声明 | `SectionRegistry` + `OPTIONAL_SEGMENTS` | 无 |
-| 盘点 | `walk` 三棵树 | 不扫 |
-| 写入 | 允许（仅 `ManagedModelDir`） | 禁止 |
-| 删除文件 | 允许 | 禁止 |
-| 存储页可见 | 是 | 否 |
-| 体积计入 totals | 是 | 否 |
-| 生命周期 | 应用自管 | 用户自管，应用只读 |
-| 身份 | 分区首段 key | 规范化绝对路径 |
-| 余量事实（I93b） | 适用 | **不适用**（不往里写，无需预检） |
+1. 不给 `RootScope` 加成员（本域侧；`Custom` 由 I93e 引入，与本域无关）；
+2. 不给 `CoreEntry` / `SectionRegistry` / `OPTIONAL_SEGMENTS` 加登记；
+3. 不给 `path_for` 加分支。
 
 ---
 
 ## 4 代码改动清单
 
-| # | 文件 | 改动 | 性质 |
+| # | 文件 | 改动 | 类型 |
 |---|---|---|---|
-| C1 | `src-tauri/crates/assistant-storage/src/local_model_roots.rs` | **新增**：`SCHEMA` + `ensure_schema` / `list` / `upsert` / `forget` / `touch` | 新模块 |
-| C2 | `src-tauri/crates/assistant-storage/src/lib.rs` | `pub mod local_model_roots;` | 导出 |
-| C3 | `src-tauri/crates/assistant-storage/src/db.rs` | 迁移链末尾一行 `crate::local_model_roots::ensure_schema(&conn)?;` | 装配 |
-| C4 | `src-tauri/crates/assistant-local-model/src/paths.rs` | **新增**：`ManagedModelDir` / `ReadOnlyDir` / `PathError` | 新模块 |
-| C5 | `src-tauri/crates/assistant-local-model/src/files.rs` | 写函数签名改 `&ManagedModelDir`；`scan` 增 `&[ReadOnlyDir]`；`ModelEntry` 增 `root_path: Option<String>` | 类型收紧 |
-| C6 | `src-tauri/src/cmd/local_model/roots.rs` | `local_model_root_add` / `local_model_root_forget` 两个命令（`local_model_list` 组装 `externalRoots`；打开目录复用 `local_model_open_dir`，入参 `rootPath`） | 命令层 |
-| C7 | `src/features/local_model/` | 设置页「外部模型目录」块（添加 / 打开 / 移除登记 / 导入到受管根）+ service 四个函数（`addRoot` / `forgetRoot` / `openDir` / 外部行导入）+ 列表行「外部·只读」徽章 | 前端 |
+| C1 | `assistant-local-model/src/paths.rs` | 新增 `ManagedModelDir` / `ReadOnlyDir` / `PathError`（§3.1；`open_readonly` 委托 I97 §4.1） | 新模块 |
+| C2 | `assistant-local-model/src/files.rs` | 写函数签名改收 `&ManagedModelDir`；`scan` 增 `&[ReadOnlyDir]` 参数；`ModelEntry` 增 `root_path: Option<String>`（canonical 原文） | 类型收紧 |
+| C3 | `src-tauri/src/cmd/local_model/external.rs` | `local_model_scan_dir(path)` / `local_model_describe(modelId)` / `local_model_open_dir(rootPath)`（OS 打开）；**不提供** add / forget 命令；校验与复检调共享层（I97 §4），本文件不含 `canonicalize`、不含探测循环 | 命令层（组装） |
+| C4 | 特性契约域 DTO | 删 `LocalModelExternalRootDto` 与 `LocalModelListDto.externalRoots`；增 `LocalModelScanDto { rootPath: String, models: LocalModelInfoDto[] }`；`npm run contract:gen` | 契约 |
+| C5 | `src/features/local_model/` | `ExternalRootsSection.tsx` 改为「本次已打开的外部目录」（打开 / 刷新 / 关闭 / OS 打开 / 导入到受管根）；service 三个函数；只读徽章；路径经 `stripVerbatimPrefix`；`chatProvider` 合并受管 + 已打开外部 + `describeRef` | 前端 |
+| C6 | 测试夹具 | 只读目录全流程夹具：跑完扫描 / 加载 / 导入后，断言目录内文件集合与 mtime 不变 | 测试 |
 
-**不得**改动：`src-tauri/src/cmd/storage/inventory/walk.rs`、`inventory/cache.rs`、`crates/assistant-protocol/src/storage.rs`、`src-tauri/src/app_dirs/registry.rs`、`src-tauri/src/cmd/storage/section.rs`（`OPTIONAL_SEGMENTS` 不加任何外部路径）。这五处**不变**本身就是 J4 / J5 的证据。
+共享层（`external_dir`）的改动与工作区接入在 I97 §7（`C0` / `C1`），本文不重复。
+
+**不得改动**（`git diff` 必须为空）：
+
+- `src-tauri/src/app_dirs/walk.rs`、`src-tauri/src/app_dirs/cache.rs`、`src-tauri/src/app_dirs/protocol/storage.rs`（盘点面）；
+- `src-tauri/src/app_dirs/registry.rs`（`CoreEntry` / `OPTIONAL_SEGMENTS`）；
+- `src-tauri/crates/assistant-storage/src/section.rs`（`SectionRegistry`）；
+- `src-tauri/src/app_dirs/form.rs`（`RootScope` / `path_for`）；
+- `src-tauri/src/tool_setup.rs` 的 `validate_workspace_root` 签名与语义（只在共享层包一层原因码）。
 
 ---
 
-## 5 装配与门禁
+## 5 门禁
 
-本文件**不是特性**：没有 `features.json` 条目、没有 `#[cfg]`、不进 `FEATURE_CFG_LIMIT`。
-
-| 门禁 | 覆盖内容 |
+| 门禁 | 通过条件 |
 |---|---|
-| `storage_inventory` / `storage_breakdown` | 条目集合与 `totals` 字段**零变化**（J5 的反证） |
-| `storage_entry_bindings` | `OPTIONAL_SEGMENTS` 与 registry 条目集合**零变化**（J4） |
-| `contract:gen` + `contract:check` | `LocalModelExternalRootDto` 进 `local_model.contract.ts` |
-| `cargo test -p assistant-local-model` | `paths.rs` 负例（V2） |
-| i18n 五道 | 外部目录块文案双语对齐、无孤儿键 |
-| `assert-feature-shed` | 关闭 `local_model` 后 `local_model_roots` 表恒空、无读写者；表本身可留（N5 范式） |
+| `storage_inventory` | 增删外部目录前后，`breakdown` / `totals` 逐字节相同（INV3） |
+| `storage_entry_bindings` | 不受管路径不产生任何 `StorageEntry`（INV2） |
+| `contract:gen` / `contract:check` | `LocalModelExternalRootDto` 已移除、`LocalModelScanDto` 已生成；生成文件无手改 |
+| `cargo test --test assembly_contract` | 契约与装配一致 |
+| `cargo test`（`assistant-local-model`） | `paths.rs` 负例：外部路径构造 `ManagedModelDir` 必须失败；`describe` 往返；只读夹具通过 |
+| i18n 五道 | 新增文案（块标题、只读徽章、关闭确认、错误提示）齐备 |
+| `assert-feature-shed` | 关闭 `local_model` 后：无表、无文件、无目录、无残留；共享层不受影响（工作区常驻） |
+| `coreBoundary` | core 足迹 +1 文件（`external_dir`，见 I97 §7）；共享层无特性专有字符串 |
 
 ---
 
-## 6 不做（`X`）
+## 6 不做
 
-| 编号 | 不做 | 理由 |
+| # | 不做 | 理由 |
 |---|---|---|
-| X1 | 把不受管根当受管基根 | 三处硬约束不满足（I93a §1.2）；两者是互补通道，不是同一件事的两种写法 |
-| X2 | 在不受管根内写 / 删 / 改任何内容 | J2；一次例外就摧毁所有权承诺 |
-| X3 | 递归扫描不受管根 | J10；不可预测且无界 |
-| X4 | 不受管根体积计入存储页 | J5；账目失真 |
-| X5 | 自动清理失效登记 | J9；外接盘常态性离线，自动删等于丢用户选择 |
-| X6 | 不受管根参与 asset 协议 | 与 I93a X4 同源：模型不经 webview 读取 |
-| X7 | 自动把不受管模型复制进受管根 | J12；复制会推翻用户选择外部目录的动机 |
+| X1 | 把不受管根当受管基根（可切、可迁移） | 违反 J1 / J4；策略档是 `UnmanagedRef` 而非 `ManagedBase`（I97 §2） |
+| X2 | 在不受管根内写 / 删 / 改 / 建索引 | 违反 J2 |
+| X3 | 递归扫描 | 违反 J10；耗时无上界 |
+| X4 | 把外部模型计入存储页与 `totals` | 违反 J5 |
+| X5 | **持久化外部目录列表**（DB 表 / 配置组 / `ExtStore` / 自建 JSON 一律不做） | J7：会话行已是身份唯一真源；持久化列表 = 第二真源 + 损坏即静默清空的失败面 |
+| X6 | 让外部模型走 `asset://` 协议 | 该协议只服务受管路径；外部文件走既有读文件通道 |
+| X7 | 自动复制 / 硬链 / 软链进受管根 | 违反 J12 |
+| X8 | 静默容错（目录不可读时返回空列表 / 换默认模型） | 违反 J13 / J8 |
+| X9 | 在本域新增第二个路径校验 / 开目录实现 | 唯一实现见 I97 §4.3（`INV31` / `INV32`） |
 
 ---
 
-## 7 待决（`OQ`）
+## 7 待决
 
-| 编号 | 待决 | 影响 | 关闭方式 |
-|---|---|---|---|
-| OQ1 | 同一物理目录的不同写法（大小写差异、软链、相对→绝对）是否算两次登记 | 主键是否天然去重 | 默认：`canonicalize` 后主键天然去重，**不额外做**大小写折叠（与 `workspaces` 一致）；实施时用两个大小写样本验一次 |
-| OQ2 | 失效登记在 UI 直显还是折叠 | 设置页信息密度 | **已收敛：直显 + `missing` 徽标**（失效行正是用户需要处理的）；落点见 I93 §8.5「外部模型目录块」 |
-| OQ3 | 外部模型行是否提供「导入到受管根」按钮 | 是否多一条命令 | **已收敛：提供**，走既有 `local_model_import`（用户显式选择文件，`defaultPath` 指向该根），不新增命令；落点见 I93 §8.5 |
+| # | 待决 | 现状与默认 |
+|---|---|---|
+| OQ1 | 同一物理目录的不同写法（大小写、软链、相对路径）是否算两次打开 | 默认与工作区一致：后端 `canonicalize` 后返回 canonical，前端按字符串相等去重，不做额外折叠（I97 `J5`）；实施时用一个大小写样本验一次 |
+| OQ2 | 外部条目是否提供「导入到受管根」按钮 | 默认提供，复用既有 `local_model_import`（单向、用户显式触发）；导入后两条并存，不删除源文件 |
 
 ---
 
 ## 8 实施批次
 
-| 批次 | 范围 | 完成判据 |
+| 批次 | 内容 | 完成判据 |
 |---|---|---|
-| `R1` | C1–C3（登记表 + `ensure_schema`） | 存量库启动后表自动出现；`upsert` 幂等、`forget` 只删行（单测） |
-| `R2` | C4–C5（路径类型 + 签名收紧） | `paths.rs` 负例通过（V2）；`files.rs` 单测全部改到新签名 |
-| `R3` | C6–C7（命令 + UI + 文案） | 添加/移除/打开/失效四条场景手工通过；`npm run check` 全绿 |
+| R1 | C1 + C2 + C3：路径类型、写函数收紧、命令层 | `paths.rs` 负例通过；`local_model_scan_dir` / `local_model_describe` 可用 |
+| R2 | C4 + C5 + C6：DTO 与契约、前端块、只读夹具 | 契约生成一致；设置页块可用；只读夹具通过；门禁全绿 |
 
-依赖：`R1 → R2 → R3`。I93 主规格的 `R4`/`R5` 依赖本文 `R2`/`R3`。
+共享层提取（`C0` / `C0b`）是本文的**前置**，批次见 I97 §7 `R0`。
 
 ---
 
 ## 9 验收
 
-### 9.1 静态
+### 9.1 门禁验收
 
-- `npm run check` 全绿；
-- `cargo test -p assistant-local-model` / `-p assistant-storage` 全绿；
-- `npm run contract:gen` 后 `git diff` 只含预期生成物。
+见 §5 全部条目。
 
-### 9.2 单元
+### 9.2 单测
 
-| 对象 | 断言 |
-|---|---|
-| `paths.rs` | `ManagedModelDir::open(外部路径)` → `Err`（V2）；末两段正确时 → `Ok`；`ReadOnlyDir::open(非目录)` → `Err` |
-| `files.rs` | 两个根下同名文件产出两条不同 `rootPath` 的条目（J11）；外部目录内**无任何写操作**（用只读目录跑一遍全流程） |
-| `local_model_roots` | `upsert` 两次同一路径 → 一行；`forget` 后文件仍在（INV4）；`list` 按 `used_at DESC` |
-| `storage_inventory` | 登记一个目录后，盘点结果与登记前**逐字节相同**（J5） |
+- `paths.rs`：外部路径构造 `ManagedModelDir` 失败；`ReadOnlyDir` 对不存在路径失败并给 `notDirectory`。
+- `files.rs`：`scan` 合并两个根时，同名文件产出两条不同 `rootPath` 的条目（J11）。
+- `files.rs`：所有写函数对 `ReadOnlyDir` 不可调用（编译期负例，`trybuild` 或注释掉的行）。
+- `external.rs`：`describe` 对 `managed:` / `external:` 两类往返一致；文件缺失 → `notFound`；根不可读 → `invalidRoot`。
+- 前端 store：重复 `openRoot` 同一 canonical 不新增条目；`closeRoot` 后条目消失且不发任何写命令。
 
-### 9.3 手工
+### 9.3 手工场景
 
 | 场景 | 期望 |
 |---|---|
-| 添加一个混着模型与其它文件的目录 | 只列出 `*.gguf`；其它文件不出现、不被改动 |
-| 外部模型就地加载 → 生成 | 正常；该目录内文件 mtime 不变（J2） |
-| 对外部模型点删除 | 返回 `unmanagedRoot`，界面提示「外部模型不由本应用删除」 |
-| 移除登记 | 行消失，文件仍在盘上；重新添加后模型再次出现（J8） |
-| 拔掉外接盘后打开设置页 | 该行显示「不可用」徽标，登记保留；插回后恢复（J9） |
-| 存储页 | 该目录不出现、`totals` 不变（J4 / J5） |
-| 关闭再开启 `local_model` 特性 | 登记仍在（DB 不随特性开关清理），模型列表恢复 |
+| 打开一个混着模型与其它文件的目录 | 只列首层 `*.gguf`；其它文件不出现；软链不跟随 |
+| 打开后直接加载模型 | 可推理；目录内文件集合与 mtime 不变 |
+| 尝试删除外部模型 | 返回 `unmanagedRoot`，文件仍在 |
+| 关闭外部目录 | 列表条目消失；目录内文件仍在；重启后列表为空 |
+| 重启后打开使用外部模型的旧会话 | 仍按原模型运行；选择器显示该模型（`describe` 重建），**不换成默认模型**（J8） |
+| 外接盘拔掉后打开旧会话 | 显式提示不可用（`notFound` / `invalidRoot`），不静默换模型（J13） |
+| 打开存储页 | 无任何外部目录行；总计与操作前一致 |
+| 关闭 `local_model` 特性后重启 | 无残留表 / 文件 / 目录；工作区功能正常 |
 
 ---
 
-## 10 不变量（`INV`）
+## 10 不变量
 
-| 编号 | 不变量 | 检查方式 |
+| # | 不变量 | 验证 |
 |---|---|---|
-| INV1 | 不受管根内零写入：无 `create_dir` / `write` / `rename` / `remove` 命中外部路径 | 类型约束（J3）+ 只读目录全流程单测 |
-| INV2 | 不受管路径不进 `OPTIONAL_SEGMENTS` / `SectionRegistry` / `MANAGED_ROOTS` / `walk.rs` | 上述四文件 `git diff` 为空 |
-| INV3 | 不受管根体积不进存储页与 `totals` | `storage_inventory` 前后逐字节比对 |
-| INV4 | 移除登记不删文件 | `local_model_roots` 单测（`forget` 后 `path.exists()` 为真） |
-| INV5 | 打开目录前必须重新 `is_dir()` 复检 | `root_open` 单测（登记后把目录换成文件 → 返回 `Ok(false)`）；理由见 N6 |
-| INV6 | 路径只经两条既有规范化入口：`validate_workspace_root` 与 `strip_verbatim_prefix` | 代码审查（无第二套 `canonicalize` / 前缀剥离实现） |
+| INV1 | 对不受管根零写入：全流程结束后目录内文件集合与 mtime 不变 | 只读夹具（C6） |
+| INV2 | 不受管路径不产生 `StorageEntry`、不进 `SectionRegistry` / `OPTIONAL_SEGMENTS` / `CoreEntry` | 上述文件 `git diff` 为空（= I97 `INV30`） |
+| INV3 | `storage_inventory` / `breakdown` / `totals` 逐字节不变 | 前后比对 |
+| INV4 | 关闭外部目录不删除任何文件 | 手工 + 夹具 |
+
+共享层不变量（`canonicalize` 唯一、开目录复检唯一、共享层无特性知识）见 I97 `INV31`–`INV33`。
 
 ---
 
-## 11 风险与缓解
+## 11 风险
 
-| 编号 | 风险 | 缓解 |
+| # | 风险 | 缓解 |
 |---|---|---|
-| K1 | 用户误以为「移除登记」会删文件 | J8 的文案约束 + 二次确认弹窗写明「不删除文件」 |
-| K2 | 外部目录读取慢（网络盘、机械盘、超大目录） | 只扫首层（J10）；扫描在 `spawn_blocking` 内跑，界面显示逐根进度 |
-| K3 | 同名文件跨根串台 | J11 的 `(rootPath, id)` 身份 + 单测覆盖 |
-| K4 | 用户把系统目录登记为根 | 只读（J2）+ 只列 `*.gguf` + 不递归（J10）把影响面限制在「读目录」；日志不打印目录内容 |
+| K1 | 用户误以为「关闭目录」会删文件 | 按钮文案写明「仅从列表移除」；首次关闭给一次确认（§3.4） |
+| K2 | 外部目录在大盘上扫描慢 | 只扫首层 + `spawn_blocking`；单根 256 条上限（J10、§3.3） |
+| K3 | 两个根下同名文件串台 | `(rootPath, id)` 二元身份 + `describe` 按原串反解（J11、§3.3） |
+| K4 | 重启后目录列表为空，用户需重新打开 | 已知取舍（J7）；旧会话不受影响（J8）；块标题写明「本次已打开」 |
 
 ---
 
 ## 12 交叉引用
 
-| 主题 | 文档 |
-|---|---|
-| 受管基根与便携根 | [I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md) |
-| 磁盘余量事实（仅受管根适用） | [I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md) |
-| 消费方：模型来源、命令、界面 | [I93-local-model-embedded-spec](./I93-local-model-embedded-spec.md) |
-| 标识约定 | [dom-identifier-spec](./dom-identifier-spec.md) |
-</content>
-</invoke>
+- **上游（通用契约）**：[I97-external-dir-spec](./I97-external-dir-spec.md)——分类（§1）、策略档（§2）、通用判据（§3）、共享层（§4）、生命周期档（§5）。
+- **上游（存储模型）**：`I93` D3a（复合身份）、D5 / D19（两种来源）、D20（不受管不是我们的账）；`I93a` J1（受管根 = 应用拥有）；`I93d` §2（来源分类）。
+- **同原语实例**：I38h-workspace-spec（已归档，工作区）、[I93e-custom-root-spec](./I93e-custom-root-spec.md)（自选根）。
+- **显示剥离**：`src/chat/core/workspaceDisplay.ts`（I97 §4.3）。

@@ -4,14 +4,16 @@
 |---|---|
 | 状态 | 设计规格（待实施）；决策输入见 [local-model-embedded-analysis](../analysis/local-model-embedded-analysis.md) |
 | 日期 | 2026-12-01 |
-| 类型 | **可选特性**（`local_model` feature：前端 `src/features/local_model/` + 可选 crate `assistant-local-model` + 特性插件 + 受管分区 + 外部根登记表 + 设置页 + 工具页 + **聊天接入** + 验收） |
+| 类型 | **可选特性**（`local_model` feature：前端 `src/features/local_model/` + 可选 crate `assistant-local-model` + 特性插件 + 受管分区 + 外部根（只读引用，不持久化）+ 设置页 + 工具页 + **聊天接入** + 验收） |
 | 依据 | [local-model-embedded-analysis](../analysis/local-model-embedded-analysis.md)（拓扑、后端选型、排除项的核对结论）、[feature-gating-spec](./feature-gating-spec.md)（§7.1 新增特性 11 步、`R5` 用 `dep:`、`R6` cfg 只落两处、`R18` 只禁止**纯前端**工具占 feature）、[doc-naming-spec](./doc-naming-spec.md)、[dom-identifier-spec](./dom-identifier-spec.md)、[tasklist-writing-spec](./tasklist-writing-spec.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
 | 关联 | [ARCHITECTURE](../ARCHITECTURE.md)、[crate-architecture](./crate-architecture.md)、[I88-notes-tool-spec](./I88-notes-tool-spec.md)（特性工具 + 特性 crate + 自述分区的结构范本）、I91-config-subdir-spec（已归档，配置组落点）、[I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md)（前置：`<root>` 的第四基根只提供位置，不含准入与回退）、[I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md)（前置：可用空间事实）、[I93c-unmanaged-root-pre-spec](./I93c-unmanaged-root-pre-spec.md)（前置：不受管根与只读引用）、[I93d-local-model-storage-spec](./I93d-local-model-storage-spec.md)（子规格：位置选择、目录布局、文件层、存储分区、存储类命令与 DTO）、KB-RAG-REFERENCE-ANALYSIS（已归档，向量检索被单进程约束排除的结论来源）、MODEL-LEVEL-ORCHESTRATION-ANALYSIS（已归档，伴生通道形态，本版不用）、`src/features/__tests__/coreBoundary.test.ts`（新增特性改动 core 文件数的机器化清单） |
-| 一句话 | 本地模型是**可选特性**（`local_model` feature，`default: false`）：进程内静态链接 llama.cpp（CPU 地板 + macOS Metal / Windows·Linux Vulkan），模型有两类来源——**受管**（用户自备 GGUF 导入 `local-models/`）与**不受管**（用户登记的外部目录，只读就地使用）；设置页与工具页经**特性自有十三条命令 + 一条流式事件**使用，聊天则经**既有 `chat_*` 命令**（宿主注入适配器，`provider_id` 用保留字面量 `local-model`）；不注册 Provider、不写 `providers` 表、不起 sidecar、不发网络请求、不做向量检索 |
+| 一句话 | 本地模型是**可选特性**（`local_model` feature，`default: false`）：进程内静态链接 llama.cpp（CPU 地板 + macOS Metal / Windows·Linux Vulkan），模型有两类来源——**受管**（用户自备 GGUF 导入 `local-models/`）与**不受管**（用户在本次会话打开的外部目录，只读就地使用、**不持久化**）；设置页与工具页经**特性自有十三条命令 + 一条流式事件**使用，聊天则经**既有 `chat_*` 命令**（宿主注入适配器，`provider_id` 用保留字面量 `local-model`）；不注册 Provider、不写 `providers` 表、不起 sidecar、不发网络请求、不做向量检索 |
 
 本文只做三件事：把分析文档的判定**落到可执行的接口与文件落点**、把「隐私不出进程」拆成**可断言的不变量**、把装配与门禁**逐项对齐 feature-gating 的 11 步**。历史文档与参考项目只提供结论，不提供设计。
 
 **拆分边界**：磁盘上的模型文件（位置选择、目录布局、文件层动作、存储分区、存储类命令与 DTO、conf 落点）全部在子规格 [I93d](./I93d-local-model-storage-spec.md) 定义，本文**只引用不复述**；本文负责引擎（`engine.rs`）、提示词与流式、错误码总表、命令装配与事件、前端页面、**聊天接入的装配路径与链路对齐（§2.1 / §2.2 / §8.8）**、装配与门禁、不变量全集与验收框架。
+
+**存储模型只有一个设计来源**：后端存储模型（位置选择、来源分类、目录布局、文件层动作、存储分区、存储类命令与 DTO、conf 落点）由 [I93d](./I93d-local-model-storage-spec.md) 托管；外部目录的通用分类、策略档与共享层由 [I97](./I97-external-dir-spec.md) 托管。本文凡涉及存储处只给结论与边界，**不提供第二套判据、不重复字段表**——两处定义必然漂移。
 
 **本规格相对分析文档的落地口径**：分析文档给的是「相容性结论 + 缺口清单」，本文给出「选哪条路径、改哪些文件、用什么命令、凭什么验收」。凡是分析文档标为**待验证**的，本文一律登记进 §11 `TBR`，**不以假设代替实测**。
 
@@ -27,8 +29,8 @@
 | D3a | **身份用保留字面量，不用表行**：会话行 `provider_id = "local-model"`；`model_id` 是**复合身份**（受管 `managed:<id>`、外部 `external:<rootPath>\|<id>`），适配器从 `model_id` 反解 `LocalModelRefDto` | 会话行是模型身份唯一真源（I36b `V3`）；`id` 跨来源可重名（I93c J11），裸 `id` 无法区分「受管同名」与「外部同名」；复合串让「选中项 → 会话行 → 适配器」三者同源，不需要第二套映射 |
 | D3b | **缓存能力改由适配器声明**：`BaseProviderAdapter` 新增默认方法 `cache_capability()`（默认委托 `self.kind().cache_capability()`，既有适配器行为零变化），内核的 `cache_capable_of` 改读适配器而非 `ProviderRow.type_`；本地适配器覆写为 `CacheCapability::None` | 合成行的 `type_` 只能落到 `ProviderKind::Custom`（`provider_kind_from_str` 的兜底），照旧从 row 反推会得到 `Read`——把「不上报缓存」编造成「能读缓存」，污染命中率分母（违反 D8 / INV5）。`ProviderKind::cache_capability` 的注释本就写着「由适配层声明，不由上报字段反推（M14）」，本次只是把「适配层」从枚举种类换成适配器实例 |
 | D4 | 特性名 `local_model`，`config/features.json` 里 `default: **false**`；ACL 插件名 / 前端 namespace / 工具 id 是 `local-model`（下划线转连字符），配置组名是 `local_model` | `default: false` 的理由是**构建链代价**（C++ 工具链 + Vulkan SDK + 首次编译时长），不是功能取舍；`default: true` 会让默认构建也依赖原生工具链（违反「默认构建零额外前置」）。ACL 名转换由 `build.rs` 的 `acl_plugin_name()` 与 `gen-feature-assembly.mjs` 同规则派生 |
-| D5 | 模型来源：**用户自备 GGUF**——受管通道经文件选择器导入受管分区；不受管通道由用户登记外部目录、只读就地使用；v1 **不做**下载、不做格式转换、不做量化 | 下载要联网，直接推翻隐私前提；转换/量化要额外的 Python 或 C++ 工具链，与本特性的「只做推理」定位冲突 |
-| D6 | **目录即登记表**：`<root>/local-models/models/*.gguf` 是受管模型的唯一真源，**不建索引文件、不建模型索引表、不写 `extensions.json`** | 索引文件 = 第二真源，必然出现「文件在、索引不在」或反之；模型 id 直接取文件名主干，元数据从 GGUF 头现读（§4.2）。**唯一例外**是外部根登记表 `local_model_roots`——它登记的是**用户输入的目录路径**（机器级状态，无法从目录反推），不是模型清单；模型本身仍以目录为真源（I93c J6 / J7） |
+| D5 | 模型来源：**用户自备 GGUF**——受管通道经文件选择器导入受管分区；不受管通道由用户在本次会话打开外部目录、只读就地使用（**不持久化**，I93c J7）；v1 **不做**下载、不做格式转换、不做量化 | 下载要联网，直接推翻隐私前提；转换/量化要额外的 Python 或 C++ 工具链，与本特性的「只做推理」定位冲突 |
+| D6 | **目录即登记表**：`<root>/local-models/models/*.gguf` 是受管模型的唯一真源，**不建索引文件、不建模型索引表、不写 `extensions.json`** | 索引文件 = 第二真源，必然出现「文件在、索引不在」或反之；模型 id 直接取文件名主干，元数据从 GGUF 头现读（§4.2）。**唯一例外**是外部目录引用——它记的是**用户输入的目录路径**（无法从目录反推），但该引用**不持久化**，只存在于当前会话（I93c J7）；模型本身仍以目录为真源（I93c J6） |
 | D7 | **单实例**：同一时刻至多一个已加载模型、至多一个在飞推理；第二次 `load` / 第二次 `chat` 一律 `Busy` | 多实例要按模型分区显存/内存预算与并发调度，v1 的收益不抵复杂度；单实例让「加载即替换」语义与卸载时机确定 |
 | D8 | **事实字段不编造**：`contextTrain` 缺失即 `null`（前端显示「未知」）；`backend` 无法观测即 `unknown`；不把常量当事实回填 | 与分析文档「能力事实三态 + 来源」一致；编造的事实会污染上层判断（I75 能力状态的同类教训） |
 | D9 | **隐私承诺 = 进程边界**：引擎路径**没有任何 HTTP 客户端可用**（crate 的依赖图里不出现网络库），并以 `tests/privacy.rs` 机器断言（`cargo metadata` 依赖图，不扫字面量） | 口头承诺不可验；把「不发请求」降级为「依赖里没有能发请求的库」是可机器检查的强约束（INV3）。断言必须走依赖图：字面量扫描漏 `[dependencies.foo]` 表形式、漏 `package = "..."` 重命名、漏传递依赖（§9.3） |
@@ -38,11 +40,11 @@
 | D13 | v1 明确**不做** embedding / 向量检索（模型只做生成） | 分析文档 F1：`sqlite-vec` 需 `rusqlite` 特性改造（当前是 bundled-sqlcipher，N15），`fastembed` 要 ONNX Runtime，`candle` 要第二套推理栈——三者都会把「一个引擎」变成「两个引擎」；生成式能力已覆盖隐私处理的 v1 需求 |
 | D14 | 文案键前缀固定 `settings.local_model.` / `tools.local_model.`（**下划线**），与关闭态探针 `--prefix settings` 的针孔 `<prefix>.<feature>.` 对齐 | 探针按 `settings.local_model.` 字面量扫描 `dist`（§9.3）；工具 id 是 `local-model` 但文案键用特性名，与 `serial_debug` 的既有做法一致（N21） |
 | D15 | 特性关闭是**不可达不是删除**：`local_model` 关闭后命令、引擎、UI 一并消失；`local-models/` 目录与已导入模型原样留在盘上，重新开启即恢复 | 与 vault 同一取舍；模型文件是用户花时间下载/搬运的大文件，不能因关开关而删 |
-| D16 | **受管位置必须显式选择，无默认回退**：设置页「存储位置」块提供 `local` / `portable` 二选一；**未选择时不存在任何受管位置**（不默认落到本地基根，模型无处可放，受管命令返回 `locationUnavailable`）。选择动作 = 在所选位置的固定标记路径写一个空标记（`portable` → `<exe 目录>/portable.marker`；`local` → `<本地基根>/local.marker`，§5.4），并删除另一个标记；两个标记并存视为冲突，读取时 `portable` 优先，`set_location` 每次都清掉另一个。**不选任意绝对路径作为受管基根**（X16；任意路径的诉求由 D19 的外部根通道满足）；切换**重启生效**（`available_root()` 是本特性的进程内 `OnceLock`，运行期不可变，§5.4）；**不迁移**（I93a J10 / X3），旧根模型留作未认领余量 | 「任意路径」不能声明为受管条目、盘点看不见（I93a §1.2），且 `SectionEntry.scope` 是 `&'static`（I93a J8）；位置若做成配置组字段则循环——配置文件本身落在被选根下，字段读不到就无法决定读哪个文件。两处标记都落在**已知固定路径**（不随选择变化），故标记是唯一无循环的判据，所以「显式选择」只能是「显式写/删标记」；「标记不存在 = 未选择」正是「没有指定位置就没有地方放」 |
+| D16 | **受管位置必须显式选择，无默认回退**：三档（`local` / `portable` / `custom`），未选择即不存在任何受管位置，受管命令返回 `locationUnavailable`；三档的声明形态（单字段 `ExtStore`，天然互斥、无优先级）、切换重启生效、不迁移，**判据与写入顺序全部在 [I93d §1 / §4](./I93d-local-model-storage-spec.md) 与 [I93e §1–§2](./I93e-custom-root-spec.md)**，本文只保留结论 | 存储模型只有一个设计来源（I93d）；本文复述会立刻与 I93d 漂移。结论本身源于「位置若做成配置组字段则循环」与「`SectionEntry.scope` 是 `&'static`」，推导见 I93d §1 / I93e §1 |
 | D17 | **管理面只在设置页**：列表 / 导入 / 删除 / 加载 / 卸载 / 位置 / 参数全在设置页；工具页只做「选模型 + 推理」，**不重复**管理动作（§8.6） | 两处同源 UI 必然出现「一处删了另一处还显示」的状态分叉；I88 的工具页范式即「工具页只做使用面」 |
 | D18 | **占用与余量的口径固定**：已占用 = 列表内 `sizeBytes` 之和（前端求和，**不**再走一次目录遍历）；余量 = `available_space()` 现取（I93b J4 不缓存） | 已占用再走 `fs_stats` 会与列表的扫描产生两套时刻，出现「列表 3 个文件、占用却按 4 个算」；余量必须现取，缓存会让「刚删完 10 GiB」的界面继续报旧值 |
-| D19 | **两类来源**：受管（`<root>/local-models/models/`，读写删）+ 不受管（用户登记的任意目录，**只读**）；外部模型**就地加载不复制**，删除一律拒绝，移除登记只删行 | 用户已有的大模型目录复制一份等于空间翻倍，且用户不希望应用「拥有」那个目录；受管模型的三处硬约束（I93a §1.2）决定了它只能走只读引用通道（I93c） |
-| D20 | **外部根不进存储页**：不声明条目、不盘点、不计入 `totals`；设置页单列「外部模型目录」块 | 存储页回答「我们管了多少」，不受管目录不是我们的账；把它算进去会让用户误以为这些目录受应用保护（I93c J4 / J5） |
+| D19 | **两类来源**：受管（`<root>/local-models/models/`，读写删）+ 不受管（用户在本次会话打开的任意目录，**只读**、**不持久化**）；来源分类、权限矩阵与文件层动作全部在 [I93d §2 / §3](./I93d-local-model-storage-spec.md)，本地模型特化见 [I93c](./I93c-unmanaged-root-pre-spec.md)，本文只保留结论 | 只保留理由：用户已有的大模型目录复制一份等于空间翻倍，且用户不希望应用「拥有」那个目录 |
+| D20 | **外部根不进存储页**：不声明条目、不盘点、不计入 `totals`；设置页单列「外部模型目录」块 | 存储页回答「我们管了多少」，不受管目录不是我们的账；判据在 [I93d §7](./I93d-local-model-storage-spec.md) / [I93c J4 / J5](./I93c-unmanaged-root-pre-spec.md)，本文不复述 |
 
 ---
 
@@ -77,7 +79,7 @@
 | N23 | 设置项声明是 `settings.fields`（`key` 用 camelCase、`group` 用 conf 组名、`section` 引用本模块 `sections`、`type` 为 `number`/`boolean`/`select`/`string`）；特性页的 `categoryId` 必须引用**本模块** `categories` 里声明的分类 | `src/features/vault/module.ts`、`src/features/types.ts`（`collectRefProblems`） |
 | N24 | 资源探测能力只有 Storage / ProcessTree 两类，**没有** GPU 枚举与显存事实 | `assistant-resource-probe`、分析文档 F3 |
 | N25 | 命令名在前端必须用字面量，`commandNames.test.ts` 做双向差集；`crypto.randomUUID()` 在本 webview 可用（orchestration 已在用） | `src/services/__tests__/commandNames.test.ts`、`src/features/orchestration/RunPanel.tsx` |
-| N26 | 登记表范式：`path TEXT PRIMARY KEY` + `created_at` / `used_at`，`upsert` 幂等、`forget` 只删行不碰文件、`probe_missing` 标失效 | `src-tauri/crates/assistant-storage/src/workspaces.rs` |
+| N26 | 目录引用范式：`path TEXT PRIMARY KEY` + `created_at` / `used_at`，`upsert` 幂等、`forget` 只删行不碰文件、`probe_missing` 标失效——本文**只复用**「路径校验 + 开目录前复检」两项通用能力，**不复用持久化**（I93c §1.3） | `src-tauri/crates/assistant-storage/src/workspaces.rs` |
 | N27 | 模块自持 schema 范式：模块内 `const SCHEMA` + `ensure_schema(conn)`，由 `db.rs` 的迁移链末尾调一次；不改既有表 | `src-tauri/crates/assistant-storage/src/orchestration.rs`、`db.rs` |
 | N28 | 路径形态规范化有两条既有入口：`tool_setup::validate_workspace_root`（绝对 + `canonicalize` + `is_dir`，返回绑定键）与 `app_dirs::strip_verbatim_prefix`（显示形态剥离 Windows verbatim 前缀）；**不另写第二套** | `src-tauri/src/tool_setup.rs`、`src-tauri/src/app_dirs/form.rs` |
 | N29 | 聊天内核的缓存能力判定是 `cache_capable_of(&ProviderRow)`，按 `ProviderRow.type_` 经 `provider_kind_from_str` 反推 `ProviderKind::cache_capability()`；调用点在 `turn/persist.rs` 与 `turn/runner.rs` | `src-tauri/crates/assistant-agent/src/kernel/turn/persist.rs`、`runner.rs` |
@@ -95,7 +97,7 @@
 |---|---|---|
 | 语义 | 外部端点 + 凭据（含用户自备的 Ollama / LM Studio） | 进程内模型，无端点、无凭据 |
 | 配置落点 | `assistant.db` 的 `providers` 表（N3） | `local-model-config.json`（conf 组，§6）；**不写** `providers` 表 |
-| 模型来源 | 端点 `/models` 或用户手填 | 受管分区里的 GGUF（I93d §2）或用户登记的外部目录（只读，I93d §2 两类来源） |
+| 模型来源 | 端点 `/models` 或用户手填 | 受管分区里的 GGUF（I93d §2）或用户本次会话打开的外部目录（只读、不持久化，I93d §2 两类来源） |
 | 身份 | 表行 `id`（uuid）+ 端点侧 model id | 保留字面量 `provider_id = "local-model"` + 复合 `model_id`（D3a） |
 | 适配器来源 | `create_provider_adapter`（按 `ProviderKind` 分派） | 宿主侧 shim，经**通用嵌入式来源注册表**在 `input_source.rs` 注入（§2.1） |
 | 调用入口 | `BaseProviderAdapter` → agent 内核 / 聊天链路 | 同一条内核链路（经 shim 注入 `TurnInput`）+ 特性自有 `local_model_chat`（§5，与聊天共用同一引擎实例） |
@@ -216,11 +218,11 @@ src-tauri/crates/assistant-local-model/
 │   ├── conf.rs             // LocalModelConf（ConfGroup）
 │   ├── error.rs            // LocalModelError（封闭枚举 + Display）
 │   ├── gguf.rs             // GGUF 头解析（只读 KV，不读张量）
-│   ├── root_policy.rs      // 位置选择策略：MARKER_PORTABLE / MARKER_LOCAL / portable_state / available_root（I93d §1）
+│   ├── root_policy.rs      // 位置选择策略：MARKER / location_state / available_root（I93d §1）
 │   ├── paths.rs            // ManagedModelDir / ReadOnlyDir 两类路径（I93c §3.1）
 │   ├── files.rs            // 扫描 / 导入 / 删除 / 文件名校验
 │   ├── engine.rs           // 加载 / 卸载 / 生成循环 / 取消
-│   ├── storage_section.rs  // 分区自述（E1/E2）
+│   ├── storage_section.rs  // 分区自述（LM1/LM2）
 │   └── dto/
 │       ├── mod.rs
 │       ├── conf.rs         // LocalModelConfDto / LocalModelAccelDto
@@ -263,7 +265,7 @@ crate **也不依赖** `assistant-providers` / `assistant-agent`：聊天接入�
 |---|---|
 | 文件 | `assistant-local-model/src/files.rs`（动作） + `paths.rs`（两类路径类型） |
 | 依赖 | 只依赖 `paths.rs` 与 `gguf.rs`；**不依赖** `engine.rs`、不依赖 app crate、不依赖 `assistant-storage`（N20） |
-| 职责 | 在给定 `ManagedModelDir` / `ReadOnlyDir` 上做扫描、导入、删除；**不决定**目录在哪（位置由 I93d §1 的 `root_policy` 给出）、**不决定**外部根登记（登记表在 `assistant-storage`，I93d §5） |
+| 职责 | 在给定 `ManagedModelDir` / `ReadOnlyDir` 上做扫描、导入、删除；**不决定**目录在哪（位置由 I93d §1 的 `root_policy` 给出）、**不决定**外部目录的打开与关闭（会话内引用在前端 store，I93d §5） |
 | 错误 | 只产出 I93 §4.7 错误码集合中的存储类码；码的定义与 `detail` 口径在 §4.7 |
 
 ### 4.4 引擎（`engine.rs`）
@@ -317,10 +319,9 @@ Ready ──chat──> Ready（推理不改变加载态）
 | `busy` | 加载中再加载、推理中再推理、加载中删除 |
 | `ioError` | 复制 / 删除 / 读文件失败 |
 | `insufficientSpace` | 导入前 `available_space()` 预检不足（I93b；`detail` 含「需要 / 可用」两个字节数，不含路径） |
-| `locationUnavailable` | 受管位置不可用：**未选择任何位置**（`available_root()` 为 `None`，受管读写 / 导入 / 配置组落点均触发，`detail = notSelected`）；或切换位置到 `portable` 失败（平台不支持 / exe 目录解析失败，I93d §1 `portable_state()`，`detail = platformUnsupported` / `exeDirUnresolved`）；或写标记失败（`detail = markerWriteFailed`）。`detail` 为封闭原因码，不含路径 |
+| `locationUnavailable` | 受管位置不可用；`detail` 为封闭原因码，取读侧 `location_state()` 的非 `ok` 值（`notSelected` / `platformUnsupported` / `exeDirUnresolved` / `markerMissing` / `customRootNotDeclared` / `customRootMissing`）或写侧独有值（`markerWriteFailed` / `customWriteFailed`），不含路径。读侧七值与写侧判据见 [I93d §1.2 / §1.4](./I93d-local-model-storage-spec.md)，本文只列码值 |
 | `unmanagedRoot` | 对不受管模型执行删除（`rootPath != null`）；`detail` 固定文案「外部模型不由本应用删除」（I93c J2 / J8） |
-| `invalidRoot` | 登记的不受管根不满足「绝对 + 目录 + 可读」；`detail` 为原因码 `notAbsolute` / `notDirectory` / `unreadable`，不含路径 |
-| `duplicateRoot` | 同一规范化路径已在登记表中；`detail` 为规范化路径的**显示形态**（`strip_verbatim_prefix`，I93c INV6） |
+| `invalidRoot` | 打开的外部目录不满足「绝对 + 目录 + 可读」；`detail` 为原因码 `notAbsolute` / `notDirectory` / `unreadable`，不含路径（共享层 [I97 §4.1](./I97-external-dir-spec.md)） |
 | `loadFailed` | llama.cpp 加载失败（含内存不足） |
 | `contextOverflow` | 提示词超 `n_ctx` |
 | `generationFailed` | 解码失败 |
@@ -335,7 +336,7 @@ Ready ──chat──> Ready（推理不改变加载态）
 
 ### 5.1 命令表（十三条，全部注册在插件 `invoke_handler`）
 
-本文只列引擎与状态类 **6 条**；存储类 **7 条**（`list` / `import` / `remove` / `set_location` / `root_add` / `root_forget` / `open_dir`）的入参、失败分支与前置条件见 [I93d §5](./I93d-local-model-storage-spec.md)。十三条同属插件 `invoke_handler`，装配口径不变（§9.1）。
+本文只列引擎与状态类 **6 条**；存储类 **7 条**（`list` / `import` / `remove` / `set_location` / `scan_dir` / `describe` / `open_dir`）的入参、失败分支与前置条件见 [I93d §5](./I93d-local-model-storage-spec.md)。十三条同属插件 `invoke_handler`，装配口径不变（§9.1）。
 
 | 命令 | 入参 | 出参 | 前置 / 失败 |
 |---|---|---|---|
@@ -367,7 +368,7 @@ Ready ──chat──> Ready（推理不改变加载态）
 
 ### 5.3 wire DTO（全部落 `assistant-local-model/src/dto/`）
 
-本文只列引擎与状态类 DTO；存储域 DTO（`LocalModelInfoDto` / `LocalModelRefDto` / `LocalModelRootDto` / `LocalModelPortableStateDto` / `LocalModelStorageDto` / `LocalModelExternalRootDto` / `LocalModelListDto` / `LocalModelLocationInputDto` / `LocalModelLocationDto` / `LocalModelOpenDirInputDto` / `LocalModelImportInputDto`）定义在 [I93d §5](./I93d-local-model-storage-spec.md)，本文只引用不复述。`LocalModelRefDto` 虽由 `load` / `remove` 共用，定义仍在 I93d §5（二元身份属于存储域）。
+本文只列引擎与状态类 DTO；存储域 DTO（`LocalModelInfoDto` / `LocalModelRefDto` / `LocalModelLocationDto` / `LocalModelLocationStateDto` / `LocalModelCustomRootDto` / `LocalModelStorageDto` / `LocalModelScanDto` / `LocalModelListDto` / `LocalModelLocationInputDto` / `LocalModelOpenDirInputDto` / `LocalModelImportInputDto`）定义在 [I93d §5](./I93d-local-model-storage-spec.md)，本文只引用不复述。`LocalModelRefDto` 虽由 `load` / `remove` 共用，定义仍在 I93d §5（二元身份属于存储域）。
 
 | DTO | 字段（camelCase wire） |
 |---|---|
@@ -377,7 +378,7 @@ Ready ──chat──> Ready（推理不改变加载态）
 | `LocalModelBackendDto` | `cpu` \| `gpu` \| `unknown` |
 | `LocalModelStatusDto` | `state: LocalModelStateDto`、`loaded: LocalModelRefDto \| null`（原 `loadedId` 改为二元引用）、`backend: LocalModelBackendDto`、`error: LocalModelErrorDto \| null` |
 | `LocalModelErrorDto` | `code: LocalModelErrorCodeDto`、`detail: String \| null` |
-| `LocalModelErrorCodeDto` | 封闭枚举，取值见 §4.7 的 `code` 列（含 `insufficientSpace` / `locationUnavailable` / `unmanagedRoot` / `invalidRoot` / `duplicateRoot`） |
+| `LocalModelErrorCodeDto` | 封闭枚举，取值见 §4.7 的 `code` 列（含 `insufficientSpace` / `locationUnavailable` / `unmanagedRoot` / `invalidRoot`） |
 | `LocalModelChatInputDto` | `runId: String`、`system: String \| null`、`prompt: String` |
 | `LocalModelStreamDto` | `runId: String`、`kind: delta \| done \| error`、`text: String \| null`、`finishReason: stop \| length \| cancelled \| null`、`error: LocalModelErrorDto \| null` |
 
@@ -385,16 +386,13 @@ Ready ──chat──> Ready（推理不改变加载态）
 
 ### 5.4 位置选择策略（本特性自有）
 
-位置选择的全部细节（两个固定路径空标记、`portable_state()` 三值、`available_root()` / `target_root()` 判定表、五条硬约束）在 [I93d §1](./I93d-local-model-storage-spec.md)；位置事实在命令层的装配（`cmd/local_model/storage.rs` 的字段来源、`set_location` 的写入顺序）在 [I93d §4](./I93d-local-model-storage-spec.md)。本文只保留边界：
+位置选择（单字段 `ExtStore` 声明 `{"location": ...}` 天然三档互斥、无默认回退、`portable` 档的单一标记、`location_state()` 七值、`available_root()` 的 `OnceLock` 缓存、切换重启生效、不做可写性探针）**全部定义在 [I93d §1 / §4](./I93d-local-model-storage-spec.md) 与 [I93e §1–§2](./I93e-custom-root-spec.md)**，本文不提供第二套判据。
 
-- 位置**必须由用户显式选择，无默认回退**——未选择即 `available_root() == None`，无任何受管位置；
-- `root_policy.rs` 属 `assistant-local-model`（crate 不依赖 app crate，N20），与 I93a 的位置事实同源同值；
-- `available_root()` 是进程级 `OnceLock`，运行期不可变——这是「切换重启生效」的唯一理由（D16），不做热切换；
-- **不做可写性探针**：写标记即唯一一次写盘，写成功即当时可写、写失败即拒绝（INV15）。
+本文只保留一条装配边界：`root_policy.rs` 属 `assistant-local-model`（crate 不依赖 app crate，N20），第三档的 `ExtStore` 点查由该 crate 自建（`get_conf_dir()` + `EXTS_DIR_NAME`），**不新增依赖边、不需要主 app 注入**。
 
 ### 5.5 位置事实的装配点（`cmd/local_model/storage.rs`）
 
-字段来源与 `set_location` 的写入顺序见 [I93d §4](./I93d-local-model-storage-spec.md)。本文只保留边界：crate 不依赖 app crate（N20），位置与余量全部在命令层组装，`root` / `target` / `portableState` / `availableBytes` 四个字段同源于 `root_policy` 与 `available_space()`，不另算第二套。
+位置事实的字段来源（`location` / `state` / `root` / `target` / `portableSelectable` / `custom` / `availableBytes`）与 `set_location` 的写入顺序全部在 [I93d §4](./I93d-local-model-storage-spec.md)（第三档见 [I93e §2.3](./I93e-custom-root-spec.md)）。本文只保留边界：crate 不依赖 app crate（N20），位置与余量在命令层组装，不另算第二套。
 
 ---
 
@@ -408,7 +406,7 @@ Ready ──chat──> Ready（推理不改变加载态）
 | `LOG_TAG` | `LocalModelConf` |
 | `FILE_NAME` | `local-model-config.json` |
 | `LOAD_POLICY` | `LenientWithMigrate`（新增字段靠 `#[serde(default)]` 兜底，不让旧文件读失败） |
-| `get_conf_dir()` | 覆盖为 `<root>/local-models/`（与分区同目录，N22 的 vault 同款），`<root>` 取 `root_policy::available_root()` 的**同一结论**；未选择位置时返回 `Err`。落点规则、未选择位置时的读 / 写语义、外部根登记为何不进配置组，全部见 [I93d §6](./I93d-local-model-storage-spec.md) |
+| `get_conf_dir()` | 覆盖为 `<root>/local-models/`（与分区同目录，N22 的 vault 同款），`<root>` 取 `root_policy::available_root()` 的**同一结论**；未选择位置时返回 `Err`。落点规则、未选择位置时的读 / 写语义、外部目录为何不持久化，全部见 [I93d §6](./I93d-local-model-storage-spec.md) |
 
 字段（Rust 侧全部 `#[serde(default)]`）：
 
@@ -432,13 +430,15 @@ Ready ──chat──> Ready（推理不改变加载态）
 
 写入链与 vault 一致：前端只声明字段，保存走 core 的 settings 保存链 → `register_conf_applier::<LocalModelConf>(apply_conf)` → `LocalModelConf::save()`。插件里**只注册 applier**，不新增 `local_model_set_conf` 命令（N19）。
 
-**未选择位置时的配置语义与外部根登记的落点**见 [I93d §6](./I93d-local-model-storage-spec.md)：读返回内存默认值（设置页可渲染）、写返回 `locationUnavailable(notSelected)`、登记表落 `assistant.db` 而非配置组文件。
+**未选择位置时的配置语义与外部目录引用的落点**见 [I93d §6](./I93d-local-model-storage-spec.md)，本文不复述（存储模型只有一个设计来源）。
 
 ---
 
 ## 7. 存储分区
 
-分区（`local-models` 首段、`E1` / `E2` 条目、两套静态 `scope` 集、未选择位置时不注册）的完整定义见 [I93d §7](./I93d-local-model-storage-spec.md)。本文只保留边界：`OPTIONAL_SEGMENTS` 从 `["security"]` 变为 `["security", "local-models"]`（N10，core 只加这一处），条目细节全部在 `assistant-local-model/src/storage_section.rs` 自述（N20）；**外部根不产生条目**，`OPTIONAL_SEGMENTS` 不因外部根扩大（I93c J4 / J5）。
+分区（`local-models` 首段、`LM1` / `LM2` 条目与 `decl`、三套静态 `scope` 集、未选择位置时不注册）的完整定义在 [I93d §7](./I93d-local-model-storage-spec.md)，本文不提供第二套。
+
+本文只保留 core 足迹边界：`OPTIONAL_SEGMENTS` 从 `["security"]` 变为 `["security", "local-models"]`（N10，core 只加这一处），条目细节全部在 `assistant-local-model/src/storage_section.rs` 自述（N20）；**外部根不产生条目**（I93c J4 / J5）。
 
 ---
 
@@ -455,7 +455,7 @@ src/features/local_model/
 ├── chatProvider.ts                  // 把可用模型合成 Provider，注册进 core 的 provider 目录（§8.8）
 ├── settings/
 │   ├── LocalModelPage.tsx           // 状态卡 + 存储位置 + 模型列表 + 外部模型目录 + 导入
-│   ├── ExternalRootsSection.tsx     // 外部根列表（添加 / 打开 / 移除登记）
+│   ├── ExternalRootsSection.tsx     // 本次已打开的外部目录（打开 / 刷新 / 关闭）
 │   └── localModelSettings.ts        // SECTIONS + FIELDS 声明
 ├── tool/
 │   ├── meta.ts                      // defineTool({ id: "local-model", ... })
@@ -504,8 +504,8 @@ src/features/local_model/
 | `importModel(sourcePath)` | `local_model_import` |
 | `removeModel(ref: LocalModelRefDto)` | `local_model_remove` |
 | `loadModel(ref: LocalModelRefDto)` / `unloadModel()` | `local_model_load` / `local_model_unload` |
-| `setLocation(target)` | `local_model_set_location` |
-| `addRoot(path)` / `forgetRoot(path)` | `local_model_root_add` / `local_model_root_forget` |
+| `setLocation(input: LocalModelLocationInputDto)` → `LocalModelStorageDto` | `local_model_set_location` |
+| `scanDir(path)` → `LocalModelScanDto` / `describeModel(ref: LocalModelRefDto)` → `LocalModelInfoDto` | `local_model_scan_dir` / `local_model_describe` |
 | `openDir(rootPath: string \| null)` | `local_model_open_dir` |
 | `runChat({ ref, system, prompt })` | `local_model_chat` + `listen("local-model:stream")` |
 | `cancelRun(runId)` | `local_model_cancel` |
@@ -513,8 +513,9 @@ src/features/local_model/
 规则：
 
 - 前端所有针对单个模型的调用都传 `LocalModelRefDto`（`{ id, rootPath }`），**不再只传 `id`**——`id` 在跨来源时可能重名（I93c J11），只传 `id` 会让「删除外部模型」误命中同名的受管模型；
-- `addRoot` 的 `path` 由 `plugin-dialog` 的 `open({ directory: true })` 给出；成功只刷新 `externalRoots` 与 `models`（外部根不改变 `storage`）；
-- `forgetRoot` 成功后的界面文案必须写明「只移除登记，不删除文件」（I93c J8）；
+- `scanDir` 的 `path` 由 `plugin-dialog` 的 `open({ directory: true })` 给出；成功把返回的 `rootPath` 加入 store 的 `openedRoots` 并合并其条目（外部根不改变 `storage`）；
+- `describeModel` 只在会话行模型不在 `models` 时调用，用于重建一条旧会话引用的外部模型（I93c J8）；命中失败必须报错，**不静默回退**到默认模型；
+- 关闭外部目录（从 `openedRoots` 移除并剔除其条目）后的界面文案必须写明「只从列表移除，不删除文件」（I93c J9）；
 - `runId` 由前端 `crypto.randomUUID()` 生成（N25），service 只在 `runId` 匹配时消费事件，其它 `runId` 的载荷直接丢弃（防多窗口/多次订阅串台）；
 - 订阅句柄在 `runChat` 的 `done` / `error` 后立即 `unlisten`；组件卸载时兜底 `unlisten`；
 - 导入的源路径来自 `@tauri-apps/plugin-dialog` 的 `open()`（dialog 插件已在 `plugins.rs` 注册）；
@@ -529,9 +530,9 @@ src/features/local_model/
 | 字段 | 说明 |
 |---|---|
 | `status` | `LocalModelStatusDto` |
-| `storage` | `LocalModelStorageDto`（位置 + 意图 + 便携根状态 + 可用字节，D16 / D18） |
+| `storage` | `LocalModelStorageDto`（位置声明 + 状态 + 生效根 / 意图根 + 便携可选性 + 自选根 + 可用字节，D16 / D18） |
 | `models` | `LocalModelInfoDto[]`（受管 + 外部，同一数组，按 `rootPath` 区分，D19） |
-| `externalRoots` | `LocalModelExternalRootDto[]`（登记的外部根与各自计数/失效态） |
+| `openedRoots` | `string[]`（**本次已打开**的外部目录原文；会话内，进程退出即清空，不持久化，I93c J7） |
 | `conf` | `LocalModelConfDto` |
 | `run` | `{ runId, output, running, finishReason, error }` |
 
@@ -549,9 +550,9 @@ src/features/local_model/
 | 区块 | 内容 |
 |---|---|
 | 状态卡 | `state` 徽标、`loaded` 的 `displayName`（受管 / 外部用来源徽标区分）、`backend`（`unknown` 显示「未知」）、卸载按钮 |
-| 存储位置 | 两档单选 `local` / `portable`；当前生效根 + 意图根；`portableState` 原因文案；「打开目录」按钮；占用与余量 |
-| 模型列表 | 每行 `displayName` / `id` / 大小 / 量化 / 上下文（`null` 显示「未知」）/ 来源徽标（受管 / 外部根名）/ 加载或删除（外部行**无删除**，只有「移除登记」在外部根块） |
-| 外部模型目录 | 登记根列表（路径 / `modelCount` / `missing` 徽标 / 「打开目录」/「移除登记」）+「添加目录」按钮（目录选择器） |
+| 存储位置 | 三档单选 `local` / `portable` / `custom`；当前生效根 + 意图根；`state` 原因文案；`custom.path` 与 `custom.state` 提示；「打开目录」按钮；占用与余量 |
+| 模型列表 | 每行 `displayName` / `id` / 大小 / 量化 / 上下文（`null` 显示「未知」）/ 来源徽标（受管 / 外部根名）/ 加载或删除（外部行**无删除**，只有「关闭目录」在外部根块） |
+| 外部模型目录 | 本次已打开根列表（路径 / 条目数 / 只读徽标 / 「打开目录」/「刷新」/「关闭」）+「打开目录…」按钮（目录选择器） |
 | 导入 | 「导入 GGUF」按钮 → 文件选择器（过滤 `gguf`）→ `importModel` |
 | 参数 | 由 `settings.fields` 渲染（不在页面里手写输入框） |
 
@@ -559,33 +560,35 @@ src/features/local_model/
 
 | 显示项 | 取值 | 交互 |
 |---|---|---|
-| 单选组 | 选中项 = `target`（**意图**，不是 `root`）；`target` 为 `null` 时**无选中项**，显示「未选择存储位置」 | 点选即 `setLocation(target)`；成功后重新 `listModels()` 刷新 |
+| 单选组 | 选中项 = `target`（**意图**，不是 `root`）；`target` 为 `null` 时**无选中项**，显示「未选择存储位置」 | 点选 `local` 即 `setLocation({ location: "local" })`、点选 `portable` 即 `setLocation({ location: "portable" })`；点选 `custom` 时先弹目录选择器 → 调 core 的 `set_storage_custom_root(path)` → 再 `setLocation({ location: "custom" })`（取消即不提交）；成功后重新 `listModels()` 刷新 |
+| 自选路径行 | `custom !== null` 时显示：`custom.state === "ok"` / `"missing"` 显示 `custom.path`；`custom.state === "notDeclared"` 显示「未声明自选目录」；`custom.state === "missing"` 追加「目录不可访问」提示与「重新选择」按钮（`custom === null` 仅在 `app-root` 条目不可读时出现） | 纯展示 + 目录选择器（与「添加目录」共用同一个选择器组件） |
 | 生效标记 | `root !== target`（含 `root` 为 `null`、`target` 非 `null`）时显示「重启后生效」徽标；两者相等（含都 `null`）时不显示 | 纯派生，**不**额外请求后端（INV13） |
-| 原因行 | `root` 与 `target` 均 `null` 时显示「未选择存储位置，请先选择」；`portableState !== available` 时显示对应文案（`platformUnsupported` / `exeDirUnresolved`） | 可写性不进状态，写失败由 `setLocation` 的 `locationUnavailable` 就地提示 |
+| 原因行 | `state === "notSelected"` 显示「未选择存储位置，请先选择」；`state === "customRootMissing"` 显示「自选目录不可访问，请重新选择或插回所在盘」；`state` 为 `platformUnsupported` / `exeDirUnresolved` / `markerMissing` / `customRootNotDeclared` 时显示各自文案（I93d §1.2 七值封闭，`ok` 不显示） | 可写性不进状态，写失败由 `setLocation` 的 `locationUnavailable` 就地提示 |
 | 占用 | `Σ models[].sizeBytes`（前端求和，D18） | 只读 |
 | 余量 | `storage.availableBytes`（`null` 显示「未知」） | 只读；进入页面时随 `listModels()` 取一次，点「刷新」再取 |
 | 打开目录 | 按钮 → `openDir(null)`；`Ok(false)` 时按钮置灰并提示「目录尚未创建」 | 首次导入前目录不存在，这是正常态，不是错误 |
 
-**外部模型目录块**的字段映射（数据来自 `LocalModelListDto.externalRoots`）：
+**外部模型目录块**的字段映射（数据来自 store 的 `openedRoots` + `models`，不来自后端列表）：
 
 | 显示项 | 取值 | 交互 |
 |---|---|---|
-| 根行 | `path`（显示形态）+ `modelCount` | 只读 |
-| 失效徽标 | `missing === true` → 「目录不可访问」 | 只读；不影响其它根 |
-| 打开目录 | `openDir(root.path)` | `Ok(false)` → 置灰 |
-| 移除登记 | `forgetRoot(root.path)` + 二次确认，弹窗正文写明「只移除登记，不删除文件」 | 成功即刷新 `externalRoots` 与 `models` |
-| 添加目录 | 目录选择器 → `addRoot(path)` | `invalidRoot` / `duplicateRoot` 就地报错，不弹全局错误 |
+| 根行 | `openedRoots[]` 的路径（显示形态）+ 该根在 `models` 里的条目数 | 只读 |
+| 只读徽标 | 固定「只读」，提示该目录不由本应用修改 | 只读 |
+| 打开目录 | `openDir(rootPath)` | `Ok(false)` → 置灰 |
+| 刷新 | 重新 `scanDir(rootPath)`，用返回值替换该根条目（目录可能被外部改动） | 失败（`invalidRoot`）时就地提示并从 `openedRoots` 移除 |
+| 关闭 | 从 `openedRoots` 移除并剔除其条目 + 二次确认，弹窗正文写明「只从列表移除，不删除文件」 | 纯前端动作，**不调用后端命令**（I93c J7） |
+| 打开目录… | 目录选择器 → `scanDir(path)` | `invalidRoot` 就地报错，不弹全局错误 |
 | 导入到受管根 | 模型行（外部）提供「导入到受管根」→ 文件选择器（`defaultPath` 指向该根）→ `importModel(sourcePath)` | **复用既有 `local_model_import`**，不新增命令（I93c OQ3）；成功后列表多一条受管模型，外部那条仍在（二元身份，INV17） |
 
 交互规则：
 
-- 删除必须二次确认（不可撤销，I93d §3）；**外部模型不提供删除**，只提供「移除登记」；
-- 外部模型被加载中时，其所在根的「移除登记」禁用（避免「登记删了、模型还在被读」）；
+- 删除必须二次确认（不可撤销，I93d §3）；**外部模型不提供删除**，只提供「关闭目录」；
+- 外部模型被加载中时，其所在根的「关闭」禁用（避免「引用丢了、模型还在被读」）；
 - 加载中禁用列表操作、导入、位置切换，显示进度态（`state === "loading"`）；
 - 推理中（`run.running`）禁用位置切换与删除，避免「切根时模型还在被读」；
 - `state === "error"` 时状态卡展示 `code` 文案 + `detail` 折叠区；
 - 位置切换**不做**「自动搬迁」提示，只说明「已导入的模型留在原位置，不会自动搬」（D16 / I93a J10）；
-- `portableState === platformUnsupported` 时 `portable` 选项置灰并显示原因（I93d §1：macOS 签名包内写 exe 目录会破坏签名完整性，故不写也不探）。
+- `portableSelectable === false` 时 `portable` 选项置灰并显示原因（I93d §1：macOS 签名包内写 exe 目录会破坏签名完整性，故不写也不探）。
 
 ### 8.6 工具页
 
@@ -615,10 +618,11 @@ src/features/local_model/
 | `settings.local_model.threads.*` / `.accel.*` / `.context_tokens.*` / `.max_output_tokens.*` / `.temperature.*` | 字段 label / description / 选项 |
 | `settings.local_model.status.idle` / `.loading` / `.ready` / `.error` | 状态文案 |
 | `settings.local_model.models.empty` / `.import` / `.remove` / `.remove_confirm` / `.load` / `.unload` / `.size` / `.context_unknown` / `.quant_unknown` | 列表与动作 |
-| `settings.local_model.storage.root.local` / `.root.portable` | 两档选项名 |
+| `settings.local_model.storage.root.local` / `.root.portable` / `.root.custom` | 三档选项名（`custom` 见 I93e §7） |
+| `settings.local_model.storage.custom_path` / `.custom_choose` / `.custom_missing` / `.custom_choose_again` | 自选路径显示、选择按钮、不可访问提示、重新选择（I93e §7） |
 | `settings.local_model.storage.current` / `.pending_restart` / `.no_migrate` / `.open_dir` / `.open_dir_absent` | 生效根、重启生效徽标、不迁移说明、打开目录 |
 | `settings.local_model.storage.used` / `.free` / `.free_unknown` | 占用与余量 |
-| `settings.local_model.storage.state.not_selected` / `.platform_unsupported` / `.exe_dir_unresolved` | 位置状态文案：未选择存储位置 + 便携根不可用的两种成因（对应 `portableState !== available`，`portableState` 三值封闭） |
+| `settings.local_model.storage.state.not_selected` / `.platform_unsupported` / `.exe_dir_unresolved` / `.marker_missing` / `.custom_root_not_declared` / `.custom_root_missing` | 位置状态文案：对应 `storage.state` 的非 `ok` 值（`state` 七值封闭，含 `ok`；`ok` 不出文案） |
 | `settings.local_model.external.title` / `.empty` / `.add` / `.open` / `.forget` / `.forget_confirm` / `.missing` / `.count` / `.import_to_managed` | 外部模型目录块 |
 | `settings.local_model.models.source.managed` / `.source.external` | 来源徽标 |
 | `settings.local_model.error.<code>` | 十四个错误码各一条 |
@@ -646,7 +650,7 @@ DOM 标识（`dom-identifier-spec`）：
 
 `data-local-model-root` / `-target` / `-portable-state` / `-restart-pending` / `-source` 都是**封闭枚举或布尔**，不承载路径、不承载任意字符串（`dom-identifier-spec` C13：`data-*` 不放业务数据与敏感信息）。
 
-**外部根行不设 DOM 身份**：唯一稳定键是本地绝对路径，而 C13 禁止路径进 `data-*`；渲染序号被 C19 禁止、时间戳被 C8 禁止；该块也没有程序化查找的消费者（G7 / X7 要求标识必须有消费者）。因此外部根块只保留容器标记 `data-local-model-external-roots`，逐根状态（`missing`、`modelCount`）由界面文案承载，定位走 store（C3：DOM 是投影，真相在 store）。**跨根同名模型**时 `data-local-model-id` 会重复，需与 `-source` 合看；程序化定位一律取 store 的 `{ id, rootPath }` 引用，不靠 DOM 反查。
+**外部根行不设 DOM 身份**：唯一稳定键是本地绝对路径，而 C13 禁止路径进 `data-*`；渲染序号被 C19 禁止、时间戳被 C8 禁止；该块也没有程序化查找的消费者（G7 / X7 要求标识必须有消费者）。因此外部根块只保留容器标记 `data-local-model-external-roots`，逐根状态（条目数、只读）由界面文案承载，定位走 store（C3：DOM 是投影，真相在 store）。**跨根同名模型**时 `data-local-model-id` 会重复，需与 `-source` 合看；程序化定位一律取 store 的 `{ id, rootPath }` 引用，不靠 DOM 反查。
 
 ### 8.8 聊天接入（provider 目录合并）
 
@@ -694,7 +698,7 @@ DOM 标识（`dom-identifier-spec`）：
 | 3 | `src-tauri/Cargo.toml` | `[workspace] members` 加 crate；`[dependencies]` 加 `assistant-local-model = { path = "crates/assistant-local-model", optional = true }`；`[features]` 加 `local_model = ["dep:assistant-local-model"]`，**不进 `default`** |
 | 4 | `src-tauri/src/feature_plugins/local_model_plugin.rs` | 一对互斥 `#[cfg]` 块 + 块外 `pub(crate) use mounted::{init, on_exit, on_setup};`；真实现块 `Builder::new("local-model")` + 十三条命令 `generate_handler!` + `register_conf_applier` + `on_setup` 注册分区 **+ `on_setup` 注册嵌入式来源（`register_embedded_provider`，§2.1）**；空实现块返回不带 `invoke_handler` 的 `Builder::new("local-model").build()`（**不注册来源**） |
 | 5 | `src-tauri/src/cmd/mod.rs` | 一行 `#[cfg(feature = "local_model")] pub(crate) mod local_model;` |
-| 6 | `src-tauri/src/cmd/local_model/` | `mod.rs`（`STREAM_EVENT` 常量 + `apply_conf`）、`conf.rs`（getter）、`models.rs`（列表/导入/删除）、`engine.rs`（状态/加载/卸载/推理/取消）、`storage.rs`（位置事实装配 + `set_location` / `open_dir`，I93d §4）、`roots.rs`（外部根登记 / 移除 + 扫描装配，I93d §4 / §5）、**`adapter.rs`（`BaseProviderAdapter` shim，§2.1）** |
+| 6 | `src-tauri/src/cmd/local_model/` | `mod.rs`（`STREAM_EVENT` 常量 + `apply_conf`）、`conf.rs`（getter）、`models.rs`（列表/导入/删除）、`engine.rs`（状态/加载/卸载/推理/取消）、`storage.rs`（位置事实装配 + `set_location` / `open_dir`，I93d §4）、`roots.rs`（外部目录扫描 / `describe` / 开目录装配，I93d §4 / §5）、**`adapter.rs`（`BaseProviderAdapter` shim，§2.1）** |
 | 7 | `src-tauri/src/feature_mounts.rs` | **生成物**，跑 `npm run contract:gen:features` 后自动出现 `local_model` 挂载项，不手改 |
 | 8 | `src-tauri/capabilities/local_model.json` | **生成物**（N9），内容为 `{"local-model": "default"}` 最小面，不手改 |
 | 9 | ACL / 命令契约 | 跑一次 `tauri dev`（或 `tauri build`）重新生成 `gen/schemas/acl-manifests.json`，再跑 `npm run contract:gen`，`src/types/commands.contract.ts` 出现 `local-model` 组（N18） |
@@ -712,9 +716,7 @@ DOM 标识（`dom-identifier-spec`）：
 | `src-tauri/Cargo.toml` | `[features]` 一条 + 可选依赖一条 + workspace 成员一条 | 装配 |
 | `src-tauri/src/cmd/mod.rs` | 一行 `#[cfg]` 声明 | 装配（唯一允许的 core cfg） |
 | `src-tauri/src/app_dirs/registry.rs` | `OPTIONAL_SEGMENTS` 加 `"local-models"`（`CoreEntry` **不加条目**） |
-| `src-tauri/crates/assistant-storage/src/local_model_roots.rs` | **新文件**（外部根登记表：`const SCHEMA` + `ensure_schema` + `list` / `upsert` / `forget` / `touch`） |
-| `src-tauri/crates/assistant-storage/src/lib.rs` | 一行 `pub mod local_model_roots;` |
-| `src-tauri/crates/assistant-storage/src/db.rs` | 迁移链末尾一行 `local_model_roots::ensure_schema(conn)?;` | 登记表 |
+| `src-tauri/src/external_dir/mod.rs` + `src-tauri/src/lib.rs` | 外部根与工作区共用的**共享层**（校验 / 开目录前复检，**无探测循环、无登记表**）+ 一行 `pub mod`；定义、理由与单测见 [I93c §3.6 / §4](./I93c-unmanaged-root-pre-spec.md)，此处只登记足迹 |
 | `src-tauri/crates/assistant-local-model/tests/contract_bindings.rs` 的输出路径 | 不涉及 core | — |
 | `package.json` | `contract:gen:rust` 链追加 `-p assistant-local-model --test contract_bindings` | 契约链 |
 | `src-tauri/src/adapters/embedded_provider.rs` | **新文件**：通用嵌入式来源注册表（`EmbeddedProvider { id, adapter_factory, row_factory }` + `register` + `resolve`），关闭态为空表、**无任何特性名** | 聊天接入（§2.1） |
@@ -738,7 +740,7 @@ DOM 标识（`dom-identifier-spec`）：
 
 **聊天接入的 core 足迹全部是「特性无关的通用装配点」**：注册表文件 `embedded_provider.rs` 里**不出现任何特性名**，关闭态是空表；`input_source.rs` / `chat/insert.rs` / `conversation/list.rs` / `to_dto.rs` / `detail.rs` 只是「先查表、未命中走原逻辑」，关闭态行为逐字不变；`cache_capability()` 的默认实现让既有适配器行为逐字不变；前端 `providerCatalog.ts` 只是「DB provider + 已注册来源」的合并层，未注册时等于原数组。因此这些改动**不构成特性残留**，但必须逐个登记进 `coreBoundary` 白名单（后端 6 个装配点 + 3 个 crate 内改动 + 前端 3 个改动点），否则门禁会判为越界。
 
-**`assistant-storage` 的三处改动是「新增文件 + 两行接线」**：登记表代码全部落在新文件 `local_model_roots.rs`（与 `workspaces.rs`、`orchestration.rs` 同款的模块自持 schema），`lib.rs` 与 `db.rs` 各只加一行。不修改任何既有表、不修改任何既有函数签名，因此 `coreBoundary` 的 core 足迹文件数**只加 2**（`lib.rs`、`db.rs` 的接线行）。
+**共享层由前置 I93c 的 R0 提供，是一个新模块 + 两行接线**：`external_dir/mod.rs` 承载 `validate_root`（终裁仍调 `tool_setup::validate_workspace_root`，`canonicalize` 仍只有一处）与 `open_dir_guarded`（消除 `open_dir.rs::probe_openable` 与 `cmd/workspace.rs` 内联 `open_path` 的既有重复），`lib.rs` 加一行 `pub mod`，`cmd/workspace.rs` 的开目录改调 `open_dir_guarded`（`probe_missing` / `PROBE_BUDGET` 原样保留）。**不碰 `assistant-storage`**：没有表、没有迁移、`assistant-storage/src/lib.rs` 与 `db.rs` 零改动，因此特性关闭后数据库文件里没有任何残留（I93c §3.6 / §4 C0 / C0b）。
 
 **前置基线不计入本特性足迹**：`RootScope::Portable`、`AppDirs.portable`、盘点第三棵树、`StorageLayerDto::Portable` 与 `totals.portable` 全部由 [I93a](./I93a-app-dir-managed-base-pre-spec.md) 引入，是**特性无关**的基座扩展，必须先合入并独立验收；`available_space()` 由 [I93b](./I93b-disk-free-space-pre-spec.md) 引入。本特性只**消费**这两份前置，不改动它们的接口，因此 `coreBoundary` 的 core 足迹白名单不因它们而扩。
 
@@ -750,7 +752,7 @@ DOM 标识（`dom-identifier-spec`）：
 | `assert-feature-shed` | 关闭 `local_model` 时 `cargo check` 通过，且 `assistant-local-model` / `llama-cpp-2` 从**依赖图**消失 |
 | `assert-feature-absent --prefix settings` | 关闭态 `dist` 不含 `settings.local_model.` 字面量 |
 | `assert-feature-absent --prefix tools` | 关闭态 `dist` 不含 `tools.local_model.` 字面量（§8.8 复用了 `tools.local_model.name` 作 provider 显示名，两个前缀都要跑） |
-| `coreBoundary` | 清单、presets、`[features]`、插件对、`cmd/mod.rs`、`feature_mounts`、capability、`registry.ts` 动态导入、`vite-env.d.ts`、CI 四件套逐项对齐；core 足迹文件数在白名单内（**含 §9.2 的 5 个后端文件 + 3 个前端改动点**） |
+| `coreBoundary` | 清单、presets、`[features]`、插件对、`cmd/mod.rs`、`feature_mounts`、capability、`registry.ts` 动态导入、`vite-env.d.ts`、CI 四件套逐项对齐；core 足迹文件数在白名单内（**含 §9.2 的 5 个后端文件 + 3 个前端改动点 + I93c 的共享层 2 个文件**） |
 | `embedded_provider` 通用性断言 | `src-tauri/src/adapters/embedded_provider.rs` 内**不出现** `local-model` / `local_model` / `assistant_local_model` 任何字面量；`input_source.rs` / `list.rs` / `to_dto.rs` 的新增分支在注册表为空时返回 `None` 且走原逻辑（关闭态行为不变） |
 | `providerCatalog.test.ts`（新增） | 未注册来源时 `getProviderCatalog()` 与 `useProviderStore.providers` **逐项相等**；注册一个来源后只追加、不改既有顺序；来源移除后回到原数组 |
 | `command_contract` | 插件组十三条命令全部出现在 `local-model` 组，且不与 core 组重名 |
@@ -781,7 +783,7 @@ DOM 标识（`dom-identifier-spec`）：
 | X13 | Windows CI lane | 沿用 N16；Windows 的 Vulkan 证据记为缺口（TBR10） |
 | X14 | 改既有 `local` provider 语义、预设；新增 `ProviderKind` 变体；改 `create_provider_adapter` 分派 | D3 / C1 / C3 |
 | X15 | 模型文件 sha256 校验、签名验证 | 单文件 8 GiB 的全量哈希让导入耗时不可接受；v1 只校验 GGUF magic 与头结构 |
-| X16 | 模型根「用户自选任意绝对路径」作为**受管基根** | 受管模型要求「固定基根 + 声明式首段」，外部路径既不能声明也不能被盘点扫到（I93a §1.2 / X2）；受管只有两档：便携根或本地基根（D16 / I93d §1），且**必须显式选择、无默认回退**——未选择时无任何受管位置，模型无处可放。任意路径的需求**不在此被否决**，而是走 D19 的外部根只读通道（I93c）——两者的差别是「应用是否拥有它」，不是「用户能否用它」 |
+| X16 | **无声明通道**的模型根「用户自选任意绝对路径」作为**受管基根** | 受管模型要求「固定基根 + 声明式首段」；没有声明位时外部路径既不能声明也不能被盘点扫到（I93a §1.2 / X2）。**有声明通道后本项由 [I93e](./I93e-custom-root-spec.md) 采纳**：`custom` 档的声明落在固定落点的 I27 `ExtStore` 单条目上（不在被选根下，故无循环），根路径由分区自述，`RootScope::Custom` 为第五基根。因此受管位置是**三档**（`portable` / `local` / `custom`，D16 / I93d §1），且**必须显式选择、无默认回退**。任意路径的需求**另有一条**只读通道（D19 的外部根，I93c）——两者的差别是「应用是否拥有它」，不是「用户能否用它」 |
 | X17 | 不受管根参与写入、盘点、条目声明、自动复制、自动清理 | 一旦应用在外部目录里写过一次，「我们不清除你的数据」这句承诺就无法成立；盘点与条目声明会让存储页把别人的目录算成自己的账（I93c J2 / J4 / J5 / J12） |
 | X18 | 内置模型会话的**上下文压缩**（自动与手动两路） | 压缩走「读表行 + `create_provider_adapter` + 解密凭据」的既有链路（`adapters/compaction_sink.rs`、`cmd/compaction.rs`），接入要再改两处 core 装配面并为内置来源补一套凭据语义；而内置模型上下文窗口小，压缩本身还要再跑一次本地推理，收益不抵改动。v1 跳过：**自动压缩**在宿主侧因查不到表行而静默跳过（`TauriCompactionSink::load` 返回 `None` → warn，无用户可见错误），**手动压缩入口**在内置模型会话隐藏（§2.2 第 9 行）；长会话到上下文上限报 `contextOverflow`（K13）。**标题生成不受影响**：标题本就是前端首条消息截断（`turnOrchestrator` 的 `fallbackTitleFromUserMessage`），无 LLM 参与、不读表行 |
 | X19 | 写 `providers` 表；给内置模型配 `api_key` / `base_url` | D3 / D3a：表行是**持久真源**，关闭态会留死条目；进程内模型没有端点与凭据语义 |
@@ -809,16 +811,16 @@ DOM 标识（`dom-identifier-spec`）：
 
 | 批次 | 范围 | 完成判据 |
 |---|---|---|
-| `R1` | crate 骨架：`conf.rs` / `error.rs` / `gguf.rs` + `tests/privacy.rs`；`root_policy.rs` 的判据见 I93d §9 / §10 | `cargo test -p assistant-local-model` 通过；GGUF 解析对 5 个样本文件返回预期事实（TBR8）；位置选择判据（标记组合、`portable_state()` 三值）按 I93d §10.1 通过 |
-| `R2` | `files.rs`（扫描 / 导入 / 删除 / 校验；`ManagedModelDir` / `ReadOnlyDir` 两类路径）+ `storage_section.rs`（范围与判据见 I93d §9 / §10） | 导入-列表-删除闭环的单测通过；`E1`/`E2` 自述与适配器映射一致；外部只读目录全流程无写调用（I93c INV1） |
+| `R1` | crate 骨架：`conf.rs` / `error.rs` / `gguf.rs` + `tests/privacy.rs`；`root_policy.rs` 的判据见 I93d §9 / §10 | `cargo test -p assistant-local-model` 通过；GGUF 解析对 5 个样本文件返回预期事实（TBR8）；位置选择判据（`location_state()` 七值、`portable` 单标记、无默认回退）按 I93d §10.1 通过 |
+| `R2` | `files.rs`（扫描 / 导入 / 删除 / 校验；`ManagedModelDir` / `ReadOnlyDir` 两类路径）+ `storage_section.rs`（范围与判据见 I93d §9 / §10） | 导入-列表-删除闭环的单测通过；`LM1`/`LM2` 自述与适配器映射一致；外部只读目录全流程无写调用（I93c INV1） |
 | `R3` | `engine.rs` + `dto/` + `tests/contract_bindings.rs` | 加载/生成/取消/卸载闭环在真机上跑通（受管与外部各一个文件）；`local_model.contract.ts` 由测试产出且 `contract:check` 通过 |
 | `R4` | 命令层 `cmd/local_model/`（含 `roots.rs` / `storage.rs`，存储类七条命令的判据见 I93d §5）+ 插件 `local_model_plugin.rs` + §9.1 的 1–9 项 | `assembly_contract` / `command_contract` / `assert-feature-shed` 全绿；关闭态 `cargo check` 无 `llama-cpp-2` |
-| `R5` | 前端 `module.ts` / `ipc.ts` / `conf.ts` / 设置页（含「外部模型目录」块）+ `module.ts` 字段声明 | 设置页可列模型、导入、加载、改参数并落盘；外部根可添加/移除并即时反映；`snapshotInvariants` / `coreBoundary` 通过 |
+| `R5` | 前端 `module.ts` / `ipc.ts` / `conf.ts` / 设置页（含「外部模型目录」块）+ `module.ts` 字段声明 | 设置页可列模型、导入、加载、改参数并落盘；外部根可打开/关闭并即时反映；`snapshotInvariants` / `coreBoundary` 通过 |
 | `R6` | 工具页 + store + service + `__tests__` | 选模型 → 输入 → 流式输出 → 停止 → 复制闭环可用；组件重建不丢输出 |
 | `R7` | 聊天接入：`src/adapters/embedded_provider.rs`（core 注册表）+ `cmd/local_model/adapter.rs`（shim）+ `input_source.rs` / `list.rs` / `to_dto.rs` 三处接线 + `cache_capability()`（适配器声明 + 内核两处改读）+ 前端 `providerCatalog.ts` 与两个消费点 | 选择器能选内置模型并发消息，走既有内核流式输出；会话行 `provider_id = local-model` + 复合 `model_id` 可往返；usage 落 `cache_capable = false`；注册表为空时关闭态行为与改动前**逐字一致**（§9.3 通用性断言 + `providerCatalog.test.ts`）；聊天与工具页并发时后发起方得 `Busy`（K12） |
 | `R8` | CI 四件套 + 文案双语 + 文档索引 | `npm run check` 全绿；`npm run docs:index -- --summary` 更新；关闭态探针通过（`--prefix settings` 与 `--prefix tools` 各一次） |
 
-批次间依赖：`R1 → R2 → R3 → R4 → R5 → R6 → R7`，`R8` 依赖 `R4`（CI lane 需要插件与特性已装配）、`R5`/`R6`/`R7`（文案与接入点齐全）。**外部根登记表由前置 [I93c](./I93c-unmanaged-root-pre-spec.md) 的 `R1`/`R2` 提供**（`assistant_storage::local_model_roots`），本特性 `R4` 只消费其函数，不重复实现。
+批次间依赖：`R1 → R2 → R3 → R4 → R5 → R6 → R7`，`R8` 依赖 `R4`（CI lane 需要插件与特性已装配）、`R5`/`R6`/`R7`（文案与接入点齐全）。**外部目录能力由前置 [I93c](./I93c-unmanaged-root-pre-spec.md) 的 `R0`/`R1` 提供**（共享层 `external_dir` + 无状态 `local_model_scan_dir` / `local_model_describe`），本特性 `R4` 只装配命令，不重复实现。
 
 ---
 
@@ -868,7 +870,7 @@ DOM 标识（`dom-identifier-spec`）：
 | 编号 | 不变量 | 检查方式 |
 |---|---|---|
 | INV1 | 关闭 `local_model` 时前端模块、十三条命令、引擎 crate、**聊天选择器里的内置条目**全部消失；`dist` 不含 `settings.local_model.` / `tools.local_model.` 字面量；`create_provider_adapter` 与既有适配器行为逐字不变 | `assert-feature-absent`（两个前缀）、`assert-feature-shed`、`coreBoundary`、`embedded_provider` 通用性断言 |
-| INV2 · INV7 · INV13–INV18 | **存储域不变量**（受管落点唯一、导入原子、位置事实四项、两档切换、单次写标记、外部根零写入、登记只删行、外部根不盘点）定义在 [I93d §8](./I93d-local-model-storage-spec.md)，编号沿用本文的 INV 序列，本文不重复 | 判据与检查方式见 I93d §8 / §10 |
+| INV2 · INV7 · INV13–INV18 · INV20–INV25 | **存储域不变量**（受管落点唯一、导入原子、位置事实单次解析七项、三档切换、单字段声明单一性、外部根零写入、外部引用不持久化、外部根不盘点且标记落点不制造噪音、声明单源、写入单次原子、自选根受管且与不受管根互斥、路径缺失不伪造、声明读取不经过 `ConfGroup` 落点、自述范围封闭）定义在 [I93d §8](./I93d-local-model-storage-spec.md) 与 [I93e §9](./I93e-custom-root-spec.md)，编号沿用本文的 INV 序列，本文不重复 | 判据与检查方式见 I93d §8 / §10 与 I93e §9 / §10 |
 | INV3 | 引擎路径无网络能力：crate 的**依赖图**（normal-edge 传递可达集）不含 `reqwest` / `hyper` / `ureq` / `isahc` / `curl` / `tauri-plugin-http` | `tests/privacy.rs`（`cargo metadata` 依赖图断言，不扫 `Cargo.toml` 字面量） |
 | INV4 | 单实例：至多一个已加载模型、至多一个在飞 run | `engine.rs` 单测（`Busy` 分支） |
 | INV5 | 事实字段不编造：`contextTrain` 缺失即 `null`；`backend` 不可观测即 `unknown`；`quantization` 缺失即 `null` | DTO 单测 + 契约快照 |
@@ -899,8 +901,8 @@ DOM 标识（`dom-identifier-spec`）：
 | K7 | 关闭态探针误报（文案键被 core 的 `common.*` 引用） | 文案键一律 `settings.local_model.` / `tools.local_model.` 前缀，**不复用** `common.*`（D14） |
 | K8 | 模型目录被用户外部增删导致列表与磁盘不一致 | 目录即真源（D6），列表每次现扫；`notFound` 时前端提示并刷新列表 |
 | K9 | 长 prompt 逐 token 编码耗时 | 解码前一次性分词计数（§4.5），超限立即返回，不进生成循环 |
-| K10 | 外部目录在用户侧被移动 / 删除 / 权限变化，登记变悬空 | 每次 `local_model_list` 现扫 + `is_dir()` 复检（I93c J9），单根失效只标 `missing`，不影响其它根与受管模型 |
-| K11 | 用户误以为「移除登记」会删文件 | 按钮文案 + 二次确认正文写明「不删除文件」（I93c K1）；外部模型行根本不提供删除按钮 |
+| K10 | 外部目录在用户侧被移动 / 删除 / 权限变化，会话内引用变悬空 | 开目录前 `is_dir()` 复检（`external_dir::open_dir_guarded`）；`scan_dir` / `describe` 失败即 `invalidRoot`，前端就地提示并从 `openedRoots` 剔除该根，不影响其它根与受管模型（I93c §3.3） |
+| K11 | 用户误以为「关闭目录」会删文件 | 按钮文案 + 二次确认正文写明「不删除文件」（I93c K1）；外部模型行根本不提供删除按钮 |
 | K12 | 聊天与工具页共用单实例引擎，后发起方被 `Busy` 拒绝 | 错误码走既有 `ProviderError` 展示，文案说明「同一时刻只能有一个推理任务」；不排队、不抢占（D7）；如需并行，用户先停止当前任务 |
 | K13 | 内置模型会话没有自动压缩，长会话直接撞上下文上限 | `contextOverflow` 是可恢复错误（输入不改写，INV6）；会话内提示「新建会话或减少上下文」；若实测高频撞墙，再把压缩接入登记为 `X18` 的复议触发条件 |
 | K14 | 内置模型被删除/卸载后，历史会话仍指向它 | 会话行保留原 `provider_id`/`model_id`（身份真源不变）；选择器校正层（§8.8）把选中项回退到可用模型；历史消息照常显示，重发时由宿主报「模型不存在」的既有错误 |
