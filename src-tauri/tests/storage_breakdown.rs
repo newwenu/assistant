@@ -384,7 +384,7 @@ fn wire_string_fields_are_identifiers_or_prose() {
 
     let source = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("crates/assistant-protocol/src/storage.rs"),
+            .join("crates/assistant-protocol/src/wire/storage.rs"),
     )
     .expect("读契约源文件");
 

@@ -1116,11 +1116,12 @@ fn g5_domain_placement_relocations() {
             .push("assistant-protocol/src/settings.rs 仍存在（应已按域拆为 5 个文件）".to_string());
     }
     if !crates_root
-        .join("assistant-protocol/src/window.rs")
+        .join("assistant-protocol/src/wire/window.rs")
         .exists()
     {
         problems.push(
-            "assistant-protocol/src/window.rs 缺失（window 相关 DTO 应独立成文件）".to_string(),
+            "assistant-protocol/src/wire/window.rs 缺失（window 相关 DTO 应独立成文件，I98 分区后归 wire/）"
+                .to_string(),
         );
     }
 
