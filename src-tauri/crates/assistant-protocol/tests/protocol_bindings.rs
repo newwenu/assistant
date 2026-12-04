@@ -65,18 +65,36 @@ use assistant_protocol::{
 use ts_rs::{Config, TS};
 
 fn ts_derived_dto_names() -> BTreeSet<String> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .join("wire");
     let mut names = BTreeSet::new();
-    collect_ts_derived_dto_names(&dir, &mut names);
+    collect_ts_derived_dto_names(&dir, None, &mut names);
     names
 }
 
-fn collect_ts_derived_dto_names(dir: &Path, names: &mut BTreeSet<String>) {
+/// I98 §4.3：扫 `src` 但跳过 `src/wire`，结果必须为空集（非契约区零 TS）。
+fn ts_derived_dto_names_outside_wire() -> BTreeSet<String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let exclude = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .join("wire");
+    let mut names = BTreeSet::new();
+    collect_ts_derived_dto_names(&dir, Some(&exclude), &mut names);
+    names
+}
+
+fn collect_ts_derived_dto_names(dir: &Path, exclude: Option<&Path>, names: &mut BTreeSet<String>) {
     let entries = fs::read_dir(dir).expect("protocol dto directory is readable");
     for entry in entries {
         let path = entry.expect("dto entry is readable").path();
+        if let Some(exclude) = exclude {
+            if path.strip_prefix(exclude).is_ok() {
+                continue;
+            }
+        }
         if path.is_dir() {
-            collect_ts_derived_dto_names(&path, names);
+            collect_ts_derived_dto_names(&path, exclude, names);
             continue;
         }
         if path.extension().and_then(|ext| ext.to_str()) != Some("rs") {
@@ -381,10 +399,19 @@ fn export_protocol_contract() {
     }
     let source_names = ts_derived_dto_names();
     let declared_names = declared_dto_names(&declarations);
+    assert!(
+        !source_names.is_empty(),
+        "src/wire 未扫描到任何 TS 派生类型，扫描口径可能已漂移"
+    );
     assert_eq!(
         declarations.len(),
         declared_names.len(),
         "declarations 存在重复注册，每个 DTO 只应出现一次"
+    );
+    let outside_wire = ts_derived_dto_names_outside_wire();
+    assert!(
+        outside_wire.is_empty(),
+        "非契约区（src/wire 之外）出现 TS 派生类型，应搬入 src/wire 或去掉 TS: {outside_wire:?}"
     );
     let missing: Vec<&String> = source_names.difference(&declared_names).collect();
     let stale: Vec<&String> = declared_names.difference(&source_names).collect();

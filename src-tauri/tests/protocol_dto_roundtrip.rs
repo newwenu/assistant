@@ -1,8 +1,9 @@
 use assistant_app::protocol::{
     AgentModeDto, AgentModeKindDto, AgentToolCallDto, AgentToolCallPayloadDto, AppConfDto,
-    CapabilitySourceDto, CapabilitySupportDto, ChatDeltaPayloadDto, ChatRegeneratePayloadDto,
-    ChatStreamStartPayloadDto, CommandErrorCodeDto, CommandErrorDto, ConversationDetailDto,
-    ConversationDto, ConversationPatchDto, ConversationQueryModeDto, ConversationQueryOptsDto,
+    ApprovalLevelDto, ApprovalRuleDto, ApprovalRuleEffectDto, CapabilitySourceDto,
+    CapabilitySupportDto, ChatDeltaPayloadDto, ChatRegeneratePayloadDto, ChatStreamStartPayloadDto,
+    CommandErrorCodeDto, CommandErrorDto, ConversationDetailDto, ConversationDto,
+    ConversationPatchDto, ConversationQueryModeDto, ConversationQueryOptsDto,
     ConversationTerminatedPayloadDto, ConversationToolConfigDto, ConversationUnlockedPayloadDto,
     InstallMascotAssetResultDto, MascotConfDto, MessageDto, MessageStatusDto, MessageToolCallDto,
     MessageToolCallStatusDto, ModelCapabilityDto, ModelConfigDto, ModelEffortSupportDto,
@@ -10,7 +11,8 @@ use assistant_app::protocol::{
     ProviderListDto, ReasoningLevelsDto, ResolvedThemeDto, RetryNotificationDto, ScreenRectDto,
     ScreenSizeDto, SendChatMessageArgsDto, SessionStateChangedPayloadDto, SessionStateDto,
     SettingProviderChangedActionDto, SettingProviderChangedPayloadDto, ShortcutWarningPayloadDto,
-    ThemeChangedPayloadDto, TokenUsageDto, ToolErrorKindDto, ToolResultCompactDto, TurnPhaseDto,
+    ThemeChangedPayloadDto, TokenUsageDto, ToolErrorKindDto, ToolResultCompactDto, ToolTierDto,
+    TurnPhaseDto,
 };
 use assistant_providers::base::ProviderError;
 use assistant_storage::agent_modes::AgentModeRow;
@@ -324,6 +326,53 @@ fn mode_row_without_tool_config(id: &str) -> AgentModeRow {
 fn agent_mode_tool_config_falls_back_to_contract_default() {
     let dto = AgentModeDto::from(&mode_row_without_tool_config("builtin-agent"));
     assert_eq!(dto.tool_config, ConversationToolConfigDto::default());
+}
+
+#[test]
+fn conversation_tool_config_dto_roundtrip_locks_disk_shape() {
+    let dto = ConversationToolConfigDto {
+        max_tool_tier: ToolTierDto::External,
+        approval_level: ApprovalLevelDto::WorkspaceWrite,
+        enabled_tools: vec!["fs_read".into()],
+        disabled_tools: vec!["shell_exec".into()],
+        approval_rules: vec![ApprovalRuleDto {
+            action: "execute".into(),
+            resource: "**".into(),
+            effect: ApprovalRuleEffectDto::Ask,
+        }],
+    };
+    roundtrip(&dto);
+    let json = serde_json::to_string(&dto).unwrap();
+    for key in [
+        "maxToolTier",
+        "approvalLevel",
+        "enabledTools",
+        "disabledTools",
+        "approvalRules",
+    ] {
+        assert!(json.contains(key), "D1 全字段 camelCase，缺 {key}: {json}");
+    }
+    assert!(
+        json.contains("\"effect\":\"ask\""),
+        "封闭集合 wire 形态为 camelCase: {json}"
+    );
+}
+
+#[test]
+fn conversation_tool_config_dto_decodes_legacy_json_without_approval_rules() {
+    let legacy = r#"{"maxToolTier":"external","approvalLevel":"workspace_write","enabledTools":[],"disabledTools":[]}"#;
+    let decoded: ConversationToolConfigDto =
+        serde_json::from_str(legacy).expect("旧 JSON 缺 approvalRules 仍可解析");
+    assert!(
+        decoded.approval_rules.is_empty(),
+        "缺省字段在旧 JSON 上按 [] 解析"
+    );
+    let encoded = serde_json::to_value(&decoded).unwrap();
+    assert_eq!(
+        encoded.get("approvalRules"),
+        Some(&serde_json::json!([])),
+        "回写恒含 approvalRules 键"
+    );
 }
 
 #[test]

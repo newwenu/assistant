@@ -2,6 +2,7 @@ pub mod anthropic;
 pub mod base;
 pub mod capability;
 pub mod client;
+mod core_bridge;
 pub mod diagnostics;
 mod dto_bridge;
 pub mod gemini;

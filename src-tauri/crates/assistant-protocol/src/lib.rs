@@ -1,52 +1,7 @@
-pub mod agent;
-pub mod agent_mode;
-pub mod branch;
-pub mod build_info;
-pub mod chat;
-pub mod clock;
-pub mod config;
-pub mod error;
-pub mod ext_conf;
-pub mod mascot;
-pub mod mcp;
-pub mod orb;
-pub mod orchestration;
-pub mod os_tool;
-pub mod provider;
-pub mod resource;
-pub mod screenshot;
-pub mod serial_debug;
-pub mod shortcut;
-pub mod startup;
-pub mod storage;
-pub mod theme;
-pub mod window;
-pub mod workspace;
+pub mod core;
+pub mod wire;
+
+pub use wire::*;
 
 /// Unix **毫秒**时间戳。wire 上为 JSON number，最大可精确表示值为 2^53-1。
 pub type Millis = i64;
-
-pub use agent::*;
-pub use agent_mode::*;
-pub use branch::*;
-pub use build_info::*;
-pub use chat::*;
-pub use clock::*;
-pub use config::*;
-pub use error::*;
-pub use ext_conf::*;
-pub use mascot::*;
-pub use mcp::*;
-pub use orb::*;
-pub use orchestration::*;
-pub use os_tool::*;
-pub use provider::*;
-pub use resource::*;
-pub use screenshot::*;
-pub use serial_debug::*;
-pub use shortcut::*;
-pub use startup::*;
-pub use storage::*;
-pub use theme::*;
-pub use window::*;
-pub use workspace::*;
