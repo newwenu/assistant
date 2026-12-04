@@ -226,7 +226,7 @@ impl ExtStore {
     pub fn new(dir: PathBuf) -> Self;
     /// 不依赖 `AppDirs` 的装配期点查构造器：目录固定为
     /// `json_config::get_conf_dir()/extensions`。只走纯路径推导，不读任何配置，
-    /// 调用方无从把它换成会回指可迁移根的实现（I93e §1 约束 2 / INV24）。
+    /// 调用方无从把它换成会回指可迁移根的实现（I93e §1 约束 2 / INV31）。
     pub fn for_default_dir() -> Result<Self, ExtConfError>;
     pub fn get(&self, ext_id: &str) -> Result<Option<Value>, ExtConfError>;
     pub fn set(&self, ext_id: &str, value: Value) -> Result<(), ExtConfError>;
@@ -877,7 +877,7 @@ pub fn lock_named(key: &'static str) -> MutexGuard<'static, ()> { /* 现有 lock
 | 2026-12-02 | §14 / V2：R1 补入 `lexicon.ts` 词表键与中 / 英 i18n（已落地）；R2 去掉输入 DTO；A8 的 `*_conf.rs` `GROUP` 检查改为先判 `impl ConfGroup for` | 与 §5.4、`assembly_contract.rs` 的实际改动对齐：`ext_conf.rs` 是非配置组存储（D15），按文件名后缀一律要求 `GROUP` 会误判 |
 | 2026-12-02 | §7.1 / §7.2 代码块改为对象导出的 `extConfService`（与 `settingService` / `storageService` / `providerService` / `mcpService` 同款），`defineExtConfig` 显式声明 `ExtConfig<T>` 返回类型 | 服务层既有形态一律是 `export const xxxService = { … }`，具名函数导出是仓库里没有的第二形态；显式返回类型让 `save` / `reset` 的 wire 形状（`null` / `boolean`）落在类型上而不是靠推断 |
 | 2026-12-03 | §4.2 / INV10：`get` 的锁从「写回前」前移到 `recover_temp` **之前**，只对「存在 `.tmp`」的慢路径加锁，无 `.tmp` 的常规读路径仍无锁 | `recover_temp` 会删 `.tmp`，而 `set` 的 `atomic_write` 正在同一文件上 `create → rename`；锁只包写回时，并发 `get` 会锁外读到半截字节（误判 `Corrupt`）并删掉 `set` 的临时文件，把一次成功写入变成 `ENOENT` |
-| 2026-12-03 | §4.1 / §4.6 / §13.2：`EXT_LOCK_KEY` 由 `pub` 改为模块私有；新增 `ExtStore::for_default_dir()`（目录只走 `json_config::get_conf_dir()`）；明确持锁期间不得调 `available_root()` / `target_root()` | 锁键导出 + 「`get` 慢路径会取写锁」的反直觉契约，让调用方把「写 + 读回」包一层同键锁即重入（`lock_named` 不可重入）；目录来源若换成 `LocalModelConf::get_conf_dir()` 会回指 `available_root()`，重入 `OnceLock` 死锁（I93e §1 约束 2 / INV24），把构造器收进 `assistant-config` 可在依赖图上封死 |
+| 2026-12-03 | §4.1 / §4.6 / §13.2：`EXT_LOCK_KEY` 由 `pub` 改为模块私有；新增 `ExtStore::for_default_dir()`（目录只走 `json_config::get_conf_dir()`）；明确持锁期间不得调 `available_root()` / `target_root()` | 锁键导出 + 「`get` 慢路径会取写锁」的反直觉契约，让调用方把「写 + 读回」包一层同键锁即重入（`lock_named` 不可重入）；目录来源若换成 `LocalModelConf::get_conf_dir()` 会回指 `available_root()`，重入 `OnceLock` 死锁（I93e §1 约束 2 / INV31），把构造器收进 `assistant-config` 可在依赖图上封死 |
 
 ---
 

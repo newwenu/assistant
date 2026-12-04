@@ -3,11 +3,11 @@
 | 项 | 值 |
 |---|---|
 | 状态 | 设计规格（待实施）；决策输入见 [local-model-embedded-analysis](../analysis/local-model-embedded-analysis.md) |
-| 日期 | 2026-12-01 |
+| 日期 | 2026-12-04（本版新增 D21「推理方式由用户显式选择」：`accel` 四档 + `gpuLayers`，X4 收窄为「不做自动降层」） |
 | 类型 | **可选特性**（`local_model` feature：前端 `src/features/local_model/` + 可选 crate `assistant-local-model` + 特性插件 + 受管分区 + 外部根（只读引用，不持久化）+ 设置页 + 工具页 + **聊天接入** + 验收） |
 | 依据 | [local-model-embedded-analysis](../analysis/local-model-embedded-analysis.md)（拓扑、后端选型、排除项的核对结论）、[feature-gating-spec](./feature-gating-spec.md)（§7.1 新增特性 11 步、`R5` 用 `dep:`、`R6` cfg 只落两处、`R18` 只禁止**纯前端**工具占 feature）、[doc-naming-spec](./doc-naming-spec.md)、[dom-identifier-spec](./dom-identifier-spec.md)、[tasklist-writing-spec](./tasklist-writing-spec.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
 | 关联 | [ARCHITECTURE](../ARCHITECTURE.md)、[crate-architecture](./crate-architecture.md)、[I88-notes-tool-spec](./I88-notes-tool-spec.md)（特性工具 + 特性 crate + 自述分区的结构范本）、I91-config-subdir-spec（已归档，配置组落点）、[I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md)（前置：`<root>` 的第四基根只提供位置，不含准入与回退）、[I93b-disk-free-space-pre-spec](./I93b-disk-free-space-pre-spec.md)（前置：可用空间事实）、[I93c-unmanaged-root-pre-spec](./I93c-unmanaged-root-pre-spec.md)（前置：不受管根与只读引用）、[I93d-local-model-storage-spec](./I93d-local-model-storage-spec.md)（子规格：位置选择、目录布局、文件层、存储分区、存储类命令与 DTO）、KB-RAG-REFERENCE-ANALYSIS（已归档，向量检索被单进程约束排除的结论来源）、MODEL-LEVEL-ORCHESTRATION-ANALYSIS（已归档，伴生通道形态，本版不用）、`src/features/__tests__/coreBoundary.test.ts`（新增特性改动 core 文件数的机器化清单） |
-| 一句话 | 本地模型是**可选特性**（`local_model` feature，`default: false`）：进程内静态链接 llama.cpp（CPU 地板 + macOS Metal / Windows·Linux Vulkan），模型有两类来源——**受管**（用户自备 GGUF 导入 `local-models/`）与**不受管**（用户在本次会话打开的外部目录，只读就地使用、**不持久化**）；设置页与工具页经**特性自有十三条命令 + 一条流式事件**使用，聊天则经**既有 `chat_*` 命令**（宿主注入适配器，`provider_id` 用保留字面量 `local-model`）；不注册 Provider、不写 `providers` 表、不起 sidecar、不发网络请求、不做向量检索 |
+| 一句话 | 本地模型是**可选特性**（`local_model` feature，`default: false`）：进程内静态链接 llama.cpp（CPU 地板 + macOS Metal / Windows·Linux Vulkan），模型有两类来源——**受管**（用户自备 GGUF 导入 `local-models/`）与**不受管**（用户在本次会话打开的外部目录，只读就地使用、**不持久化**）；设置页与工具页经**特性自有十三条命令 + 一条流式事件**使用，聊天则经**既有 `chat_*` 命令**（宿主注入适配器，`provider_id` 用保留字面量 `local-model`）；不注册 Provider、不写 `providers` 表、不起 sidecar、不发网络请求、不做向量检索；推理方式（纯 CPU / 全 GPU / 混合卸载层数）由用户在设置页显式选择（D21） |
 
 本文只做三件事：把分析文档的判定**落到可执行的接口与文件落点**、把「隐私不出进程」拆成**可断言的不变量**、把装配与门禁**逐项对齐 feature-gating 的 11 步**。历史文档与参考项目只提供结论，不提供设计。
 
@@ -24,7 +24,7 @@
 | 编号 | 判定 | 依据 |
 |---|---|---|
 | D1 | 拓扑是**进程内推理**：模型权重与应用同进程，推理在应用自有的阻塞线程池里跑；**不做** sidecar、独立进程、独立服务端口、本地 HTTP 端点 | 单进程桌面应用是既有约束（分析文档 F2）；起 sidecar 会引入进程管理、端口分配、退出清理、防火墙四类新面，且与「不依赖外部网络 API」的初衷相反 |
-| D2 | 引擎绑定用 **`llama-cpp-2`（llama.cpp 静态链接）**；加速面 = **CPU 地板 + 每平台恰好一个内置后端**（macOS → Metal，Windows/Linux → Vulkan）；**否决** `GGML_BACKEND_DL` 动态后端、CUDA/HIP/ROCm/SYCL/OpenCL/CANN | 静态链接保证「一个可执行文件即可跑」（分析文档 F5）；DL 后端要随包分发多个动态库、解析路径、签名，且让「关闭特性即真删除」失效；多厂商后端会让 CI 与分发矩阵不可收敛（N16 无 Windows CI） |
+| D2 | 引擎绑定用 **`llama-cpp-2`（llama.cpp 静态链接）**；加速面 = **CPU 地板 + 每平台恰好一个内置后端**（macOS → Metal，Windows/Linux → Vulkan）；这是**编译面**（每平台只编一个 GPU 后端），**运行面由谁在算**见 D21；**否决** `GGML_BACKEND_DL` 动态后端、CUDA/HIP/ROCm/SYCL/OpenCL/CANN | 静态链接保证「一个可执行文件即可跑」（分析文档 F5）；DL 后端要随包分发多个动态库、解析路径、签名，且让「关闭特性即真删除」失效；多厂商后端会让 CI 与分发矩阵不可收敛（N16 无 Windows CI） |
 | D3 | **不注册为 Provider**：不新增 `ProviderKind` 变体、不改 `create_provider_adapter` 的既有分派、不改 `local` 格式与 Ollama/LM Studio 预设、**不写 `providers` 表**。**接入聊天走宿主侧注入**：特性在插件 `on_setup` 向 core 的**通用嵌入式来源注册表**登记一个来源（`provider_id = "local-model"`），宿主在 `adapters/input_source.rs` 解析适配器时先查注册表、未命中再走既有 `create_provider_adapter`；实现 `BaseProviderAdapter` 的 shim 落 `cmd/local_model/adapter.rs`（已在 `cmd/mod.rs` 的单个 `#[cfg]` 之下，**不新增 cfg 行**） | 新增 `ProviderKind` 变体在关闭态是死分支（违反真删除，`R6`）；Provider 语义是「外部端点 + 凭据」，进程内模型两者皆无；`providers` 表是**持久真源**，特性关闭后行仍在，选择器会出现指向不存在适配器的死条目（D15 的「不可达不是删除」只管磁盘文件，不管表行）；注册表是**特性无关**的通用装配点（与 `register_conf_applier` 同类），关闭态为空表、`create_provider_adapter` 行为逐字不变，不构成特性残留。详见 §2.1 |
 | D3a | **身份用保留字面量，不用表行**：会话行 `provider_id = "local-model"`；`model_id` 是**复合身份**（受管 `managed:<id>`、外部 `external:<rootPath>\|<id>`），适配器从 `model_id` 反解 `LocalModelRefDto` | 会话行是模型身份唯一真源（I36b `V3`）；`id` 跨来源可重名（I93c J11），裸 `id` 无法区分「受管同名」与「外部同名」；复合串让「选中项 → 会话行 → 适配器」三者同源，不需要第二套映射 |
 | D3b | **缓存能力改由适配器声明**：`BaseProviderAdapter` 新增默认方法 `cache_capability()`（默认委托 `self.kind().cache_capability()`，既有适配器行为零变化），内核的 `cache_capable_of` 改读适配器而非 `ProviderRow.type_`；本地适配器覆写为 `CacheCapability::None` | 合成行的 `type_` 只能落到 `ProviderKind::Custom`（`provider_kind_from_str` 的兜底），照旧从 row 反推会得到 `Read`——把「不上报缓存」编造成「能读缓存」，污染命中率分母（违反 D8 / INV5）。`ProviderKind::cache_capability` 的注释本就写着「由适配层声明，不由上报字段反推（M14）」，本次只是把「适配层」从枚举种类换成适配器实例 |
@@ -45,6 +45,7 @@
 | D18 | **占用与余量的口径固定**：已占用 = 列表内 `sizeBytes` 之和（前端求和，**不**再走一次目录遍历）；余量 = `available_space()` 现取（I93b J4 不缓存） | 已占用再走 `fs_stats` 会与列表的扫描产生两套时刻，出现「列表 3 个文件、占用却按 4 个算」；余量必须现取，缓存会让「刚删完 10 GiB」的界面继续报旧值 |
 | D19 | **两类来源**：受管（`<root>/local-models/models/`，读写删）+ 不受管（用户在本次会话打开的任意目录，**只读**、**不持久化**）；来源分类、权限矩阵与文件层动作全部在 [I93d §2 / §3](./I93d-local-model-storage-spec.md)，本地模型特化见 [I93c](./I93c-unmanaged-root-pre-spec.md)，本文只保留结论 | 只保留理由：用户已有的大模型目录复制一份等于空间翻倍，且用户不希望应用「拥有」那个目录 |
 | D20 | **外部根不进存储页**：不声明条目、不盘点、不计入 `totals`；设置页单列「外部模型目录」块 | 存储页回答「我们管了多少」，不受管目录不是我们的账；判据在 [I93d §7](./I93d-local-model-storage-spec.md) / [I93c J4 / J5](./I93c-unmanaged-root-pre-spec.md)，本文不复述 |
+| D21 | **推理方式由用户显式选择，意图与事实分离**：`accel` 四档 `auto` / `cpu` / `gpu` / `hybrid`；`hybrid` 的卸载层数由 `gpuLayers` 指定（`null` 按 `gpu` 处理，即全部层）。**意图**在 `LocalModelConf`（`accel` + `gpuLayers`），**事实**在 `LocalModelStatusDto`（`backend` + `gpuLayers`）；配置**只在 `load` 时读取**，已加载模型不因改配置而切换后端（卸载后重新加载才生效）。**不做自动降层**（X4 的收窄） | llama.cpp 的分层卸载是「每个张量选一个后端」：支持「前 N 层 GPU + 其余 CPU」（`n_gpu_layers`），但**同一层不能由 CPU 与 GPU 分摊**——不存在真正的并行分摊（分析文档 F5 的 `ggml_backend_sched` 语义）。没有显存事实（N24 / TBR11），替用户自动选层数会变成难复现的抖动（K5 的失败面）；显式档位把不确定性交还给用户，且 `auto` / `cpu` 的既有回退语义完全不变（D2 的承诺只在编译面，不在运行面）。KV cache 是否随层上 GPU 不单独暴露，跟随 llama.cpp 的 `offload_kqv` 默认行为（TBR12） |
 
 ---
 
@@ -198,7 +199,7 @@
 | 聊天单轮链路 | 由宿主注入适配器后走既有内核（§2.1） | 不注册 Provider、不写表行、不改 `create_provider_adapter` |
 | agent 编排 / 伴生通道 | 多步任务、工具调用、预算 | 不做模型级编排接入（分析文档的伴生通道形态 v1 不用）；**接入聊天不等于接入编排** |
 | 存储盘点 | 分区条目体积、回收资格 | 模型文件**不可回收**（I93d §7 的 `action: None`），盘点是只读观测 |
-| 资源探测 | 进程树 / 存储可用量 | 不做 GPU / 显存探测（N24），加速面只报 `unknown` 或实测值 |
+| 资源探测 | 进程树 / 存储可用量 | 不做 GPU / 显存探测（N24 / TBR11），加速面只报 `backend` / `gpuLayers` 的实测值或 `unknown` / `null`（D8 / D21） |
 
 ### 3.3 明确不做
 
@@ -283,11 +284,13 @@ Ready ──chat──> Ready（推理不改变加载态）
 |---|---|
 | 互斥 | 进程内一个 `Mutex<EngineState>`；`Loading` 期间再次 `load` → `Busy`；`Ready` 期间第二次 `chat` → `Busy` |
 | 线程 | `load` / `chat` 都在 `tauri::async_runtime::spawn_blocking` 里跑，**不占 IPC 线程**；llama.cpp 自带线程池，`n_threads` 只作参数传入 |
+| 推理方式 | `accel` / `gpuLayers` **只在 `load` 时读取**（D21）：`auto` → 不传 `n_gpu_layers`（后端默认，Metal 与 Vulkan 的默认层数见 TBR5 / TBR12）；`cpu` → `n_gpu_layers = 0`；`gpu` → 全部层；`hybrid` → `conf.gpu_layers`（`null` 按 `gpu` 处理）。运行中改 conf **不切换**已加载实例的后端，必须 `unload` → `load` 才生效；`load` 后把**实际**层数写入 `LocalModelStatusDto.gpuLayers`（不可观测即 `null`，INV5） |
 | panic | 加载与生成各自包一层 `catch_unwind`，panic 转 `LocalModelError::EnginePanic`；锁用 `lock().unwrap_or_else(|e| e.into_inner())`，不因 poison 二次 panic |
 | 锁粒度 | 引擎锁只在「状态读写」上短暂持有；生成循环期间**不持锁**，靠「单 run 槽位」保证互斥（否则 `cancel` 无法进入） |
 | 输入路径 | 引擎只接受**已解析好的绝对文件路径**，不认 `id`、不认 `rootPath`；路径解析在命令层完成：`rootPath == null` → `<root>/local-models/models/<id>.gguf`（经 `ManagedModelDir`），否则 → `<rootPath>/<id>.gguf`（经 `ReadOnlyDir`）。解析失败即 `notFound`，不进引擎 |
 | 上下文 | `n_ctx = conf.context_tokens ?? contextTrain ?? 4096`；4096 是**引擎参数兜底**，不是事实回填（D8 的边界在「上报字段」上） |
 | KV cache | 每个 run 开始前清空，单序列；不做跨 run 复用（复用会让输出依赖上一次请求，难复现） |
+| KV offload | **不单独暴露** `offload_kqv`：是否把 KV cache 随层放到 GPU 跟随 llama.cpp 默认行为（由 `n_gpu_layers` 的取值决定），不另设开关；实测结论记入 TBR12 |
 | 采样 | `temperature` 取 conf；`top_p = 0.9`、`top_k = 40`、`repeat_penalty = 1.1` 固定（v1 不暴露） |
 | 输出上限 | `maxOutputTokens = min(conf.max_output_tokens, n_ctx - prompt_tokens - 1)`；剩余为 0 → `ContextOverflow` |
 
@@ -341,8 +344,8 @@ Ready ──chat──> Ready（推理不改变加载态）
 | 命令 | 入参 | 出参 | 前置 / 失败 |
 |---|---|---|---|
 | `local_model_get_conf` | — | `LocalModelConfDto` | 无前置；**未选择位置**时返回内存默认值（不报错）；读文件失败 → `ioError` |
-| `local_model_status` | — | `LocalModelStatusDto` | 无前置；恒成功 |
-| `local_model_load` | `LocalModelRefDto` | `LocalModelStatusDto` | 非 `Loading`；`notFound` / `busy` / `loadFailed` |
+| `local_model_status` | — | `LocalModelStatusDto` | 无前置；恒成功；`backend` / `gpuLayers` 是**实际**事实（不可观测即 `unknown` / `null`，INV5） |
+| `local_model_load` | `LocalModelRefDto` | `LocalModelStatusDto` | 非 `Loading`；`notFound` / `busy` / `loadFailed`；**推理方式取当前 conf**（`accel` / `gpuLayers`），**不新增入参**（D21） |
 | `local_model_unload` | — | `LocalModelStatusDto` | 无前置；`busy`（推理中） |
 | `local_model_chat` | `LocalModelChatInputDto` | `()` | `state == Ready` 且无在飞 run；`busy` / `contextOverflow` / `notFound` |
 | `local_model_cancel` | `runId: String` | `()` | `runId` 不匹配则静默返回（幂等） |
@@ -372,17 +375,19 @@ Ready ──chat──> Ready（推理不改变加载态）
 
 | DTO | 字段（camelCase wire） |
 |---|---|
-| `LocalModelAccelDto` | `auto` \| `cpu` |
-| `LocalModelConfDto` | `threads: u16`、`accel: LocalModelAccelDto`、`contextTokens: u32 \| null`、`maxOutputTokens: u32`、`temperature: f32` |
+| `LocalModelAccelDto` | `auto` \| `cpu` \| `gpu` \| `hybrid`（意图档位，D21） |
+| `LocalModelConfDto` | `threads: u16`、`accel: LocalModelAccelDto`、`gpuLayers: u32 \| null`（仅 `hybrid` 生效；`null` 按 `gpu` 处理）、`contextTokens: u32 \| null`、`maxOutputTokens: u32`、`temperature: f32` |
 | `LocalModelStateDto` | `idle` \| `loading` \| `ready` \| `error` |
-| `LocalModelBackendDto` | `cpu` \| `gpu` \| `unknown` |
-| `LocalModelStatusDto` | `state: LocalModelStateDto`、`loaded: LocalModelRefDto \| null`（原 `loadedId` 改为二元引用）、`backend: LocalModelBackendDto`、`error: LocalModelErrorDto \| null` |
+| `LocalModelBackendDto` | `cpu` \| `gpu` \| `unknown`（**不新增 `mixed`**：混合态由 `gpuLayers` 的数字事实表达，见下） |
+| `LocalModelStatusDto` | `state: LocalModelStateDto`、`loaded: LocalModelRefDto \| null`（原 `loadedId` 改为二元引用）、`backend: LocalModelBackendDto`、`gpuLayers: u32 \| null`（**实际**卸载层数；不可观测即 `null`）、`error: LocalModelErrorDto \| null` |
 | `LocalModelErrorDto` | `code: LocalModelErrorCodeDto`、`detail: String \| null` |
 | `LocalModelErrorCodeDto` | 封闭枚举，取值见 §4.7 的 `code` 列（含 `insufficientSpace` / `locationUnavailable` / `unmanagedRoot` / `invalidRoot`） |
 | `LocalModelChatInputDto` | `runId: String`、`system: String \| null`、`prompt: String` |
 | `LocalModelStreamDto` | `runId: String`、`kind: delta \| done \| error`、`text: String \| null`、`finishReason: stop \| length \| cancelled \| null`、`error: LocalModelErrorDto \| null` |
 
 `sizeBytes` 是 `u64`：契约渲染必须用 `Config::from_env().with_large_int("number")`（N12），与 protocol 口径一致。
+
+**混合态的表达方式固定**（D21）：`backend` 只有 `cpu` / `gpu` / `unknown` 三值，**不新增 `mixed`**；「GPU 参与多少」由 `LocalModelStatusDto.gpuLayers` 这个**数字事实**承载（实际卸载层数，不可观测即 `null`）。前端派生只有一条：`gpuLayers !== null` 时显示「已卸载 N 层」，`null` 时只显示 `backend` 文案，**不推算、不比较总层数**。**不引入 `layerCount`**：模型总层数不是本特性的展示需求，新增字段会让 `LocalModelInfoDto`（I93d §5 单源）出现第二套层数口径（违反 D8 的「事实单源」）。
 
 ### 5.4 位置选择策略（本特性自有）
 
@@ -413,7 +418,8 @@ Ready ──chat──> Ready（推理不改变加载态）
 | 字段 | 类型 | 默认 | 含义 |
 |---|---|---|---|
 | `local_model_threads` | `u16` | `0` | `0` = 自动（物理核数，上限 8）；其余按值传入引擎 |
-| `local_model_accel` | `LocalModelAccel` | `Auto` | `Auto` = 用编译期内置后端（初始化失败自动回退 CPU）；`Cpu` = 强制不启用加速后端 |
+| `local_model_accel` | `LocalModelAccel` | `Auto` | 四档（D21）：`Auto` = 用编译期内置后端（初始化失败自动回退 CPU）；`Cpu` = 强制不启用加速后端（`n_gpu_layers = 0`）；`Gpu` = 全部层卸载；`Hybrid` = 按 `local_model_gpu_layers` 卸载前 N 层 |
+| `local_model_gpu_layers` | `Option<u32>` | `null` | **仅 `Hybrid` 读取**：卸载层数（正数）；`null` 按 `Gpu` 处理（全部层）。其余档位忽略此值；只在 `load` 时生效 |
 | `local_model_context_tokens` | `Option<u32>` | `null` | `null` = 用 GGUF 训练上下文 |
 | `local_model_max_output_tokens` | `u32` | `512` | 单次生成上限；引擎侧再按剩余上下文收紧 |
 | `local_model_temperature` | `f32` | `0.3` | 采样温度 |
@@ -423,7 +429,8 @@ Ready ──chat──> Ready（推理不改变加载态）
 | key | type | section | 备注 |
 |---|---|---|---|
 | `localModelThreads` | `number` | `local-model-engine` | `min: 0`、`max: 64` |
-| `localModelAccel` | `select` | `local-model-engine` | 选项 `auto` / `cpu` |
+| `localModelAccel` | `select` | `local-model-engine` | 选项 `auto` / `cpu` / `gpu` / `hybrid`；改动**下次加载生效**（D21） |
+| `localModelGpuLayers` | `number` | `local-model-engine` | `min: 0`、`max: 512`；`0` 视为 `null`（前端在 service 层归一）；仅 `accel === "hybrid"` 时读取 |
 | `localModelContextTokens` | `number` | `local-model-engine` | `min: 0`、`max: 131072`；`0` 视为 `null`（前端在 service 层归一） |
 | `localModelMaxOutputTokens` | `number` | `local-model-engine` | `min: 16`、`max: 8192` |
 | `localModelTemperature` | `number` | `local-model-engine` | `min: 0`、`max: 2`、`step` 由控件默认 |
@@ -549,12 +556,12 @@ src/features/local_model/
 
 | 区块 | 内容 |
 |---|---|
-| 状态卡 | `state` 徽标、`loaded` 的 `displayName`（受管 / 外部用来源徽标区分）、`backend`（`unknown` 显示「未知」）、卸载按钮 |
+| 状态卡 | `state` 徽标、`loaded` 的 `displayName`（受管 / 外部用来源徽标区分）、`backend`（`unknown` 显示「未知」）、`gpuLayers`（非 `null` 时显示「已卸载 N 层」，`null` 不显示）、卸载按钮。这里的 `backend` / `gpuLayers` 是**实际**事实，与参数区的**意图**（`accel` / `gpuLayers`）分开显示（D21 / INV26） |
 | 存储位置 | 三档单选 `local` / `portable` / `custom`；当前生效根 + 意图根；`state` 原因文案；`custom.path` 与 `custom.state` 提示；「打开目录」按钮；占用与余量 |
 | 模型列表 | 每行 `displayName` / `id` / 大小 / 量化 / 上下文（`null` 显示「未知」）/ 来源徽标（受管 / 外部根名）/ 加载或删除（外部行**无删除**，只有「关闭目录」在外部根块） |
 | 外部模型目录 | 本次已打开根列表（路径 / 条目数 / 只读徽标 / 「打开目录」/「刷新」/「关闭」）+「打开目录…」按钮（目录选择器） |
 | 导入 | 「导入 GGUF」按钮 → 文件选择器（过滤 `gguf`）→ `importModel` |
-| 参数 | 由 `settings.fields` 渲染（不在页面里手写输入框） |
+| 参数 | 由 `settings.fields` 渲染（不在页面里手写输入框）；推理方式（`localModelAccel` / `localModelGpuLayers`）旁**固定一行提示**「修改后下次加载模型时生效」，不随 `state` 变化（D21） |
 
 **存储位置块**的字段映射（数据全部来自 `LocalModelStorageDto`，I93d §5）：
 
@@ -588,7 +595,8 @@ src/features/local_model/
 - 推理中（`run.running`）禁用位置切换与删除，避免「切根时模型还在被读」；
 - `state === "error"` 时状态卡展示 `code` 文案 + `detail` 折叠区；
 - 位置切换**不做**「自动搬迁」提示，只说明「已导入的模型留在原位置，不会自动搬」（D16 / I93a J10）；
-- `portableSelectable === false` 时 `portable` 选项置灰并显示原因（I93d §1：macOS 签名包内写 exe 目录会破坏签名完整性，故不写也不探）。
+- `portableSelectable === false` 时 `portable` 选项置灰并显示原因（I93d §1：macOS 签名包内写 exe 目录会破坏签名完整性，故不写也不探）；
+- 改推理方式（`accel` / `gpuLayers`）**不自动卸载、不自动重载**：只落盘 conf，状态卡继续显示旧的实际后端；下次 `load` 才生效（D21 / INV26）。不做「重启应用」提示——推理方式与存储位置的生效时机不同（后者是 `OnceLock` 重启生效）。
 
 ### 8.6 工具页
 
@@ -615,8 +623,9 @@ src/features/local_model/
 | `common.navigation.category.local_model` | 设置分类名 |
 | `common.navigation.local_model_settings.title` | 设置页标题 |
 | `settings.local_model.section.models` / `.engine` / `.storage` | 分区标题 |
-| `settings.local_model.threads.*` / `.accel.*` / `.context_tokens.*` / `.max_output_tokens.*` / `.temperature.*` | 字段 label / description / 选项 |
-| `settings.local_model.status.idle` / `.loading` / `.ready` / `.error` | 状态文案 |
+| `settings.local_model.threads.*` / `.accel.*` / `.gpu_layers.*` / `.context_tokens.*` / `.max_output_tokens.*` / `.temperature.*` | 字段 label / description / 选项；`accel` 四选项 `auto` / `cpu` / `gpu` / `hybrid`；`gpu_layers` 含 `.unset`（「未指定，按全部层」）与 `.hint`（「仅 hybrid 档生效」） |
+| `settings.local_model.accel_apply_hint` | 「修改后下次加载模型时生效」（D21） |
+| `settings.local_model.status.idle` / `.loading` / `.ready` / `.error` / `.gpu_layers` | 状态文案；`.gpu_layers` 为「已卸载 {n} 层」（`gpuLayers` 为 `null` 时不渲染） |
 | `settings.local_model.models.empty` / `.import` / `.remove` / `.remove_confirm` / `.load` / `.unload` / `.size` / `.context_unknown` / `.quant_unknown` | 列表与动作 |
 | `settings.local_model.storage.root.local` / `.root.portable` / `.root.custom` | 三档选项名（`custom` 见 I93e §7） |
 | `settings.local_model.storage.custom_path` / `.custom_choose` / `.custom_missing` / `.custom_choose_again` | 自选路径显示、选择按钮、不可访问提示、重新选择（I93e §7） |
@@ -771,7 +780,7 @@ DOM 标识（`dom-identifier-spec`）：
 | X1 | 模型下载 / 更新 / 版本管理 | 要联网，推翻隐私前提（D5） |
 | X2 | embedding / 向量检索 / RAG | 会把「一个引擎」变成「两个引擎」（D13） |
 | X3 | 多模型并发、多实例、按需并行加载 | 单实例是 v1 的确定语义（D7） |
-| X4 | GPU 枚举、显存探测、按显存自动降层 | 资源探测没有这类事实（N24）；猜测式降层会变成难复现的抖动 |
+| X4 | GPU 枚举、显存探测、**按显存自动降层**（含自动选择卸载层数） | 资源探测没有这类事实（N24 / TBR11）；猜测式降层会变成难复现的抖动。**用户显式指定卸载层数不在本条禁止范围**（D21 / §4.4），但层数超显存的后果由用户承担（K4 / K15） |
 | X5 | 接入 **agent 编排 / 伴生通道 / 工具调用** | 编排接入要动内核装配面与预算模型，且与「单轮处理」的 v1 定位冲突；**聊天单轮接入不在本条禁止范围**（§2.1 / §2.2 已定义） |
 | X6 | sidecar / 独立进程 / 本地 HTTP 端点 | 与 D1 冲突 |
 | X7 | CUDA / HIP / ROCm / SYCL / OpenCL / CANN 后端 | 分发矩阵不可收敛（D2） |
@@ -798,12 +807,14 @@ DOM 标识（`dom-identifier-spec`）：
 | TBR2 | 聊天模板 API 形态（取模板、渲染 `[system, user]`） | §4.5 的两条路径能否都成立 | 用带模板与不带模板的两个 GGUF 各跑一次 |
 | TBR3 | 实际后端能否被观测（`backend` 报 `cpu` / `gpu` 还是只能 `unknown`） | `LocalModelBackendDto` 的取值面（D8） | 若不可观测，`backend` 恒 `unknown`，并在设置页文案改为「未知」 |
 | TBR4 | 静态链接 CPU + 单加速后端后的二进制体积增量 | 分发体积可接受性 | 记录 release 构建的产物大小差 |
-| TBR5 | Vulkan 运行库缺失时的行为（静默回退 CPU 还是初始化失败） | `accel: auto` 的语义是否成立 | 在无 Vulkan 驱动的机器上跑一次并记日志 |
+| TBR5 | Vulkan 运行库缺失时的行为（静默回退 CPU 还是初始化失败）；`auto` 档在 Metal / Vulkan 上的**默认卸载层数**（Metal 是否默认全卸载、Vulkan 是否默认 0 层） | `accel: auto` 的语义是否成立；D21 的档位映射是否与实际一致 | 在无 Vulkan 驱动的机器上跑一次并记日志；两平台各记一次实际 `n_gpu_layers` 与 tok/s |
 | TBR6 | 首次加载耗时（冷 / 热），以及 8 GiB 上限下内存峰值 | 加载上限与 UI 进度态设计 | 记 1B/7B 两档实测值 |
 | TBR7 | CPU 地板下的生成速度（tok/s） | `maxOutputTokens` 默认值与工具页可用性 | 记 1B/7B 两档实测值 |
 | TBR8 | GGUF 头解析对 v2/v3 与全部 KV 值类型的兼容性 | 导入拒绝率 | 用至少 5 个不同来源的 GGUF 验一遍 |
 | TBR9 | `n_threads = 0` 与显式值的实际线程数 | §6 的「自动」语义 | 记实际线程数与吞吐差 |
 | TBR10 | Windows Vulkan 与 macOS Metal 的证据缺口 | 发布前验证清单 | Windows 由开发者本机手工验证并记录；macOS 由 CI lane 覆盖编译，运行证据手工补 |
+| TBR11 | **显存 / 整机内存事实缺口**：既有资源探测（N24）不含 VRAM 与可用内存采样 | 「按显存自动降层」永远无法成立（X4 的收窄依据）；`hybrid` 的推荐层数无据可依，只能由用户自填（K15） | v1 只登记缺口、不实现采样；若将来要做自动档，必须先引入显存事实，再复议 X4 |
+| TBR12 | `n_gpu_layers` 的取值语义：超量层数（`> 模型层数` 或 `-1`）是否等价「全部层」；`hybrid` 是否真按层分派；`offload_kqv` 是否随层自动启用；实际层数能否被观测 | §4.4 的档位映射、`status.gpuLayers` 的可填充性（INV5） | 同一模型跑 `0` / 中值 `N` / 全部 三档，记日志与观测值；不可观测时 `gpuLayers` 恒 `null`，文案退化为只显示 `backend` |
 
 ---
 
@@ -811,11 +822,11 @@ DOM 标识（`dom-identifier-spec`）：
 
 | 批次 | 范围 | 完成判据 |
 |---|---|---|
-| `R1` | crate 骨架：`conf.rs` / `error.rs` / `gguf.rs` + `tests/privacy.rs`；`root_policy.rs` 的判据见 I93d §9 / §10 | `cargo test -p assistant-local-model` 通过；GGUF 解析对 5 个样本文件返回预期事实（TBR8）；位置选择判据（`location_state()` 七值、`portable` 单标记、无默认回退）按 I93d §10.1 通过 |
+| `R1` | crate 骨架：`conf.rs` / `error.rs` / `gguf.rs` + `tests/privacy.rs`；`root_policy.rs` 的判据见 I93d §9 / §10 | `cargo test -p assistant-local-model` 通过；GGUF 解析对 5 个样本文件返回预期事实（TBR8）；位置选择判据（`location_state()` 七值、`portable` 单标记、无默认回退）按 I93d §10.1 通过；`LocalModelConf` 的四档 `accel` 与 `gpuLayers` 反序列化正确（旧文件缺字段落 `Auto` / `null`，D21） |
 | `R2` | `files.rs`（扫描 / 导入 / 删除 / 校验；`ManagedModelDir` / `ReadOnlyDir` 两类路径）+ `storage_section.rs`（范围与判据见 I93d §9 / §10） | 导入-列表-删除闭环的单测通过；`LM1`/`LM2` 自述与适配器映射一致；外部只读目录全流程无写调用（I93c INV1） |
-| `R3` | `engine.rs` + `dto/` + `tests/contract_bindings.rs` | 加载/生成/取消/卸载闭环在真机上跑通（受管与外部各一个文件）；`local_model.contract.ts` 由测试产出且 `contract:check` 通过 |
+| `R3` | `engine.rs` + `dto/` + `tests/contract_bindings.rs` | 加载/生成/取消/卸载闭环在真机上跑通（受管与外部各一个文件）；`local_model.contract.ts` 由测试产出且 `contract:check` 通过；四档 `accel` → `n_gpu_layers` 映射单测通过（`hybrid` 的 `null` 按 `gpu` 处理）；改 conf 不改变已加载实例（D21 / INV26） |
 | `R4` | 命令层 `cmd/local_model/`（含 `roots.rs` / `storage.rs`，存储类七条命令的判据见 I93d §5）+ 插件 `local_model_plugin.rs` + §9.1 的 1–9 项 | `assembly_contract` / `command_contract` / `assert-feature-shed` 全绿；关闭态 `cargo check` 无 `llama-cpp-2` |
-| `R5` | 前端 `module.ts` / `ipc.ts` / `conf.ts` / 设置页（含「外部模型目录」块）+ `module.ts` 字段声明 | 设置页可列模型、导入、加载、改参数并落盘；外部根可打开/关闭并即时反映；`snapshotInvariants` / `coreBoundary` 通过 |
+| `R5` | 前端 `module.ts` / `ipc.ts` / `conf.ts` / 设置页（含「外部模型目录」块）+ `module.ts` 字段声明 | 设置页可列模型、导入、加载、改参数并落盘；外部根可打开/关闭并即时反映；推理方式四档可选、`gpuLayers` 可填（`0` 归一为 `null`）、「下次加载生效」提示固定显示；状态卡展示实际 `gpuLayers`（D21）；`snapshotInvariants` / `coreBoundary` 通过 |
 | `R6` | 工具页 + store + service + `__tests__` | 选模型 → 输入 → 流式输出 → 停止 → 复制闭环可用；组件重建不丢输出 |
 | `R7` | 聊天接入：`src/adapters/embedded_provider.rs`（core 注册表）+ `cmd/local_model/adapter.rs`（shim）+ `input_source.rs` / `list.rs` / `to_dto.rs` 三处接线 + `cache_capability()`（适配器声明 + 内核两处改读）+ 前端 `providerCatalog.ts` 与两个消费点 | 选择器能选内置模型并发消息，走既有内核流式输出；会话行 `provider_id = local-model` + 复合 `model_id` 可往返；usage 落 `cache_capable = false`；注册表为空时关闭态行为与改动前**逐字一致**（§9.3 通用性断言 + `providerCatalog.test.ts`）；聊天与工具页并发时后发起方得 `Busy`（K12） |
 | `R8` | CI 四件套 + 文案双语 + 文档索引 | `npm run check` 全绿；`npm run docs:index -- --summary` 更新；关闭态探针通过（`--prefix settings` 与 `--prefix tools` 各一次） |
@@ -839,8 +850,8 @@ DOM 标识（`dom-identifier-spec`）：
 |---|---|
 | `gguf.rs` | 非 GGUF → `InvalidModelFile`；v3 正常；未知 KV 类型 → 失败；超 KV 上限 → 失败 |
 | 存储域（`files.rs` / `roots.rs` / `storage.rs` / 存储 DTO） | 全部判据见 [I93d §10.1](./I93d-local-model-storage-spec.md)，本文不重复 |
-| `engine.rs` | 状态机四态迁移；`Loading` 再 `load` → `Busy`；`Ready` 再 `chat` → `Busy`；取消后 `finishReason = cancelled`；超上下文 → `contextOverflow` 且输入未被改写 |
-| `dto` 契约 | 出参 `Option` 键恒在（`null` 而非缺键）；入参 `deny_unknown_fields` 拒绝多余键 |
+| `engine.rs` | 状态机四态迁移；`Loading` 再 `load` → `Busy`；`Ready` 再 `chat` → `Busy`；取消后 `finishReason = cancelled`；超上下文 → `contextOverflow` 且输入未被改写；四档 `accel` → `n_gpu_layers` 映射（`auto` 不传、`cpu` = 0、`gpu` = 全部、`hybrid` = `gpuLayers`，`null` 按全部）；改 conf 后已加载实例的后端与层数不变（D21 / INV26） |
+| `dto` 契约 | 出参 `Option` 键恒在（`null` 而非缺键）；入参 `deny_unknown_fields` 拒绝多余键；`gpuLayers` 在 `LocalModelConfDto` 与 `LocalModelStatusDto` 两处均键恒在 |
 | `privacy.rs` | 依赖表不含网络库（INV3）；实现为 `cargo metadata` 依赖图断言（§9.3），覆盖表形式与重命名依赖 |
 | `embedded_provider.rs` | 空表时 `resolve` 返回 `None`；注册后可查；同 id 重复注册按「后写覆盖」且不 panic；文件内无任何特性名字面量（INV19） |
 | `cmd/local_model/adapter.rs` | `cache_capability()` = `None`；`model` 复合身份反解往返（`managed:` / `external:` 两类）；`list_models` 与 `local_model_list` 同源（INV20） |
@@ -854,6 +865,7 @@ DOM 标识（`dom-identifier-spec`）：
 |---|---|
 | 导入 7B GGUF → 加载 → 生成 | 设置页显示 `ready` 与上下文事实；工具页流式输出可读 |
 | 生成中停止 | 输出保留，状态回 `ready`，再次发送可用 |
+| **推理方式四档**（同一模型） | `cpu` / `gpu` / `hybrid`（填 N 层）各加载一次：状态卡 `backend` 与实际 `gpuLayers` 与档位一致（层数不可观测时 `gpuLayers` 为空，只显示 `backend`）；改档后**未卸载**时状态卡仍显示旧后端，`unload` → `load` 后才切换（D21 / INV26） |
 | 加载中删除 | 拒绝并提示「正在加载」 |
 | 关闭 `local_model` 构建 | 设置分类与工具页消失，无残留入口；已导入模型仍在盘上 |
 | 重新开启特性 | 模型列表原样恢复，无需重新导入（D15） |
@@ -870,10 +882,10 @@ DOM 标识（`dom-identifier-spec`）：
 | 编号 | 不变量 | 检查方式 |
 |---|---|---|
 | INV1 | 关闭 `local_model` 时前端模块、十三条命令、引擎 crate、**聊天选择器里的内置条目**全部消失；`dist` 不含 `settings.local_model.` / `tools.local_model.` 字面量；`create_provider_adapter` 与既有适配器行为逐字不变 | `assert-feature-absent`（两个前缀）、`assert-feature-shed`、`coreBoundary`、`embedded_provider` 通用性断言 |
-| INV2 · INV7 · INV13–INV18 · INV20–INV25 | **存储域不变量**（受管落点唯一、导入原子、位置事实单次解析七项、三档切换、单字段声明单一性、外部根零写入、外部引用不持久化、外部根不盘点且标记落点不制造噪音、声明单源、写入单次原子、自选根受管且与不受管根互斥、路径缺失不伪造、声明读取不经过 `ConfGroup` 落点、自述范围封闭）定义在 [I93d §8](./I93d-local-model-storage-spec.md) 与 [I93e §9](./I93e-custom-root-spec.md)，编号沿用本文的 INV 序列，本文不重复 | 判据与检查方式见 I93d §8 / §10 与 I93e §9 / §10 |
+| INV2 · INV7 · INV13–INV18 · INV27–INV32 | **存储域不变量**（受管落点唯一、导入原子、位置事实单次解析七项、三档切换、单字段声明单一性、外部根零写入、外部引用不持久化、外部根不盘点且标记落点不制造噪音、声明单源、写入单次原子、自选根受管且与不受管根互斥、路径缺失不伪造、声明读取不经过 `ConfGroup` 落点、自述范围封闭）定义在 [I93d §8](./I93d-local-model-storage-spec.md) 与 [I93e §9](./I93e-custom-root-spec.md)，编号沿用本文的 INV 序列，本文不重复 | 判据与检查方式见 I93d §8 / §10 与 I93e §9 / §10 |
 | INV3 | 引擎路径无网络能力：crate 的**依赖图**（normal-edge 传递可达集）不含 `reqwest` / `hyper` / `ureq` / `isahc` / `curl` / `tauri-plugin-http` | `tests/privacy.rs`（`cargo metadata` 依赖图断言，不扫 `Cargo.toml` 字面量） |
 | INV4 | 单实例：至多一个已加载模型、至多一个在飞 run | `engine.rs` 单测（`Busy` 分支） |
-| INV5 | 事实字段不编造：`contextTrain` 缺失即 `null`；`backend` 不可观测即 `unknown`；`quantization` 缺失即 `null` | DTO 单测 + 契约快照 |
+| INV5 | 事实字段不编造：`contextTrain` 缺失即 `null`；`backend` 不可观测即 `unknown`；`quantization` 缺失即 `null`；`gpuLayers` 不可观测即 `null`（不按 conf 的意图值回填） | DTO 单测 + 契约快照 |
 | INV6 | 不静默截断：超上下文即 `contextOverflow`，输入原文不改写 | `engine.rs` 单测 |
 | INV8 | 命令名只经 `commands.contract.ts` 的 `local-model` 组；前端一律字面量 | `command_contract`、`commandNames.test.ts` |
 | INV9 | DTO 只经 `contract_bindings.rs` 生成，不手改生成物 | `contract:check` |
@@ -885,6 +897,7 @@ DOM 标识（`dom-identifier-spec`）：
 | INV21 | **不编造能力事实**：内置模型 `cache_capability` = `None`、`effort_support` 为空、`vision`/`pdf`/`attachment` 为 `unsupported` 且 `source: "catalog"`；不得出现 `supported` 或 `Read` 缓存 | DTO 单测 + `adapter.rs` 单测 + usage 记录核对 |
 | INV22 | **不写 `providers` 表**：全仓不存在对 `providers` 表的内置模型写入路径；合成行只在内存 | `grep` 断言 + 数据库核对（关闭/开启特性各查一次表行数） |
 | INV23 | **特性 crate 零新增依赖**：`assistant-local-model` 的 `[dependencies]` 不含 `assistant-providers` / `assistant-agent` / `assistant-app`（C1） | 依赖图断言（同 `assert-feature-shed` 的解析逻辑） |
+| INV26 | **推理方式意图与事实分离**：`accel` / `gpuLayers`（conf）是**意图**，`backend` / `gpuLayers`（status）是**实际**；改 conf 不改变已加载实例，事实只由 `load` 后的观测填充；`backend` 不新增 `mixed`，混合由 `gpuLayers` 的数字表达（D21） | `engine.rs` 单测（改 conf 后状态与层数不变）+ DTO 契约快照（`backend` 三值封闭）+ 设置页手工（四档切换） |
 
 ---
 
@@ -896,7 +909,7 @@ DOM 标识（`dom-identifier-spec`）：
 | K2 | 段错误 / `abort` 直接终止应用 | `catch_unwind` 兜 panic（D10）；崩溃落盘既有（N14）；`load`/`chat` 前先落一行「即将进入引擎」日志，便于定位 |
 | K3 | 静态链接后二进制体积显著增大 | 只在开启特性时增大（D4）；体积增量记入 TBR4，超阈值再议「可选后端裁剪」 |
 | K4 | 模型内存占用超预期导致系统换页 | 导入上限 8 GiB + `n_ctx` 可调；`maxOutputTokens` 上限 8192；加载失败报 `loadFailed` 而非 OOM 崩溃（llama.cpp 侧分配失败可返回错误） |
-| K5 | Vulkan 驱动缺失/异常导致加载失败 | `accel: cpu` 兜底路径；TBR5 明确 `auto` 的真实语义，必要时把默认改为 `cpu` |
+| K5 | Vulkan 驱动缺失/异常导致加载失败 | `accel: cpu` 兜底路径；TBR5 明确 `auto` 的真实语义，必要时把默认改为 `cpu`；`gpu` / `hybrid` 档在无可用后端时同样失败或回退，结果由 `backend` / `gpuLayers` 事实反映，**不静默**（INV5） |
 | K6 | GGUF 解析兼容性不足导致导入被拒 | TBR8 的 5 样本覆盖；解析只读 KV 区、失败即拒绝而非猜测 |
 | K7 | 关闭态探针误报（文案键被 core 的 `common.*` 引用） | 文案键一律 `settings.local_model.` / `tools.local_model.` 前缀，**不复用** `common.*`（D14） |
 | K8 | 模型目录被用户外部增删导致列表与磁盘不一致 | 目录即真源（D6），列表每次现扫；`notFound` 时前端提示并刷新列表 |
@@ -906,6 +919,7 @@ DOM 标识（`dom-identifier-spec`）：
 | K12 | 聊天与工具页共用单实例引擎，后发起方被 `Busy` 拒绝 | 错误码走既有 `ProviderError` 展示，文案说明「同一时刻只能有一个推理任务」；不排队、不抢占（D7）；如需并行，用户先停止当前任务 |
 | K13 | 内置模型会话没有自动压缩，长会话直接撞上下文上限 | `contextOverflow` 是可恢复错误（输入不改写，INV6）；会话内提示「新建会话或减少上下文」；若实测高频撞墙，再把压缩接入登记为 `X18` 的复议触发条件 |
 | K14 | 内置模型被删除/卸载后，历史会话仍指向它 | 会话行保留原 `provider_id`/`model_id`（身份真源不变）；选择器校正层（§8.8）把选中项回退到可用模型；历史消息照常显示，重发时由宿主报「模型不存在」的既有错误 |
+| K15 | `hybrid` 的卸载层数由用户自填，层数超显存会触发系统换页或加载失败（无 VRAM 事实，N24 / TBR11） | 字段文案写明「层数过大可能触发系统换页或加载失败」；失败走 `loadFailed` 而非崩溃（K4）；**不做自动校正**（X4 的收窄）；层数语义的实测记 TBR12 |
 
 ---
 

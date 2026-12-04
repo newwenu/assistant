@@ -11,7 +11,7 @@
 
 **文档性质**：设计规格。本文只定契约、判据与不变量，不记进度；实施顺序见 §8，验收见 §10。
 
-**编号约定**：`T1–T6` 术语、`S1–S10` 判据、`C1–C16` 改动项、`INV20`–`INV25`（沿用 I93 主规格序列，不与既有编号冲突）、`X20`–`X28`（新起段）、`OQ1`–`OQ3` 本文自有。跨文档引用一律带文档前缀（`I93d §1`、`I93a J11`、`I27 D13`），裸写 `§` 指本文。
+**编号约定**：`T1–T6` 术语、`S1–S10` 判据、`C1–C16` 改动项、`INV27`–`INV32`（接 I93 主规格序列末尾，避开 `INV20`–`INV23` 的聊天接入条目与 `INV26` 的推理方式条目；I97 的 `INV30`–`INV35` 是那篇的文档自有序列，与本序列无关，引用时必须带前缀）、`X20`–`X28`（新起段）、`OQ1`–`OQ3` 本文自有。跨文档引用一律带文档前缀（`I93d §1`、`I93a J11`、`I27 D13`），裸写 `§` 指本文。
 
 **与 I93d 的关系**：两篇的分工是「通用能力 vs 消费方集成」。本文定义**根本身**——它是什么、声明怎么存、路径怎么校验、盘点怎么看见它；I93d 定义**本地模型怎么用这个根**——三档优先级、标记互斥、`<root>/local-models/` 布局、七条存储命令。**同一事实只在一处定义**：优先级与互斥在 I93d §1，根的定义与能力面在本文。
 
@@ -42,7 +42,7 @@
 
 | 旧障碍 | 解除方式 |
 |---|---|
-| 没有「不随选择变化」的声明位（配置若落在被选根下就循环：读配置要先知道根，知道根要先读配置） | I27 `ExtStore` 的落点固定在 `<config>/com.assistant/config/extensions/`，与所选根无关；读声明不需要先知道根 → 循环解除（`INV24`） |
+| 没有「不随选择变化」的声明位（配置若落在被选根下就循环：读配置要先知道根，知道根要先读配置） | I27 `ExtStore` 的落点固定在 `<config>/com.assistant/config/extensions/`，与所选根无关；读声明不需要先知道根 → 循环解除（`INV31`） |
 | core 只有固定的基根树 | `RootScope` 增第五值 `Custom`，根路径由自述分区块在运行期给出，core 只按 `scope` 建树、不认识任何分区首段 → 基根树解除（`S5`） |
 
 **能力对等矩阵**（「与其它收管根一样提供合适的能力」的准确定义）：
@@ -107,7 +107,7 @@
 | 对象存在但缺 `customRoot` / 非字符串 / 空串 / 非绝对路径 | 按未声明处理 + 一行 warn（同一套判据，避免「半合法」状态） |
 | `customRoot` 合法但 `is_dir()` 为假 | **声明有效**：`CustomRootState::Missing(path)`；路径原样保留，不自动建目录、不回退到任何基根 |
 
-**三态是硬要求**：`CustomRootState` = `NotDeclared` / `Missing(PathBuf)` / `Ok(PathBuf)`。**不得**塌缩成 `Option<PathBuf>`——那会丢掉「声明是否存在」这一位，消费方就无法区分「用户没选」（`notSelected`）与「选了但盘不在」（`customRootMissing`）（`INV23`）。
+**三态是硬要求**：`CustomRootState` = `NotDeclared` / `Missing(PathBuf)` / `Ok(PathBuf)`。**不得**塌缩成 `Option<PathBuf>`——那会丢掉「声明是否存在」这一位，消费方就无法区分「用户没选」（`notSelected`）与「选了但盘不在」（`customRootMissing`）（`INV30`）。
 
 **为什么不把坏条目升成装配级错误**：位置事实在装配期被读取（§2.4），把它升成装配级错误等于「一个手改坏的偏好文件让应用起不来」；I27 `Strict` 的失败可见性针对的是**工具读写时的点查**，本文在装配期把「坏条目」降级为「未声明」是刻意取舍——用户在设置页重选一次即可覆盖。
 
@@ -120,7 +120,7 @@
 | 声明（`set_storage_custom_root(Some(path))`） | ① 校验（§5）→ ② 单次 `ExtStore::set("app-root", {"customRoot": ...})` | ① 失败 → `invalidRoot`（不写盘）；② 失败 → `ioError`，盘上仍是旧值（`ExtStore` 原子替换，`INV6`） |
 | 清除（`set_storage_custom_root(None)`） | `ExtStore::delete("app-root")` | 失败 → `ioError`，条目仍在（如实报错，不谎报已清除） |
 
-**本文不规定任何「与其它声明互斥」的写入顺序**：自选根的声明与消费方自己的声明（例如 I93d 的两个标记）**没有互斥关系**——声明是**持久偏好**，消费方切换档位时既不写它也不删它（I93d §1 / §4）。因此这里只有「单次原子替换」，没有「先清后写」的多步序列（`INV21`）。
+**本文不规定任何「与其它声明互斥」的写入顺序**：自选根的声明与消费方自己的声明（例如 I93d 的两个标记）**没有互斥关系**——声明是**持久偏好**，消费方切换档位时既不写它也不删它（I93d §1 / §4）。因此这里只有「单次原子替换」，没有「先清后写」的多步序列（`INV28`）。
 
 **谁负责清除**：只有用户显式清除（存储页「清除自选根」）才删条目。任何消费方都**不得**在切换自身档位时删除应用级声明——那会让「用户的选择」被别的域静默改写。
 
@@ -136,14 +136,14 @@ I27 `D13` / `INV12` 要求「启动期不加载、不遍历任何扩展配置」
 
 ### 2.5 「受管」的落点与可见性
 
-**管理关系是一个布尔事实，真源在配置区，不在目录里**：声明条目存在 = 本根受管；`CustomRootState` 的 `NotDeclared` / `Missing(path)` / `Ok(path)` 是同一事实的三种投影。`Missing` 的语义是「盘拔了，管理关系仍在」——声明不随目录走，所以应用仍知道自己管着哪个路径，只是此刻够不着（这正是 `INV23` 要求三态、禁止塌缩成 `Option<PathBuf>` 的原因）。
+**管理关系是一个布尔事实，真源在配置区，不在目录里**：声明条目存在 = 本根受管；`CustomRootState` 的 `NotDeclared` / `Missing(path)` / `Ok(path)` 是同一事实的三种投影。`Missing` 的语义是「盘拔了，管理关系仍在」——声明不随目录走，所以应用仍知道自己管着哪个路径，只是此刻够不着（这正是 `INV30` 要求三态、禁止塌缩成 `Option<PathBuf>` 的原因）。
 
 **core 在这条链上的管理点**（「有管理点」= 能观测与写入，不等于能处置数据，后者见 §6.2）：
 
 | # | 管理点 | 落点 | 管什么 |
 |---|---|---|---|
 | 1 | `RootScope::Custom` | `src-tauri/src/app_dirs/registry.rs` | 类型层承认该 `scope` 存在；封闭枚举逼所有穷尽匹配点名它 |
-| 2 | `SectionRegistry::register()` | `src-tauri/src/cmd/storage/section.rs` | 准入闸门：首段命中 `OPTIONAL_SEGMENTS`、`key` 不重名、与 core 条目不冲突、条目 `scope` 与自述一致（`INV25`） |
+| 2 | `SectionRegistry::register()` | `src-tauri/src/cmd/storage/section.rs` | 准入闸门：首段命中 `OPTIONAL_SEGMENTS`、`key` 不重名、与 core 条目不冲突、条目 `scope` 与自述一致（`INV32`） |
 | 3 | `SectionRegistry::scope_roots()` | 同文件（新增，§3.2） | 路径汇总：只收非 core `scope` 的自述，core 只收集不裁决 |
 | 4 | `walk` 建树 | `src-tauri/src/cmd/storage/inventory/walk.rs` | 真的去扫这棵树、算字节与条数、参与全局去重 |
 | 5 | `totals.custom` / `StorageLayerDto::Custom` | `cmd/storage/inventory/cache.rs`、`cmd/storage/mod.rs` | 观测出口，进 wire |
@@ -151,7 +151,7 @@ I27 `D13` / `INV12` 要求「启动期不加载、不遍历任何扩展配置」
 
 第 6 条是「有管理点」最实质的含义：**声明的生命周期完全归 core**，消费方切换档位不得删它（`S10`）——收回管理权的动作只属于 core。
 
-**为什么不在目录里写标记**（`X26`）：三条理由各自独立成立——① 声明必须在根不可用时仍可读，写进目录则盘一拔声明消失，永远报不出 `Missing`；② 「选择」不能变成对用户已有目录的写操作；③ 目录内再写一份路径即引入第二真源（`INV20`）。
+**为什么不在目录里写标记**（`X26`）：三条理由各自独立成立——① 声明必须在根不可用时仍可读，写进目录则盘一拔声明消失，永远报不出 `Missing`；② 「选择」不能变成对用户已有目录的写操作；③ 目录内再写一份路径即引入第二真源（`INV27`）。
 
 `portable` 看起来「有标记」，是因为那一档的标记落在**恒存在的固定根**上（`<exe 目录>/data/local-models/models/assistant.maker`），不会随盘消失；`local` 档不写标记（本地基根本身恒存在，没有可写性证据的需求，I93d §1）；`custom` 不满足「固定根」前提，等价物只能退到配置区。**形式上不对称，职责上完全对称**：三档都是「固定落点上的存在性声明」（`local` 档由基根存在本身承担）。
 
@@ -203,12 +203,12 @@ pub trait StorageSection: Send + Sync {
 
 `SectionRegistry::scope_roots() -> Vec<(RootScope, PathBuf)>` 汇总所有已注册分区的自述；同一 `scope` 被多个分区自述时**先注册者胜**并记一行 warn（core 不做语义裁决，也不 panic）。
 
-**自述范围封闭**（`INV25`）：只接受**非 core** `scope`（当前即仅 `Custom`），`root_path(Data / Local / Config / Portable)` 返回 `Some` 时一律丢弃并 warn——core 的基根路径只由 `AppDirs` 给出，接受第二份既与 `S5` 冲突，又会让同一目录被两棵树扫到（`totals` 双记、`seen_first` 的全局去重前提失效）。
+**自述范围封闭**（`INV32`）：只接受**非 core** `scope`（当前即仅 `Custom`），`root_path(Data / Local / Config / Portable)` 返回 `Some` 时一律丢弃并 warn——core 的基根路径只由 `AppDirs` 给出，接受第二份既与 `S5` 冲突，又会让同一目录被两棵树扫到（`totals` 双记、`seen_first` 的全局去重前提失效）。
 
 | 判据 | 结论 | 理由 |
 |---|---|---|
 | 关闭态（无分区注册） | `scope_roots()` 为空 → 不建 `Custom` 树 | 与 I93a `J11` 同构：无条目即无人主张，不产生节点、合计逐字节不变 |
-| 分区判定本根不可用（未声明 / 路径缺失） | 分区**不注册**、不自述 → 无树 | 条目观测必然全 `null`，注册只会让页面出现「有账但全未知」的行（`INV23`） |
+| 分区判定本根不可用（未声明 / 路径缺失） | 分区**不注册**、不自述 → 无树 | 条目观测必然全 `null`，注册只会让页面出现「有账但全未知」的行（`INV30`） |
 | `scope` 未被任何分区自述 | 不建该 scope 的树 | 通用：core 不为任何 scope 预建空树 |
 | 同一 `scope` 多个自述 | 先注册者胜 + warn | core 不裁决「谁的根才对」——那是消费方的错误，不是 core 的语义 |
 | `root_path` 对 core `scope` 返回 `Some` | 丢弃 + 一行 warn | core 基根路径只由 `AppDirs` 给出（`S5`）；接受会让同一目录被两棵树扫到（`totals` 双记） |
@@ -293,8 +293,8 @@ DTO 增量（`assistant-protocol/src/storage.rs`）：
 
 | 编号 | 契约 | 理由 |
 |---|---|---|
-| `S6` | 只经 `assistant_config::custom_root::{state, declared}` 读事实；**不**自己打开 `ext-app-root.json`、不自己拼 `<config>/.../extensions/` | 声明是单源（`INV20`）；第二条读取路径必然与 §2.2 的降级判据分叉 |
-| `S7` | 只经 `ExtStore::for_default_dir()` 间接访问条目（本模块已封装）；**不得**用任何 `ConfGroup::get_conf_dir()` 的返回值构造它 | 否则链变成「读声明 → 消费方 `get_conf_dir()` → 读声明」的真循环，`OnceLock` 重入会死锁（`INV24`） |
+| `S6` | 只经 `assistant_config::custom_root::{state, declared}` 读事实；**不**自己打开 `ext-app-root.json`、不自己拼 `<config>/.../extensions/` | 声明是单源（`INV27`）；第二条读取路径必然与 §2.2 的降级判据分叉 |
+| `S7` | 只经 `ExtStore::for_default_dir()` 间接访问条目（本模块已封装）；**不得**用任何 `ConfGroup::get_conf_dir()` 的返回值构造它 | 否则链变成「读声明 → 消费方 `get_conf_dir()` → 读声明」的真循环，`OnceLock` 重入会死锁（`INV31`） |
 | `S8` | 自述根路径必须与 `state()` 的 `Ok(path)` **同源**；本根不可用时**不注册**分区块、不自述 | 两处各算各的会出现「配置在 A、数据在 B」的分叉；不可用时注册只会产生「有账但全未知」的行（§3.2） |
 | `S9` | 消费方可以缓存本根事实（例如进程级 `OnceLock`），但**缓存必须保留三态**；缓存策略（重启生效 / 热切换）由消费方自定，本文不规定 | 本文的 `state()` 是实时事实（每次一次 `is_dir()`），是否缓存属消费方语义（I93d §1 约束 3） |
 | `S10` | 消费方**不得**在切换自身档位时删除应用级声明 | 声明是用户偏好，跨域静默删除等于替用户撤销选择（§2.3） |
@@ -327,7 +327,7 @@ DTO 增量（`assistant-protocol/src/storage.rs`）：
 |---|---|---|---|
 | I93 | `X16` | 否决任意绝对路径作受管基根 | 改为「**无声明**的任意路径不做」；有 `ExtStore` 声明通道后由本文采纳；外部根通道（`D19` / I93c）的只读语义不变 |
 | I93 | `D16` | 「不选任意绝对路径作为受管基根」 | 该否决的**循环论证**只对「声明落在被选根下」成立；本文的声明在固定落点的 `ExtStore` 上，循环解除（§1 表） |
-| I93 | §14 | 基根 / 观测相关不变量只覆盖 `data` / `local` | 增 `INV20`–`INV25`（§9） |
+| I93 | §14 | 基根 / 观测相关不变量只覆盖 `data` / `local` | 增 `INV27`–`INV32`（§9） |
 | I93a | `X2` | 否决任意绝对路径作受管基根 | 同 I93 `X16` |
 | I93a | `J11` | 「无条目即无节点」的两树范式 | 推广为「按 `scope` 建树」，`J11` 的判据（无条目即无节点）保留；本文只加 `Custom` 一臂 |
 | I93d | §1 | 受管位置两档（`portable` / `local`） | 第三档 `custom` 由本文提供**根**，优先级与互斥由 I93d 自己定义（§1） |
@@ -343,10 +343,10 @@ DTO 增量（`assistant-protocol/src/storage.rs`）：
 
 | # | 文件 | 改动 | 性质 |
 |---|---|---|---|
-| C1 | `src-tauri/crates/assistant-config/src/custom_root.rs` | **新增**：`EXT_ID = "app-root"`、`FIELD = "customRoot"`、`CustomRootState` 三态、`declared()` / `state()` / `declare(&Path)` / `clear()`；`ExtStore` **只经** `ExtStore::for_default_dir()` 构造（`INV24`，**不得**手工拼路径、**不得**用任何 `ConfGroup::get_conf_dir()`） | 新模块 |
+| C1 | `src-tauri/crates/assistant-config/src/custom_root.rs` | **新增**：`EXT_ID = "app-root"`、`FIELD = "customRoot"`、`CustomRootState` 三态、`declared()` / `state()` / `declare(&Path)` / `clear()`；`ExtStore` **只经** `ExtStore::for_default_dir()` 构造（`INV31`，**不得**手工拼路径、**不得**用任何 `ConfGroup::get_conf_dir()`） | 新模块 |
 | C2 | `src-tauri/src/app_dirs/registry.rs` | `RootScope` 增 `Custom`（第五值） | 封闭枚举 |
 | C3 | `src-tauri/src/app_dirs/roots.rs` | `join_segments` 加 `Custom` 臂（不可达 panic，§3.1）；`AppDirs` **不加字段** | 穷尽匹配 |
-| C4 | `src-tauri/src/cmd/storage/section.rs` | `StorageSection::root_path()` 默认 `None`；`SectionRegistry::scope_roots()`（**只收非 core `scope`**，core 自述丢弃 + warn）；`register()` 增「条目 `scope` ↔ 分区自述」一致性校验（`INV25`，不一致返回 `Err`） | 自述 |
+| C4 | `src-tauri/src/cmd/storage/section.rs` | `StorageSection::root_path()` 默认 `None`；`SectionRegistry::scope_roots()`（**只收非 core `scope`**，core 自述丢弃 + warn）；`register()` 增「条目 `scope` ↔ 分区自述」一致性校验（`INV32`，不一致返回 `Err`） | 自述 |
 | C5 | `src-tauri/src/cmd/storage/inventory/walk.rs` | `scan` 增 `roots` 形参、按 `scope` 建树（`match view.scope` 加 `Custom` 臂）；`totals_partial` 三路析取；`ScanTotals.custom: Option<ScopeScanTotals>`；条目 `scope` 在 `roots` 中无对应根时不产出节点（不 panic、不伪造空树） | 观测 |
 | C6 | `src-tauri/src/cmd/storage/inventory/cache.rs` | 触发时取 `scope_roots()` 传入；`totals.custom` 映射（无树置 `null`）；顶层四项合计从两路 `combine` 扩为三路（无树按 0） | 观测 |
 | C7 | `src-tauri/src/cmd/storage/mod.rs` | `From<RootScope>` 加 `Custom` 臂 | 唯一映射点 |
@@ -370,16 +370,16 @@ DTO 增量（`assistant-protocol/src/storage.rs`）：
 
 ## 9 不变量
 
-编号从 `INV20` 起（`INV19` 已被 I93 §14 的「注册表是通用装配点」占用）。存储域其它不变量见 I93d §8。
+编号从 `INV27` 起：`INV19` 已被 I93 §14 的「注册表是通用装配点」占用，`INV20`–`INV23` 已被 I93 §14 的聊天接入四条占用（身份唯一真源、不编造能力事实、不写 `providers` 表、特性 crate 零新增依赖），`INV26` 是本次新增的推理方式条目。存储域其它不变量见 I93d §8；I97 的 `INV30`–`INV35` 是那篇自有的编号段，与本段数字重合但互不相干（引用必须带文档前缀）。
 
 | 编号 | 不变量 | 检查方式 |
 |---|---|---|
-| `INV20` | **声明单源**：自选根路径只存在于 `ext-app-root.json` 的 `customRoot`；标记文件、`assistant.db`、任何配置组、`AppDirs` 都不承载它；消费方不持有第二份 | `git grep customRoot` 只命中 `custom_root.rs` 与 DTO / 测试；`git grep app-root` 不含消费方手工拼路径 |
-| `INV21` | **写入单次原子**：声明是单次 `ExtStore::set`（成功 = 整份替换，失败 = 盘上仍是旧值），清除是单次 `delete`（失败如实报 `ioError`）；不存在「先清后写」的多步序列，也不存在半写文件 | `custom_root.rs` 单测（写失败注入后 `state()` 仍为旧值）+ 代码审查（`declare` 内只有一次 `set`） |
-| `INV22` | **自选根是受管根**：参与盘点、进 `totals.custom`、可声明分区条目；同时**不**产生 core 条目、不进 `MANAGED_ROOTS` / `OPTIONAL_SEGMENTS`、不进 `AppDirs`、不进 asset 协议；`set_storage_custom_root` 拒绝等于任一既有基根的路径（`invalidRoot(equalsBaseRoot)`） | `storage_inventory` 断言 `totals.custom` 有值；`cmd/storage/custom_root.rs` 负例（选成 `<本地基根>` → `equalsBaseRoot`）；`git diff` 不含 `registry.rs` 的 `MANAGED_ROOTS` 新条目 |
-| `INV23` | **路径缺失不伪造**：`state() = Missing` 时声明保留、路径原样、不自动建目录、不回退任何基根、不注册分区块、`totals.custom = null`；消费方据此返回「根不可用」而不是「未选择」 | `custom_root.rs` 单测（目录存在 / 被删 / 被换成文件三种）；`state()` 返回三态而非 `Option` |
-| `INV24` | **声明读取不经过 `ConfGroup` 落点**：`custom_root.rs` 只用 `ExtStore::for_default_dir()`（其内部只走 `json_config::get_conf_dir()`，固定配置基根）构造 `ExtStore`，**不得**手工拼路径、**不得**调用任何 `ConfGroup::get_conf_dir()`；读声明的链上不存在任何回指消费方位置策略的调用 | 代码审查 + `custom_root.rs` 的 `use` 列表不含任何 `ConfGroup` 实现；`state()` 在「仅声明存在」时单测不 panic（`OnceLock` 重入会死锁） |
-| `INV25` | **自述范围封闭**：`scope_roots()` 只接受非 core `scope`（当前仅 `Custom`），core `scope` 的自述一律丢弃 + warn；`register()` 拒绝「条目 `scope` 为非 core、但分区未自述该 `scope` 根」的分区；每个被条目使用的非 core `scope` 必须有且只有一个自述根 | 单测（分区 `root_path(Data)` 返回 `Some` → `scope_roots()` 不含 `Data` 且 warn；条目 `scope = Custom` 而 `root_path(Custom)` 恒 `None` → `register()` 返回 `Err`）+ 代码审查 `scope_roots()` 的过滤分支 |
+| `INV27` | **声明单源**：自选根路径只存在于 `ext-app-root.json` 的 `customRoot`；标记文件、`assistant.db`、任何配置组、`AppDirs` 都不承载它；消费方不持有第二份 | `git grep customRoot` 只命中 `custom_root.rs` 与 DTO / 测试；`git grep app-root` 不含消费方手工拼路径 |
+| `INV28` | **写入单次原子**：声明是单次 `ExtStore::set`（成功 = 整份替换，失败 = 盘上仍是旧值），清除是单次 `delete`（失败如实报 `ioError`）；不存在「先清后写」的多步序列，也不存在半写文件 | `custom_root.rs` 单测（写失败注入后 `state()` 仍为旧值）+ 代码审查（`declare` 内只有一次 `set`） |
+| `INV29` | **自选根是受管根**：参与盘点、进 `totals.custom`、可声明分区条目；同时**不**产生 core 条目、不进 `MANAGED_ROOTS` / `OPTIONAL_SEGMENTS`、不进 `AppDirs`、不进 asset 协议；`set_storage_custom_root` 拒绝等于任一既有基根的路径（`invalidRoot(equalsBaseRoot)`） | `storage_inventory` 断言 `totals.custom` 有值；`cmd/storage/custom_root.rs` 负例（选成 `<本地基根>` → `equalsBaseRoot`）；`git diff` 不含 `registry.rs` 的 `MANAGED_ROOTS` 新条目 |
+| `INV30` | **路径缺失不伪造**：`state() = Missing` 时声明保留、路径原样、不自动建目录、不回退任何基根、不注册分区块、`totals.custom = null`；消费方据此返回「根不可用」而不是「未选择」 | `custom_root.rs` 单测（目录存在 / 被删 / 被换成文件三种）；`state()` 返回三态而非 `Option` |
+| `INV31` | **声明读取不经过 `ConfGroup` 落点**：`custom_root.rs` 只用 `ExtStore::for_default_dir()`（其内部只走 `json_config::get_conf_dir()`，固定配置基根）构造 `ExtStore`，**不得**手工拼路径、**不得**调用任何 `ConfGroup::get_conf_dir()`；读声明的链上不存在任何回指消费方位置策略的调用 | 代码审查 + `custom_root.rs` 的 `use` 列表不含任何 `ConfGroup` 实现；`state()` 在「仅声明存在」时单测不 panic（`OnceLock` 重入会死锁） |
+| `INV32` | **自述范围封闭**：`scope_roots()` 只接受非 core `scope`（当前仅 `Custom`），core `scope` 的自述一律丢弃 + warn；`register()` 拒绝「条目 `scope` 为非 core、但分区未自述该 `scope` 根」的分区；每个被条目使用的非 core `scope` 必须有且只有一个自述根 | 单测（分区 `root_path(Data)` 返回 `Some` → `scope_roots()` 不含 `Data` 且 warn；条目 `scope = Custom` 而 `root_path(Custom)` 恒 `None` → `register()` 返回 `Err`）+ 代码审查 `scope_roots()` 的过滤分支 |
 
 ---
 
@@ -389,9 +389,9 @@ DTO 增量（`assistant-protocol/src/storage.rs`）：
 
 | 对象 | 断言 |
 |---|---|
-| `custom_root.rs` | 合法 `{"customRoot": "<abs>"}` → `Ok(path)`；缺字段 / 非字符串 / 空串 / 相对路径 → `NotDeclared` + 一行 warn；文件损坏 → `NotDeclared`（不 panic、不写回）；目录被删 → `Missing(path)`；`declare` 后 `state()` 与 `declared()` 一致；`clear` 后 `NotDeclared`；`use` 列表不含 `ConfGroup`（`INV24`）；`declare` 只调一次 `set`（`INV21`） |
+| `custom_root.rs` | 合法 `{"customRoot": "<abs>"}` → `Ok(path)`；缺字段 / 非字符串 / 空串 / 相对路径 → `NotDeclared` + 一行 warn；文件损坏 → `NotDeclared`（不 panic、不写回）；目录被删 → `Missing(path)`；`declare` 后 `state()` 与 `declared()` 一致；`clear` 后 `NotDeclared`；`use` 列表不含 `ConfGroup`（`INV31`）；`declare` 只调一次 `set`（`INV28`） |
 | `cmd/storage/custom_root.rs` | `set(Some("<相对路径>"))` → `invalidRoot(notAbsolute)`；`set(Some("<不存在>"))` / `set(Some("<文件>"))` → `invalidRoot(notDirectory)`；`set(Some("<本地基根>"))` → `invalidRoot(equalsBaseRoot)`；`set(Some(<合法临时目录>))` → 回读 `path` 为 canonical 原文、`missing = false`；`set(None)` → 回读 `null`；`get` 未声明 → `null`；`open_dir` 未声明 / 目录不存在 → `Ok(false)` |
-| `section.rs` | `root_path` 默认 `None`；两个分区自述同一 `scope` → `scope_roots()` 只取先注册者并 warn；分区 `root_path(Data)` 返回 `Some` → `scope_roots()` 不含 `Data` 且 warn（`INV25`）；条目 `scope = Custom` 而 `root_path(Custom)` 恒 `None` → `register()` 返回 `Err`（`INV25`） |
+| `section.rs` | `root_path` 默认 `None`；两个分区自述同一 `scope` → `scope_roots()` 只取先注册者并 warn；分区 `root_path(Data)` 返回 `Some` → `scope_roots()` 不含 `Data` 且 warn（`INV32`）；条目 `scope = Custom` 而 `root_path(Custom)` 恒 `None` → `register()` 返回 `Err`（`INV32`） |
 | `walk.rs` | `roots` 为空时节点与合计逐字节不变（关闭态等价性）；含 `Custom` 根时出现 `scope: custom` 节点；`roots` 有 `Custom` 但清单无 `custom` 条目时不产出节点；`custom` 树截断时 `totals_partial` 置位；`roots` 缺该 `scope` 的根时不 panic、不伪造空树 |
 | `cache.rs` | 无 `Custom` 树时 `totals.custom = null`，且顶层 `scanBytes` / `scanCount` / `residualBytes` / `residualCount` 与只有 `data` + `local` 时**逐字节相同**（不因 `null` 被拖成 `null`）；有 `Custom` 树时顶层四项 = 三路之和 |
 | DTO | `StorageCustomRootDto` 两字段齐全、`missing` 与 `is_dir()` 一致；`StorageCustomRootInputDto` 的 `deny_unknown_fields` 生效；`StorageLayerDto` 五值进契约快照 |
@@ -423,7 +423,7 @@ DTO 增量（`assistant-protocol/src/storage.rs`）：
 | `X23` | 自选根参与 asset 协议 / 沙箱可读面 | 数据不经 webview 读取（I93a `X4` 同款） |
 | `X24` | 自动探测非系统盘并预选 | 猜盘会把用户数据写到意料之外的位置（I93a `X6`） |
 | `X25` | 路径缺失时自动回退到任一基根 | 违反「无默认回退」（I93d §1）；静默回退会让数据落到用户没选的盘 |
-| `X26` | 在自选根目录内写「受管」标记 / 足迹文件 | 声明必须在根不可用时仍可读（写进目录则盘拔后消失，`Missing` 永远报不出）；选择动作不能写用户已有目录；目录内第二份路径即第二真源（`INV20`）；见 §2.5 |
+| `X26` | 在自选根目录内写「受管」标记 / 足迹文件 | 声明必须在根不可用时仍可读（写进目录则盘拔后消失，`Missing` 永远报不出）；选择动作不能写用户已有目录；目录内第二份路径即第二真源（`INV27`）；见 §2.5 |
 | `X27` | 任何一方删除自选根目录本身 | 整个根无所有者：分区集合运行期才确定，无人能证明「别人的都清完了」；目录里可能有用户自己的内容；最终处置归用户（§6.2） |
 | `X28` | 把工作区（I38h-workspace-spec，已归档）当作 `RootScope` 的一个值 | 工作区是一会话一个根，`scope` 是一 `scope` 一棵树；其数据无回收权，混入 `totals` 会让合计退化为不可行动的统计（§1.1） |
 

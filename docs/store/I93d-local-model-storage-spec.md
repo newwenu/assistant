@@ -44,7 +44,7 @@
 | `S3` | **标记只证明可写与「同一目录」**：仅在 `portable` 档写 `assistant.maker`；每次选择 `portable` 都重写一次（原子替换），写成功即可写，**不做探针**；启动期只判「是否存在且为普通文件」 | `create_dir_all` 对已存在目录恒成功，证明不了可写；一次真实文件写入才是判据（I93a J5）。存在性另有不可替代的用途：`<exe>` 被搬走后派生根会变成**另一个**目录，标记缺失即「不是用户确认过的那个 `data`」 |
 | `S4` | **标记落点必须在分区条目覆盖范围内**：标记落在 `<T4>`（被 `LM1` 的 `RecursiveTree` 覆盖），**不得**落在 `<root>` 首层或 `local-models/` 首层 | 落在 `<root>` 首层 → 首层分类为 `Unregistered`（假告警）；落在 `local-models/` 首层 → 成为分区「不可命名」余量（0 字节但仍计 1 个）。两种都是「自己制造的噪音」 |
 | `S5` | **`local` 档不写标记** | 系统本地数据目录是应用自己创建并长期使用的固定目录，标记无事实可承载；为「机制统一」保留一个空标记就是杂乱（I93e `X26` 的反向教训） |
-| `S6` | **`custom` 档不写标记** | 该根的**路径**已经由 `app-root` 声明（I93e §2），目录内再放标记即第二真源（I93e INV20）；可写性由「建 `<root>/local-models/models` 目录」这一次真实写入暴露（失败 → `customWriteFailed`） |
+| `S6` | **`custom` 档不写标记** | 该根的**路径**已经由 `app-root` 声明（I93e §2），目录内再放标记即第二真源（I93e INV27）；可写性由「建 `<root>/local-models/models` 目录」这一次真实写入暴露（失败 → `customWriteFailed`） |
 | `S7` | **目录即真源**：不建索引文件、不建模型索引表、不写 `extensions.json`；`id` = 文件名主干 | 索引 = 第二真源（I93 D6）；元数据从 GGUF 头现读（I93 §4.2） |
 | `S8` | **两类来源的权限固定**：受管 = 读 / 写 / 删；不受管 = 只读（I93c J2） | 外部目录归用户；删除权在文件管理器 |
 | `S9` | **外部根不进盘点**：不声明条目、不进 `OPTIONAL_SEGMENTS`、不计入任何 `totals` | 「我们管了多少」不含用户自己的目录（I93 D20、I93c J4 / J5） |
@@ -69,7 +69,7 @@
 | 读取 | `ExtStore::get("local-model")` → `Option<Value>` |
 | 构造 | **必须** `ExtStore::for_default_dir()`，**不得**经 `ConfGroup::get_conf_dir()` | 
 
-最后一行是硬要求：本特性的 `LocalModelConf::get_conf_dir()` 已被覆盖到 `<root>/local-models/`（§6），用它去读位置声明就会「读声明先要知道根、知道根要先读声明」——自循环。`for_default_dir()` 的落点与所选根无关，循环解除（I93e INV24 的同一条理由）。
+最后一行是硬要求：本特性的 `LocalModelConf::get_conf_dir()` 已被覆盖到 `<root>/local-models/`（§6），用它去读位置声明就会「读声明先要知道根、知道根要先读声明」——自循环。`for_default_dir()` 的落点与所选根无关，循环解除（I93e INV31 的同一条理由）。
 
 **读取降级**（与 I93e §2.2 同一口径，不另立判据）：
 
@@ -155,7 +155,7 @@ pub fn resolve_target() -> LocationState;
 |---|---|
 | `available_root()` 的消费者 | `LocalModelConf::get_conf_dir()`（§6）、7 条存储命令的路径解析、引擎加载路径 |
 | `available_root()` 的解析次数 | 进程内**一次**（`OnceLock`）；首次在插件 `on_setup` 的装配期（分区注册前必须知道根） |
-| 缓存保留三态 | 缓存的是 `LocationState` 的完整结论，**不得**塌缩成 `Option<PathBuf>`（I93e INV23 的同一条理由：要能区分「没选」与「选了但盘不在」） |
+| 缓存保留三态 | 缓存的是 `LocationState` 的完整结论，**不得**塌缩成 `Option<PathBuf>`（I93e INV30 的同一条理由：要能区分「没选」与「选了但盘不在」） |
 | 声明被外部改动 | 不热生效；重启后按新声明解析（`OQ2` 与本条同结论） |
 
 ---
@@ -380,12 +380,12 @@ pub struct ReadOnlyDir(PathBuf);
 ### 6.2 切换位置对配置的影响
 
 - 配置随 `<root>` 一起换位置：新根首次读取生成默认值，**旧根下的 `local-model-config.json` 原样留存**（`S11`，不搬移、不删除）；
-- 因此「切换后参数回到默认」是设计结果而非缺陷：设置页在切换确认时提示这一点（父规格 §8.5 的文案），后端不做参数迁移（`X4` 的反面）；
+- 因此「切换后参数回到默认」是设计结果而非缺陷：设置页在切换确认时提示这一点（父规格 §8.5 的文案），后端不做参数迁移（父规格 D16 的「不迁移、不删旧数据」）；
 - 位置非 `ok` 时设置页参数区只读并提示「先选择存储位置」（父规格 §8.5），后端语义仍是「读回默认、写报错」——两层都拦，避免绕过 UI 的写入落到某个基根。
 
 ### 6.3 为什么不能复用 `ConfGroup` 去读位置声明
 
-`get_conf_dir()` 依赖 `available_root()`，而 `available_root()` 依赖位置声明；若位置声明经 `ExtStore::for_default_dir()` 之外的路径读取（例如借 `ConfGroup` 的落点），就形成「读声明 → 求根 → 读声明」的自循环，`OnceLock` 重入会死锁（I93e INV24 的同一条理由）。本特性的三条读取路径因此固定为：
+`get_conf_dir()` 依赖 `available_root()`，而 `available_root()` 依赖位置声明；若位置声明经 `ExtStore::for_default_dir()` 之外的路径读取（例如借 `ConfGroup` 的落点），就形成「读声明 → 求根 → 读声明」的自循环，`OnceLock` 重入会死锁（I93e INV31 的同一条理由）。本特性的三条读取路径因此固定为：
 
 | 数据 | 读取入口 | 是否依赖 `<root>` |
 |---|---|---|
@@ -406,7 +406,7 @@ pub struct ReadOnlyDir(PathBuf);
 | 注册时机 | 插件 `on_setup`，且 `available_root()` 为 `Some`；为 `None` 时**不注册** |
 | 注册失败 | 只记一行 warn、不阻断启动（与 vault 的注册口径一致：分区是可选能力，注册失败不该让应用起不来） |
 | 观测范围 | 只覆盖生效根（`available_root()`）下的 `<root>/local-models/`；其它根上的同名首段**不主张登记值**（`S11` 的旧数据不产生账目）。分类要求「首段命中 **且** `scope` 命中」（`C12b`），故旧根副本最差也只会落到 `optionalNotMounted`，绝不会被记成 `Declared` |
-| 根自述 | 仅当生效档为 `custom` 时 `root_path(RootScope::Custom)` 返回 `Some(available_root())`，其余 scope 一律 `None`（core 基根路径只由 `AppDirs` 给出，I93e `INV25`）；自述与 `entries()` 的 `scope` 必须同档，否则 `register()` 返回 `Err` |
+| 根自述 | 仅当生效档为 `custom` 时 `root_path(RootScope::Custom)` 返回 `Some(available_root())`，其余 scope 一律 `None`（core 基根路径只由 `AppDirs` 给出，I93e `INV32`）；自述与 `entries()` 的 `scope` 必须同档，否则 `register()` 返回 `Err` |
 
 ### 7.2 条目（`LM1` / `LM2`）
 
@@ -623,6 +623,6 @@ const CUSTOM_ENTRIES:   &[LocalModelEntry] = &[/* LM1, LM2, scope = Custom   */]
 | I93a | `J4` / `J5` / `J8` / §3.2 的「标记由消费方写」「两套条目集」 | 已完成：标记路径改为 `<exe 目录>/data/local-models/models/assistant.maker`，并注明只有 `portable` 档写、`local` / `custom` 不写；`J8` 由两套（`Portable` / `Local`）改为三套（+`Custom`），指向本文 §7.3 |
 | I93a | `J11` / §3.3（`walk` 建树） | 待代码：同批落地本文 `C12b`（分类与减法要求「首段 **且** `scope`」命中） |
 | I93e | §1 / §7 / `C16` 的消费方集成引用 | 已完成：`portable.marker` / `local.marker` 的类比改为 `portable` 单标记 + `local` 由基根存在本身承担 |
-| I93e | `C5` / §3.3（`Custom` 树建树）与 `INV25`（`root_path` 自述） | 待代码：同批落地本文 `C12b`；本文 §7.1 的「根自述」消费 `INV25`（仅 `custom` 档给 `Some`，档位须与 `entries()` 的 `scope` 一致） |
+| I93e | `C5` / §3.3（`Custom` 树建树）与 `INV32`（`root_path` 自述） | 待代码：同批落地本文 `C12b`；本文 §7.1 的「根自述」消费 `INV32`（仅 `custom` 档给 `Some`，档位须与 `entries()` 的 `scope` 一致） |
 | I93c | `J7` / `J8` 与「外部引用不持久化」「外部根不盘点」的判据引用 | 已核对一致：指向本文 §2（两类来源）、§3.4（`unmanagedRoot`）、`INV17` / `INV18`；仅 `N1` 的「尚未实施」是状态描述，实施时更新 |
 | quicktask-storage-entry-code-spec | `N10` 的 `E1` / `E2` 撞号说明 | 已完成：标记为「已关闭」，指向本文 §7.2 的 `LM1` / `LM2` |
