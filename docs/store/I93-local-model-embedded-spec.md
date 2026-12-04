@@ -324,7 +324,7 @@ Ready ──chat──> Ready（推理不改变加载态）
 | `insufficientSpace` | 导入前 `available_space()` 预检不足（I93b；`detail` 含「需要 / 可用」两个字节数，不含路径） |
 | `locationUnavailable` | 受管位置不可用；`detail` 为封闭原因码，取读侧 `location_state()` 的非 `ok` 值（`notSelected` / `platformUnsupported` / `exeDirUnresolved` / `markerMissing` / `customRootNotDeclared` / `customRootMissing`）或写侧独有值（`markerWriteFailed` / `customWriteFailed`），不含路径。读侧七值与写侧判据见 [I93d §1.2 / §1.4](./I93d-local-model-storage-spec.md)，本文只列码值 |
 | `unmanagedRoot` | 对不受管模型执行删除（`rootPath != null`）；`detail` 固定文案「外部模型不由本应用删除」（I93c J2 / J8） |
-| `invalidRoot` | 打开的外部目录不满足「绝对 + 目录 + 可读」；`detail` 为原因码 `notAbsolute` / `notDirectory` / `unreadable`，不含路径（共享层 [I97 §4.1](./I97-external-dir-spec.md)） |
+| `invalidRoot` | 打开的外部目录不满足「绝对 + 目录 + 可读」；`detail` 为原因码 `notAbsolute` / `notDirectory` / `notUtf8` / `unreadable`，不含路径（共享层 [I97 §4.1](./I97-external-dir-spec.md)） |
 | `loadFailed` | llama.cpp 加载失败（含内存不足） |
 | `contextOverflow` | 提示词超 `n_ctx` |
 | `generationFailed` | 解码失败 |
@@ -749,7 +749,7 @@ DOM 标识（`dom-identifier-spec`）：
 
 **聊天接入的 core 足迹全部是「特性无关的通用装配点」**：注册表文件 `embedded_provider.rs` 里**不出现任何特性名**，关闭态是空表；`input_source.rs` / `chat/insert.rs` / `conversation/list.rs` / `to_dto.rs` / `detail.rs` 只是「先查表、未命中走原逻辑」，关闭态行为逐字不变；`cache_capability()` 的默认实现让既有适配器行为逐字不变；前端 `providerCatalog.ts` 只是「DB provider + 已注册来源」的合并层，未注册时等于原数组。因此这些改动**不构成特性残留**，但必须逐个登记进 `coreBoundary` 白名单（后端 6 个装配点 + 3 个 crate 内改动 + 前端 3 个改动点），否则门禁会判为越界。
 
-**共享层由前置 I93c 的 R0 提供，是一个新模块 + 两行接线**：`external_dir/mod.rs` 承载 `validate_root`（终裁仍调 `tool_setup::validate_workspace_root`，`canonicalize` 仍只有一处）与 `open_dir_guarded`（消除 `open_dir.rs::probe_openable` 与 `cmd/workspace.rs` 内联 `open_path` 的既有重复），`lib.rs` 加一行 `pub mod`，`cmd/workspace.rs` 的开目录改调 `open_dir_guarded`（`probe_missing` / `PROBE_BUDGET` 原样保留）。**不碰 `assistant-storage`**：没有表、没有迁移、`assistant-storage/src/lib.rs` 与 `db.rs` 零改动，因此特性关闭后数据库文件里没有任何残留（I93c §3.6 / §4 C0 / C0b）。
+**共享层由前置 I93c 的 `C0` 提供，是一个新模块 + 两行接线**：`external_dir/mod.rs` 承载 `validate_root`（终裁仍调 `tool_setup::validate_workspace_root`，`canonicalize` 仍只有一处）与 `probe_openable_dir`（消除 `cmd/storage/open_dir.rs::probe_openable` 与 `cmd/workspace.rs` 内联 `open_path` 的既有重复，副作用仍留命令体），`lib.rs` 加一行 `pub mod`，`cmd/workspace.rs` 的开目录改调 `probe_openable_dir`（`probe_missing` / `PROBE_BUDGET` 原样保留）。**不碰 `assistant-storage`**：没有表、没有迁移、`assistant-storage/src/lib.rs` 与 `db.rs` 零改动，因此特性关闭后数据库文件里没有任何残留（I93c §3.6 / §4 `C0`）。
 
 **前置基线不计入本特性足迹**：`RootScope::Portable`、`AppDirs.portable`、盘点第三棵树、`StorageLayerDto::Portable` 与 `totals.portable` 全部由 [I93a](./I93a-app-dir-managed-base-pre-spec.md) 引入，是**特性无关**的基座扩展，必须先合入并独立验收；`available_space()` 由 [I93b](./I93b-disk-free-space-pre-spec.md) 引入。本特性只**消费**这两份前置，不改动它们的接口，因此 `coreBoundary` 的 core 足迹白名单不因它们而扩。
 
@@ -914,7 +914,7 @@ DOM 标识（`dom-identifier-spec`）：
 | K7 | 关闭态探针误报（文案键被 core 的 `common.*` 引用） | 文案键一律 `settings.local_model.` / `tools.local_model.` 前缀，**不复用** `common.*`（D14） |
 | K8 | 模型目录被用户外部增删导致列表与磁盘不一致 | 目录即真源（D6），列表每次现扫；`notFound` 时前端提示并刷新列表 |
 | K9 | 长 prompt 逐 token 编码耗时 | 解码前一次性分词计数（§4.5），超限立即返回，不进生成循环 |
-| K10 | 外部目录在用户侧被移动 / 删除 / 权限变化，会话内引用变悬空 | 开目录前 `is_dir()` 复检（`external_dir::open_dir_guarded`）；`scan_dir` / `describe` 失败即 `invalidRoot`，前端就地提示并从 `openedRoots` 剔除该根，不影响其它根与受管模型（I93c §3.3） |
+| K10 | 外部目录在用户侧被移动 / 删除 / 权限变化，会话内引用变悬空 | 开目录前 `is_dir()` 复检（`external_dir::probe_openable_dir`）；`scan_dir` / `describe` 失败即 `invalidRoot`，前端就地提示并从 `openedRoots` 剔除该根，不影响其它根与受管模型（I93c §3.3） |
 | K11 | 用户误以为「关闭目录」会删文件 | 按钮文案 + 二次确认正文写明「不删除文件」（I93c K1）；外部模型行根本不提供删除按钮 |
 | K12 | 聊天与工具页共用单实例引擎，后发起方被 `Busy` 拒绝 | 错误码走既有 `ProviderError` 展示，文案说明「同一时刻只能有一个推理任务」；不排队、不抢占（D7）；如需并行，用户先停止当前任务 |
 | K13 | 内置模型会话没有自动压缩，长会话直接撞上下文上限 | `contextOverflow` 是可恢复错误（输入不改写，INV6）；会话内提示「新建会话或减少上下文」；若实测高频撞墙，再把压缩接入登记为 `X18` 的复议触发条件 |

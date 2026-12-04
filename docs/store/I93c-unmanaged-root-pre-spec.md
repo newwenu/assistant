@@ -96,10 +96,14 @@ pub struct ManagedModelDir(PathBuf);   // 只能由 open() 构造：末两段必
 pub struct ReadOnlyDir(PathBuf);       // 只能由 open_readonly() 构造：绝对路径 + is_dir()
 
 impl ManagedModelDir {
-    pub fn open(root: &Path) -> Result<Self, PathError>;   // 唯一构造入口，经共享层校验
+    // 入参是命令层已用 I97 §4.1 `validate_root` 校验过的 canonical 路径；
+    // 这里只断言「末两段恰为 local-models/models」，不重复磁盘校验
+    pub fn open(canonical: &Path) -> Option<Self>;
 }
 impl ReadOnlyDir {
-    pub fn open_readonly(path: &Path) -> Result<Self, PathError>; // 委托 I97 §4.1 validate_root，不写任何东西
+    // 入参同上；只做 `is_dir()` 兜底。本 crate 不依赖 `assistant-app`，
+    // 因此**不定义第二份 `PathError`**（I97 `OQ6`）
+    pub fn open_readonly(canonical: &Path) -> Option<Self>;
 }
 ```
 
@@ -109,7 +113,7 @@ impl ReadOnlyDir {
 - `scan` 接受 `&[ReadOnlyDir]` 与 `&ManagedModelDir`，只读；
 - 不受管路径**无法**构造 `ManagedModelDir`（`open()` 会因末两段不匹配而失败），于是 J2 在编译期成立。
 
-`PathError` 的原因码取值由 I97 §4.1 定义（`notAbsolute` / `notDirectory` / `unreadable`），本文不新增原因码。
+`PathError` 的原因码由 I97 §4.1 定义（`notAbsolute` / `notDirectory` / `notUtf8` / `unreadable`），**只在命令层产生**（`cmd/local_model/external.rs`）；本 crate 的构造函数用 `Option` 表达单一失败面，不重复定义枚举。
 
 ### 3.2 会话内引用（前端 `localModelStore`）
 
@@ -166,7 +170,7 @@ models: LocalModelInfoDto[];  // 受管条目 + 各已打开根的首层条目 +
 
 | # | 文件 | 改动 | 类型 |
 |---|---|---|---|
-| C1 | `assistant-local-model/src/paths.rs` | 新增 `ManagedModelDir` / `ReadOnlyDir` / `PathError`（§3.1；`open_readonly` 委托 I97 §4.1） | 新模块 |
+| C1 | `assistant-local-model/src/paths.rs` | 新增 `ManagedModelDir` / `ReadOnlyDir`（构造函数收已校验路径、返回 `Option`；`PathError` 只在命令层产生，见 I97 `OQ6`） | 新模块 |
 | C2 | `assistant-local-model/src/files.rs` | 写函数签名改收 `&ManagedModelDir`；`scan` 增 `&[ReadOnlyDir]` 参数；`ModelEntry` 增 `root_path: Option<String>`（canonical 原文） | 类型收紧 |
 | C3 | `src-tauri/src/cmd/local_model/external.rs` | `local_model_scan_dir(path)` / `local_model_describe(modelId)` / `local_model_open_dir(rootPath)`（OS 打开）；**不提供** add / forget 命令；校验与复检调共享层（I97 §4），本文件不含 `canonicalize`、不含探测循环 | 命令层（组装） |
 | C4 | 特性契约域 DTO | 删 `LocalModelExternalRootDto` 与 `LocalModelListDto.externalRoots`；增 `LocalModelScanDto { rootPath: String, models: LocalModelInfoDto[] }`；`npm run contract:gen` | 契约 |
@@ -177,11 +181,11 @@ models: LocalModelInfoDto[];  // 受管条目 + 各已打开根的首层条目 +
 
 **不得改动**（`git diff` 必须为空）：
 
-- `src-tauri/src/app_dirs/walk.rs`、`src-tauri/src/app_dirs/cache.rs`、`src-tauri/src/app_dirs/protocol/storage.rs`（盘点面）；
-- `src-tauri/src/app_dirs/registry.rs`（`CoreEntry` / `OPTIONAL_SEGMENTS`）；
+- `src-tauri/src/cmd/storage/inventory/walk.rs`、`src-tauri/src/cmd/storage/inventory/cache.rs`、`src-tauri/crates/assistant-protocol/src/storage.rs`（盘点面）；
+- `src-tauri/src/app_dirs/registry.rs`（`CoreEntry` / `OPTIONAL_SEGMENTS` / `RootScope`）；
 - `src-tauri/crates/assistant-storage/src/section.rs`（`SectionRegistry`）；
-- `src-tauri/src/app_dirs/form.rs`（`RootScope` / `path_for`）；
-- `src-tauri/src/tool_setup.rs` 的 `validate_workspace_root` 签名与语义（只在共享层包一层原因码）。
+- `src-tauri/src/app_dirs/roots.rs`（`managed_path_of` / `path_for` / `join_segments`）；
+- `src-tauri/src/tool_setup.rs` 的 `validate_workspace_root` **判定语义**（返回类型改为 `Result<String, PathError>`，见 I97 §7 `C0`）。
 
 ---
 
@@ -232,7 +236,7 @@ models: LocalModelInfoDto[];  // 受管条目 + 各已打开根的首层条目 +
 | R1 | C1 + C2 + C3：路径类型、写函数收紧、命令层 | `paths.rs` 负例通过；`local_model_scan_dir` / `local_model_describe` 可用 |
 | R2 | C4 + C5 + C6：DTO 与契约、前端块、只读夹具 | 契约生成一致；设置页块可用；只读夹具通过；门禁全绿 |
 
-共享层提取（`C0` / `C0b`）是本文的**前置**，批次见 I97 §7 `R0`。
+共享层提取（`C0`）是本文的**前置**，批次见 I97 §7 `C0`。
 
 ---
 

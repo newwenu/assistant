@@ -445,7 +445,7 @@ DTO 增量（`assistant-protocol/src/storage.rs`）：
 |---|---|
 | 受管基根范式、「按 scope 建树」 | [I93a-app-dir-managed-base-pre-spec](./I93a-app-dir-managed-base-pre-spec.md) |
 | 扩展配置存储（`ExtStore` 与启动期点查豁免） | [I27-ext-data-store-spec](./I27-ext-data-store-spec.md) |
-| 外部目录分类、策略档（`RootProfile`）与共享层（`validate_root` / `open_dir_guarded`） | [I97-external-dir-spec](./I97-external-dir-spec.md) |
+| 外部目录分类、策略档（`RootProfile`）与共享层（`validate_root` / `probe_openable_dir`） | [I97-external-dir-spec](./I97-external-dir-spec.md) |
 | 不受管根（只读引用）的本地模型特化 | [I93c-unmanaged-root-pre-spec](./I93c-unmanaged-root-pre-spec.md) |
 | 工作区根目录（会话绑定、边界语义、目录簿） | I38h-workspace-spec（已归档） |
 | 当前唯一消费方：本地模型存储（三档优先级、目录布局、分区、命令） | [I93d-local-model-storage-spec](./I93d-local-model-storage-spec.md) |

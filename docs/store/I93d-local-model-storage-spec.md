@@ -5,7 +5,7 @@
 | 状态 | 设计规格（待实施）；父规格 [I93](./I93-local-model-embedded-spec.md) |
 | 日期 | 2026-12-03 |
 | 类型 | **子规格**（本地模型存储域：位置选择、目录布局、两类来源、文件层动作、存储分区、7 条存储命令与 DTO、conf 落点） |
-| 依据 | [I93](./I93-local-model-embedded-spec.md)（父规格：引擎、错误码总表、装配与门禁）、[I93a](./I93a-app-dir-managed-base-pre-spec.md)（第四基根 `Portable` 的位置事实）、[I93b](./I93b-disk-free-space-pre-spec.md)（余量事实 `available_space`）、[I93c](./I93c-unmanaged-root-pre-spec.md)（不受管根与只读引用）、[I93e](./I93e-custom-root-spec.md)（第五基根 `Custom` 与 `app-root` 声明）、[I97](./I97-external-dir-spec.md)（外部目录通用分类与共享层 `validate_root` / `open_dir_guarded`）、[I27](./I27-ext-data-store-spec.md)（`ExtStore`）、[doc-naming-spec](./doc-naming-spec.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
+| 依据 | [I93](./I93-local-model-embedded-spec.md)（父规格：引擎、错误码总表、装配与门禁）、[I93a](./I93a-app-dir-managed-base-pre-spec.md)（第四基根 `Portable` 的位置事实）、[I93b](./I93b-disk-free-space-pre-spec.md)（余量事实 `available_space`）、[I93c](./I93c-unmanaged-root-pre-spec.md)（不受管根与只读引用）、[I93e](./I93e-custom-root-spec.md)（第五基根 `Custom` 与 `app-root` 声明）、[I97](./I97-external-dir-spec.md)（外部目录通用分类与共享层 `validate_root` / `probe_openable_dir`）、[I27](./I27-ext-data-store-spec.md)（`ExtStore`）、[doc-naming-spec](./doc-naming-spec.md)、[CODE-SPLIT-PRINCIPLE](../principle/CODE-SPLIT-PRINCIPLE.md) |
 | 关联 | [quicktask-storage-entry-code-spec](./quicktask-storage-entry-code-spec.md)（`N10`：原 `E1`/`E2` 与 core 撞号，本文改 `LM1`/`LM2` 后关闭）、[ARCHITECTURE](../ARCHITECTURE.md)、[crate-architecture](./crate-architecture.md) |
 | 一句话 | 受管模型只落在**用户显式选择的**一个受管基根下的 `<root>/local-models/`；位置是一份**单字段声明**（三档互斥、无默认回退），`portable` 档额外写一个 0 字节的 `assistant.maker` 作为「这个 `data` 目录被选中且当时可写」的证据；外部目录只读、不持久化、不盘点 |
 
@@ -15,7 +15,7 @@
 |---|---|---|
 | **I93d（本文）** | 位置声明的形态与落点、三档解析与切换序列、标记文件、目录布局、两类来源、文件层动作（扫描 / 校验 / 导入 / 删除）、存储分区与条目自述、7 条存储命令与存储 DTO、conf 组落点 | 引擎与流式、提示词、错误码总表、前端页面结构、装配与门禁（[I93](./I93-local-model-embedded-spec.md)） |
 | [I93](./I93-local-model-embedded-spec.md)（父规格） | 引擎（`engine.rs`）、提示词与模板、错误码总表（§4.7）、命令装配与事件、前端页面、聊天接入、装配与门禁、不变量全集与验收框架 | 磁盘上的任何布局与位置判据（本文） |
-| [I97](./I97-external-dir-spec.md) | 外部目录的**通用**分类（空间 × 权属）、策略档、共享层 `validate_root` / `open_dir_guarded` | 本地模型的存储模型与落点 |
+| [I97](./I97-external-dir-spec.md) | 外部目录的**通用**分类（空间 × 权属）、策略档、共享层 `validate_root` / `probe_openable_dir` | 本地模型的存储模型与落点 |
 | [I93a](./I93a-app-dir-managed-base-pre-spec.md) | 第四基根 `RootScope::Portable` 的**位置事实**（`<exe 目录>/data`）与按 `scope` 建树 | 标记、准入判定、进程级缓存（本文） |
 | [I93e](./I93e-custom-root-spec.md) | 第五基根 `RootScope::Custom`、`app-root` 声明、`custom_root::state()` 三态、`set_storage_custom_root` | 本地模型**怎么用**这个根（本文） |
 | [I93c](./I93c-unmanaged-root-pre-spec.md) | 不受管根与只读引用的边界（零写入、不持久化、不盘点） | 受管落点与受管目录布局 |
@@ -305,7 +305,7 @@ pub struct ReadOnlyDir(PathBuf);
 | 打开目标 | `<root>/local-models/models/`（用户可见的模型文件所在目录） |
 | 位置不可用 | 返回 `Ok(false)`，不报错（与 I81 INV3 同构：无落点即无可打开） |
 | 目录不存在 | `Ok(false)`；**不** `create_dir_all`（打开目录不是写操作） |
-| 打开方式 | 只经 `external_dir::open_dir_guarded`（I97 §4.2）：先 `is_dir()` 复检再开 |
+| 打开方式 | 只经 `external_dir::probe_openable_dir`（I97 §4.2）：先 `is_dir()` 判定，再由命令体 `open_path` |
 
 ---
 
@@ -321,7 +321,7 @@ pub struct ReadOnlyDir(PathBuf);
 | `local_model_import` | `LocalModelImportInputDto` | `LocalModelInfoDto` | 位置 `ok`；`locationUnavailable` / `invalidModelFile` / `alreadyExists` / `insufficientSpace` / `ioError` |
 | `local_model_remove` | `LocalModelRefDto` | `()` | 受管（`rootPath === null`）；`unmanagedRoot` / `notFound` / `busy` / `ioError` |
 | `local_model_set_location` | `LocalModelLocationInputDto` | `LocalModelStorageDto` | **无任意路径入参**；`locationUnavailable`（`platformUnsupported` / `exeDirUnresolved` / `markerWriteFailed` / `customRootNotDeclared` / `customRootMissing` / `customWriteFailed`）/ `ioError` |
-| `local_model_scan_dir` | `LocalModelOpenDirInputDto` | `LocalModelScanDto` | `invalidRoot`（`notAbsolute` / `notDirectory` / `unreadable`，I97 §4.1） |
+| `local_model_scan_dir` | `LocalModelOpenDirInputDto` | `LocalModelScanDto` | `invalidRoot`（`notAbsolute` / `notDirectory` / `notUtf8` / `unreadable`，I97 §4.1） |
 | `local_model_describe` | `LocalModelRefDto` | `LocalModelInfoDto` | `notFound`（受管文件缺失、外部根不可用都归 `notFound`；`detail` 只说明成因，不含路径） |
 | `local_model_open_dir` | — | `bool` | 位置不可用 → `Ok(false)`；§4.3 |
 
