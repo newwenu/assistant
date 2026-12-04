@@ -513,7 +513,10 @@ mod tests {
             EntrySample::degraded(StorageAvailabilityDto::Unreadable),
         );
         let dto = assemble(&views, &degraded);
-        assert!(dto.complete, "Deferred 条目（tool-results）取不到数不得影响 complete");
+        assert!(
+            dto.complete,
+            "Deferred 条目（tool-results）取不到数不得影响 complete"
+        );
 
         let mut degraded = samples(&views);
         set_sample(
