@@ -3,7 +3,7 @@
 //! 本模块只提供纯函数，不依赖运行时、不读写 IO；任何需要「无 usage 时的
 //! token 估算」的地方都必须复用这里的实现，禁止各自再写 `len / 4`。
 
-use assistant_providers::types::{parse_content, ChatMessage, ContentBlock};
+use assistant_providers::types::{blocks_of, ChatMessage, ContentBlock};
 
 /// 原生 PDF 附件的固定记账常量。
 ///
@@ -94,12 +94,6 @@ pub fn estimate_block_tokens(block: &ContentBlock) -> usize {
         ContentBlock::ToolUse { input, .. } => estimate_text_tokens(input),
         ContentBlock::ToolResult { output, .. } => estimate_text_tokens(output),
     }
-}
-
-fn blocks_of(msg: &ChatMessage) -> Option<Vec<ContentBlock>> {
-    msg.content_blocks
-        .clone()
-        .or_else(|| parse_content(&msg.content))
 }
 
 /// 出站消息的 token 估算总和，与 offload 预算共用同一口径。

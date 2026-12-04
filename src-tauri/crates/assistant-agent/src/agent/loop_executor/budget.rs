@@ -2,6 +2,7 @@
 //!
 //! 这里只放「不触发 IO、不改变编排顺序」的纯函数；有状态的编排在 `super::run`。
 
+use assistant_providers::normalize_chat_message;
 use assistant_providers::types::{ChatMessage, MessageRole, ToolCall};
 
 use crate::agent::round_executor::{ToolErrorClass, ToolExecResult, ToolStage, TurnRunCtx};
@@ -50,7 +51,7 @@ pub(super) fn apply_partial(state: &mut RoundState, partial: &PartialOutcome) {
 
 /// 仅存在于内存请求的指令消息（nudge / 收尾指令）：不写库、不带 `tool_call_id`。
 pub(super) fn nudge_message(text: &str) -> ChatMessage {
-    ChatMessage {
+    normalize_chat_message(ChatMessage {
         role: MessageRole::User,
         content: text.to_string(),
         tool_calls: None,
@@ -59,7 +60,7 @@ pub(super) fn nudge_message(text: &str) -> ChatMessage {
         is_error: false,
         thinking_signature: None,
         content_blocks: None,
-    }
+    })
 }
 
 pub(super) fn not_executed(calls: &[FinalizedToolCall], content: &str) -> Vec<ToolExecResult> {

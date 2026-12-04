@@ -13,18 +13,19 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use assistant_agent::kernel::ports::test_doubles::ManualClock;
-use assistant_providers::base::{ChatDelta, ProviderError};
+use assistant_protocol::core::llm::StreamEvent;
+use assistant_providers::base::ProviderError;
 use futures::stream::Stream;
 
-/// 每产出一条 delta 前推进 `gap`：模拟「chunk 连续到达，但累计耗时增长」。
+/// 每产出一条事件前推进 `gap`：模拟「chunk 连续到达，但累计耗时增长」。
 pub struct PacedStream {
     clock: Arc<ManualClock>,
     gap: Duration,
-    chunks: VecDeque<ChatDelta>,
+    chunks: VecDeque<StreamEvent>,
 }
 
 impl PacedStream {
-    pub fn new(clock: Arc<ManualClock>, gap: Duration, chunks: Vec<ChatDelta>) -> Self {
+    pub fn new(clock: Arc<ManualClock>, gap: Duration, chunks: Vec<StreamEvent>) -> Self {
         Self {
             clock,
             gap,
@@ -34,7 +35,7 @@ impl PacedStream {
 }
 
 impl Stream for PacedStream {
-    type Item = Result<ChatDelta, ProviderError>;
+    type Item = Result<StreamEvent, ProviderError>;
 
     fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         self.clock.advance(self.gap);

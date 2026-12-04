@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use assistant_providers::base::{self, ChatMessage, MessageRole, ToolCall};
+use assistant_providers::normalize_chat_message;
 use assistant_storage::conversations::{ConversationDetail, MessageRow};
 
 /// 跨进程中断留下的未配对调用，投影期合成的结果文本（D27）。
@@ -112,7 +113,7 @@ pub fn prepare_messages(
     if !system_prompt.is_empty() {
         chat_messages.insert(
             0,
-            ChatMessage {
+            normalize_chat_message(ChatMessage {
                 role: MessageRole::System,
                 content: system_prompt.to_string(),
                 tool_calls: None,
@@ -121,13 +122,13 @@ pub fn prepare_messages(
                 is_error: false,
                 thinking_signature: None,
                 content_blocks: None,
-            },
+            }),
         );
     }
 
     if let Some(extra) = append_user_prompt {
         if !extra.is_empty() {
-            chat_messages.push(ChatMessage {
+            chat_messages.push(normalize_chat_message(ChatMessage {
                 role: MessageRole::User,
                 content: extra.to_string(),
                 tool_calls: None,
@@ -136,7 +137,7 @@ pub fn prepare_messages(
                 is_error: false,
                 thinking_signature: None,
                 content_blocks: None,
-            });
+            }));
         }
     }
 
@@ -203,7 +204,7 @@ fn rebuild_rows(rows: &[&MessageRow], tool_names: &HashMap<String, String>) -> V
             } else {
                 None
             };
-            ChatMessage {
+            normalize_chat_message(ChatMessage {
                 role,
                 content,
                 tool_calls,
@@ -212,7 +213,7 @@ fn rebuild_rows(rows: &[&MessageRow], tool_names: &HashMap<String, String>) -> V
                 is_error: row.is_error || in_flight_text.is_some(),
                 thinking_signature: None,
                 content_blocks: None,
-            }
+            })
         })
         .collect()
 }
@@ -295,7 +296,7 @@ fn flush_pending(
             owner_message_id,
             call.id
         );
-        out.push(ChatMessage {
+        out.push(normalize_chat_message(ChatMessage {
             role: MessageRole::Tool,
             content: INTERRUPTED_TOOL_RESULT.to_string(),
             tool_calls: None,
@@ -304,6 +305,6 @@ fn flush_pending(
             is_error: true,
             thinking_signature: None,
             content_blocks: None,
-        });
+        }));
     }
 }

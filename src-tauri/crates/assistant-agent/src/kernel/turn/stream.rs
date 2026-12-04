@@ -1,6 +1,8 @@
 use std::time::{Duration, Instant};
 
-use assistant_providers::base::{ChatDelta, ProviderError, TokenUsage};
+use assistant_protocol::core::llm::{PartDelta, StreamEvent, Usage};
+use assistant_providers::base::ProviderError;
+use assistant_providers::finish_to_str;
 use futures::Stream;
 use tokio_util::sync::CancellationToken;
 
@@ -44,12 +46,12 @@ impl UsageSnapshot {
         }
     }
 
-    fn apply(&mut self, usage: &TokenUsage) {
-        if usage.prompt_tokens > 0 {
-            self.prompt_tokens = Some(usage.prompt_tokens);
+    fn apply(&mut self, usage: &Usage) {
+        if usage.input_tokens > 0 {
+            self.prompt_tokens = Some(usage.input_tokens);
         }
-        if usage.completion_tokens > 0 {
-            self.completion_tokens = Some(usage.completion_tokens);
+        if usage.output_tokens > 0 {
+            self.completion_tokens = Some(usage.output_tokens);
         }
         if usage.cache_read_tokens.is_some() {
             self.cache_read_tokens = usage.cache_read_tokens;
@@ -64,7 +66,7 @@ impl UsageSnapshot {
             self.context_window_tokens = usage.context_window_tokens;
         }
 
-        let p_plus_c = usage.prompt_tokens.saturating_add(usage.completion_tokens);
+        let p_plus_c = usage.input_tokens.saturating_add(usage.output_tokens);
         if usage.total_tokens > 0 && usage.total_tokens >= p_plus_c {
             self.total_tokens = Some(usage.total_tokens);
             self.estimated = false;
@@ -167,30 +169,33 @@ impl StreamAccumulator {
         }
     }
 
-    pub fn apply_delta(&mut self, delta: &ChatDelta) {
-        if delta.delta_retry.is_some() {
-            self.flush_attempt();
-        }
-
-        if let Some(text) = &delta.delta_text {
-            if !text.is_empty() {
-                self.full_content.push_str(text);
-                self.has_effective_output = true;
+    pub fn apply_stream_event(&mut self, event: &StreamEvent) {
+        match event {
+            StreamEvent::Retry(_) => self.flush_attempt(),
+            StreamEvent::PartDelta { delta, .. } => match delta {
+                PartDelta::Text(text) => {
+                    if !text.is_empty() {
+                        self.full_content.push_str(text);
+                        self.has_effective_output = true;
+                    }
+                }
+                PartDelta::Reasoning(reasoning) => {
+                    if !reasoning.is_empty() {
+                        self.full_reasoning.push_str(reasoning);
+                    }
+                }
+                PartDelta::ArgumentsChunk(_) | PartDelta::ArgumentsSnapshot(_) => {}
+            },
+            StreamEvent::Usage(usage) => self.current_usage.apply(usage),
+            StreamEvent::MessageEnd { finish, usage } => {
+                if let Some(usage) = usage {
+                    self.current_usage.apply(usage);
+                }
+                self.finish_reason = Some(finish_to_str(finish));
             }
-        }
-
-        if let Some(reasoning) = &delta.delta_reasoning {
-            if !reasoning.is_empty() {
-                self.full_reasoning.push_str(reasoning);
-            }
-        }
-
-        if let Some(ref usage) = delta.usage {
-            self.current_usage.apply(usage);
-        }
-
-        if delta.finish_reason.is_some() {
-            self.finish_reason = delta.finish_reason.clone();
+            StreamEvent::PartStart { .. }
+            | StreamEvent::PartEnd { .. }
+            | StreamEvent::Failed(_) => {}
         }
     }
 
@@ -257,8 +262,8 @@ pub async fn consume<S, F>(
     mut on_delta: F,
 ) -> Result<StreamOutcome, StreamError>
 where
-    S: Stream<Item = Result<ChatDelta, ProviderError>> + Unpin,
-    F: FnMut(u32, &ChatDelta) + Send,
+    S: Stream<Item = Result<StreamEvent, ProviderError>> + Unpin,
+    F: FnMut(u32, &StreamEvent) + Send,
 {
     let mut stream = stream;
     let mut accum = StreamAccumulator::new();
@@ -285,12 +290,12 @@ where
         }
 
         match item {
-            TimedStreamItem::Item(Ok(delta)) => {
+            TimedStreamItem::Item(Ok(event)) => {
                 accum.record_ttft(clock, request_started);
-                accum.apply_delta(&delta);
+                accum.apply_stream_event(&event);
                 seq += 1;
-                on_delta(seq, &delta);
-                if delta.finish_reason.is_some() {
+                on_delta(seq, &event);
+                if matches!(event, StreamEvent::MessageEnd { .. }) {
                     return Ok(accum.into_outcome());
                 }
             }

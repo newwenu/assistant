@@ -17,7 +17,11 @@ use super::ports::TurnInput;
 
 /// provider 中立流类型，仅在此模块内用于收敛 `stream()` 的返回签名。
 type ProviderStream = std::pin::Pin<
-    Box<dyn futures::Stream<Item = Result<base::ChatDelta, base::ProviderError>> + Send>,
+    Box<
+        dyn futures::Stream<
+                Item = Result<assistant_protocol::core::llm::StreamEvent, base::ProviderError>,
+            > + Send,
+    >,
 >;
 
 /// 一次模型调用所需的全部输入；构建后不再触碰 DB。

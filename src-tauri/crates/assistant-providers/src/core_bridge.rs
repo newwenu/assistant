@@ -1,16 +1,28 @@
-#![allow(dead_code)]
-
 use assistant_protocol::core::llm::{
-    Arguments, AttachmentRef, FilePart, FinishReason, ImagePart, LlmFailure, Message, Part,
-    PartDelta, PartKind, ReasoningPart, RetryNotice, Role, StreamEvent, TextPart, ToolCallPart,
-    ToolResultPart, Usage,
+    Arguments, FinishReason, LlmFailure, Message, Part, PartDelta, PartKind, RetryNotice, Role,
+    StreamEvent, ToolCallHead, ToolCallPart, Usage, REASONING_PART_INDEX, TEXT_PART_INDEX,
+    TOOL_PART_INDEX_BASE,
 };
-use assistant_protocol::TokenUsageDto;
+use assistant_protocol::{
+    CommandErrorCodeDto, ProviderErrorPayloadDto, RetryNotificationDto, TokenUsageDto,
+};
 
-use crate::base::{ChatMessage, ProviderErrorCode, ToolCall};
+use crate::base::{ChatMessage, ProviderError, ProviderErrorCode, ProviderErrorPayload, ToolCall};
 use crate::types::chat_delta::{ChatDelta, TokenUsage};
-use crate::types::message::{ContentBlock, MessageRole};
+use crate::types::message::{
+    content_block_to_part, parse_content, part_to_content_block, MessageRole,
+};
 use crate::types::unified::{ToolCallCompletion, UnifiedResponse, UnifiedTokenUsage};
+
+pub fn unified_responses_to_events(
+    responses: Vec<UnifiedResponse>,
+    context_window_tokens: Option<u32>,
+) -> Vec<StreamEvent> {
+    responses
+        .into_iter()
+        .flat_map(|r| unified_response_to_events(&r, context_window_tokens))
+        .collect()
+}
 
 pub fn chat_message_to_core(message: &ChatMessage) -> Message {
     let role = match message.role {
@@ -88,101 +100,17 @@ pub fn core_to_chat_message(message: &Message) -> ChatMessage {
     }
 }
 
-fn content_block_to_part(block: &ContentBlock) -> Part {
-    match block {
-        ContentBlock::Text { text } => Part::Text(TextPart { text: text.clone() }),
-        ContentBlock::Thinking {
-            thinking,
-            signature,
-        } => Part::Reasoning(ReasoningPart {
-            text: thinking.clone(),
-            signature: signature.clone(),
-        }),
-        ContentBlock::Image {
-            attachment,
-            cached_data,
-            file_path,
-        } => Part::Image(ImagePart {
-            attachment: AttachmentRef {
-                id: attachment.attachment_id.clone(),
-                media_type: attachment.media_type.clone(),
-                bytes: attachment.bytes,
-                width: attachment.width,
-                height: attachment.height,
-                name: attachment.name.clone(),
-            },
-            cached_data: cached_data.clone(),
-            file_path: file_path.clone(),
-        }),
-        ContentBlock::File {
-            attachment,
-            cached_data,
-            file_path,
-        } => Part::File(FilePart {
-            attachment: AttachmentRef {
-                id: attachment.attachment_id.clone(),
-                media_type: None,
-                bytes: Some(attachment.bytes),
-                width: None,
-                height: None,
-                name: Some(attachment.name.clone()),
-            },
-            cached_data: cached_data.clone(),
-            file_path: file_path.clone(),
-        }),
-        ContentBlock::ToolUse { id, name, input } => Part::ToolCall(ToolCallPart {
-            id: id.clone(),
-            name: name.clone(),
-            arguments: Arguments::Raw(input.clone()),
-        }),
-        ContentBlock::ToolResult { id, output } => Part::ToolResult(ToolResultPart {
-            call_id: id.clone(),
-            output: output.clone(),
-            is_error: false,
-        }),
+/// 出站装配的统一规范化入口：把 `content` 里的块 JSON 一次解码进 `content_blocks`。
+///
+/// 只预热缓存，**不改写 `content`、不往返 `Message`**：往返会重新编码 JSON 串并丢掉
+/// `cached_data` / `file_path` 运行时缓存，破坏「出站块序列逐字节一致」的判据。
+/// 下游一律经 [`crate::types::blocks_of`] 读缓存，不再各自解析 `content`。
+#[must_use = "返回值是新消息，漏赋值会静默不生效"]
+pub fn normalize_chat_message(mut message: ChatMessage) -> ChatMessage {
+    if message.content_blocks.is_none() {
+        message.content_blocks = parse_content(&message.content);
     }
-}
-
-fn part_to_content_block(part: &Part) -> ContentBlock {
-    match part {
-        Part::Text(text) => ContentBlock::Text {
-            text: text.text.clone(),
-        },
-        Part::Reasoning(reasoning) => ContentBlock::Thinking {
-            thinking: reasoning.text.clone(),
-            signature: reasoning.signature.clone(),
-        },
-        Part::Image(image) => ContentBlock::Image {
-            attachment: crate::types::ImageAttachmentRef {
-                attachment_id: image.attachment.id.clone(),
-                media_type: image.attachment.media_type.clone(),
-                bytes: image.attachment.bytes,
-                width: image.attachment.width,
-                height: image.attachment.height,
-                name: image.attachment.name.clone(),
-            },
-            cached_data: image.cached_data.clone(),
-            file_path: image.file_path.clone(),
-        },
-        Part::File(file) => ContentBlock::File {
-            attachment: crate::types::FileAttachmentRef {
-                attachment_id: file.attachment.id.clone(),
-                name: file.attachment.name.clone().unwrap_or_default(),
-                bytes: file.attachment.bytes.unwrap_or(0),
-            },
-            cached_data: file.cached_data.clone(),
-            file_path: file.file_path.clone(),
-        },
-        Part::ToolCall(call) => ContentBlock::ToolUse {
-            id: call.id.clone(),
-            name: call.name.clone(),
-            input: call.arguments.as_raw(),
-        },
-        Part::ToolResult(result) => ContentBlock::ToolResult {
-            id: result.call_id.clone(),
-            output: result.output.clone(),
-        },
-    }
+    message
 }
 
 pub fn unified_response_to_events(
@@ -194,35 +122,43 @@ pub fn unified_response_to_events(
         .usage
         .as_ref()
         .map(|u| unified_usage_to_core(u, context_window_tokens));
-    let mut index = 0usize;
     if let Some(reasoning) = &response.reasoning_content {
         events.push(StreamEvent::PartStart {
-            index,
+            index: REASONING_PART_INDEX,
             kind: PartKind::Reasoning,
+            tool: None,
         });
         events.push(StreamEvent::PartDelta {
-            index,
+            index: REASONING_PART_INDEX,
             delta: PartDelta::Reasoning(reasoning.clone()),
         });
-        events.push(StreamEvent::PartEnd { index });
-        index += 1;
+        events.push(StreamEvent::PartEnd {
+            index: REASONING_PART_INDEX,
+        });
     }
     if let Some(text) = &response.text {
         events.push(StreamEvent::PartStart {
-            index,
+            index: TEXT_PART_INDEX,
             kind: PartKind::Text,
+            tool: None,
         });
         events.push(StreamEvent::PartDelta {
-            index,
+            index: TEXT_PART_INDEX,
             delta: PartDelta::Text(text.clone()),
         });
-        events.push(StreamEvent::PartEnd { index });
-        index += 1;
+        events.push(StreamEvent::PartEnd {
+            index: TEXT_PART_INDEX,
+        });
     }
     if let Some(tool_call) = &response.tool_call {
+        let index = TOOL_PART_INDEX_BASE + tool_call.tool_call_index.unwrap_or(0);
         events.push(StreamEvent::PartStart {
             index,
             kind: PartKind::ToolCall,
+            tool: Some(ToolCallHead {
+                id: tool_call.id.clone(),
+                name: tool_call.name.clone(),
+            }),
         });
         if let Some(arguments) = &tool_call.arguments {
             let delta = if tool_call.arguments_is_snapshot {
@@ -246,12 +182,13 @@ pub fn unified_response_to_events(
         }));
         return events;
     }
-    let finish = finish_of(response);
-    if finish.is_some() || usage.is_some() {
-        events.push(StreamEvent::MessageEnd {
-            finish: finish.unwrap_or(FinishReason::Stop),
-            usage,
-        });
+    match finish_of(response) {
+        Some(finish) => events.push(StreamEvent::MessageEnd { finish, usage }),
+        None => {
+            if let Some(usage) = usage {
+                events.push(StreamEvent::Usage(usage));
+            }
+        }
     }
     events
 }
@@ -316,18 +253,31 @@ pub fn chat_delta_to_events(
     }
     if let Some(text) = &delta.delta_text {
         events.push(StreamEvent::PartDelta {
-            index: 0,
+            index: TEXT_PART_INDEX,
             delta: PartDelta::Text(text.clone()),
         });
     }
     if let Some(reasoning) = &delta.delta_reasoning {
         events.push(StreamEvent::PartDelta {
-            index: 0,
+            index: REASONING_PART_INDEX,
             delta: PartDelta::Reasoning(reasoning.clone()),
         });
     }
     if let Some(arguments) = &delta.delta_tool_call_arguments {
-        let index = delta.delta_tool_call_index.unwrap_or(0);
+        let index = TOOL_PART_INDEX_BASE + delta.delta_tool_call_index.unwrap_or(0);
+        let head = ToolCallHead {
+            id: delta.delta_tool_call_id.clone(),
+            name: delta.delta_tool_call_name.clone(),
+        };
+        if head.id.as_ref().is_some_and(|id| !id.is_empty())
+            || head.name.as_ref().is_some_and(|name| !name.is_empty())
+        {
+            events.push(StreamEvent::PartStart {
+                index,
+                kind: PartKind::ToolCall,
+                tool: Some(head),
+            });
+        }
         let delta = if delta.delta_tool_call_arguments_is_snapshot {
             PartDelta::ArgumentsSnapshot(arguments.clone())
         } else {
@@ -344,11 +294,11 @@ pub fn chat_delta_to_events(
             finish: finish_from_str(reason),
             usage,
         }),
-        None if usage.is_some() => events.push(StreamEvent::MessageEnd {
-            finish: FinishReason::Stop,
-            usage,
-        }),
-        None => {}
+        None => {
+            if let Some(usage) = usage {
+                events.push(StreamEvent::Usage(usage));
+            }
+        }
     }
     events
 }
@@ -377,6 +327,146 @@ pub fn usage_to_dto(usage: &Usage) -> TokenUsageDto {
     }
 }
 
+pub fn provider_code_from_str(code: &str) -> ProviderErrorCode {
+    match code {
+        "ApiKeyMissing" => ProviderErrorCode::ApiKeyMissing,
+        "AuthFailed" => ProviderErrorCode::AuthFailed,
+        "RateLimited" => ProviderErrorCode::RateLimited,
+        "ModelNotFound" => ProviderErrorCode::ModelNotFound,
+        "ContextOverflow" => ProviderErrorCode::ContextOverflow,
+        "NetworkError" => ProviderErrorCode::NetworkError,
+        "Timeout" => ProviderErrorCode::Timeout,
+        "ServerError" => ProviderErrorCode::ServerError,
+        "RequestRejected" => ProviderErrorCode::RequestRejected,
+        "ParseError" => ProviderErrorCode::ParseError,
+        "Cancelled" => ProviderErrorCode::Cancelled,
+        _ => ProviderErrorCode::StreamError,
+    }
+}
+
+/// 中性失败事件还原为 provider 侧权威错误类型，供消费层走既有失败分类。
+pub fn failure_to_provider_error(failure: &LlmFailure) -> ProviderError {
+    let message = failure.message.clone();
+    match provider_code_from_str(&failure.code) {
+        ProviderErrorCode::ApiKeyMissing => ProviderError::ApiKeyMissing(message),
+        ProviderErrorCode::AuthFailed => ProviderError::AuthFailed(message),
+        ProviderErrorCode::RateLimited => ProviderError::RateLimited {
+            retry_after_ms: None,
+        },
+        ProviderErrorCode::ModelNotFound => ProviderError::ModelNotFound(message),
+        ProviderErrorCode::ContextOverflow => ProviderError::ContextOverflow(message),
+        ProviderErrorCode::NetworkError => ProviderError::NetworkError(message),
+        ProviderErrorCode::Timeout => ProviderError::Timeout(message),
+        ProviderErrorCode::ServerError => ProviderError::ServerError(message),
+        ProviderErrorCode::RequestRejected => ProviderError::RequestRejected(message),
+        ProviderErrorCode::ParseError => ProviderError::ParseError(message),
+        ProviderErrorCode::Cancelled => ProviderError::Cancelled,
+        ProviderErrorCode::StreamError | ProviderErrorCode::InternalError => {
+            ProviderError::StreamError(message)
+        }
+    }
+}
+
+/// 中性结束原因 → 线上 `finish_reason` 字符串；未知值原样透出，不窄化。
+pub fn finish_to_str(finish: &FinishReason) -> String {
+    match finish {
+        FinishReason::Stop => "stop".to_string(),
+        FinishReason::Length => "length".to_string(),
+        FinishReason::ToolUse => "tool_use".to_string(),
+        FinishReason::ContentFiltered => "content_filter".to_string(),
+        FinishReason::Failed => "error".to_string(),
+        FinishReason::Other(other) => other.clone(),
+    }
+}
+
+/// `StreamEvent` 投影出的线上增量字段；`None` 表示该事件不产生线上载荷（部件边界 / 参数片段）。
+#[derive(Debug, Clone, Default)]
+pub struct StreamEventPayload {
+    pub delta_text: Option<String>,
+    pub delta_reasoning: Option<String>,
+    pub finish_reason: Option<String>,
+    pub usage: Option<TokenUsageDto>,
+    pub delta_retry: Option<RetryNotificationDto>,
+    pub error: Option<ProviderErrorPayloadDto>,
+}
+
+/// 投影规则：正文/推理片段 → 增量文本；`MessageEnd` → 结束原因 + 用量；
+/// `Retry` / `Failed` → 控制面载荷；部件边界与工具参数片段不进 wire（由工具累积层消费）。
+pub fn project_stream_event(event: &StreamEvent) -> Option<StreamEventPayload> {
+    match event {
+        StreamEvent::PartDelta { delta, .. } => match delta {
+            PartDelta::Text(text) => Some(StreamEventPayload {
+                delta_text: Some(text.clone()),
+                ..Default::default()
+            }),
+            PartDelta::Reasoning(text) => Some(StreamEventPayload {
+                delta_reasoning: Some(text.clone()),
+                ..Default::default()
+            }),
+            PartDelta::ArgumentsChunk(_) | PartDelta::ArgumentsSnapshot(_) => None,
+        },
+        StreamEvent::MessageEnd { finish, usage } => Some(StreamEventPayload {
+            finish_reason: Some(finish_to_str(finish)),
+            usage: usage.as_ref().map(usage_to_dto),
+            ..Default::default()
+        }),
+        StreamEvent::Retry(notice) => Some(StreamEventPayload {
+            delta_retry: Some(RetryNotificationDto {
+                attempt: notice.attempt,
+                max_attempts: notice.max_attempts,
+                delay_ms: notice.delay_ms,
+                message: notice.message.clone(),
+                error_code: notice
+                    .error_code
+                    .as_deref()
+                    .map(|code| CommandErrorCodeDto::from(provider_code_from_str(code))),
+            }),
+            ..Default::default()
+        }),
+        StreamEvent::Failed(failure) => Some(StreamEventPayload {
+            error: Some(
+                ProviderErrorPayload {
+                    code: provider_code_from_str(&failure.code),
+                    message: failure.message.clone(),
+                    retry_after_ms: None,
+                    retryable: failure.retryable,
+                    http_status: failure.status,
+                    provider: None,
+                    provider_code: None,
+                }
+                .into(),
+            ),
+            ..Default::default()
+        }),
+        StreamEvent::PartStart { .. } | StreamEvent::PartEnd { .. } | StreamEvent::Usage(_) => None,
+    }
+}
+
+/// 重试通知事件：适配器在等待重试前下发，消费层据此切分 attempt。
+pub fn retry_event(
+    attempt: u32,
+    max_attempts: u32,
+    delay_ms: u64,
+    message: impl std::fmt::Display,
+    error_code: Option<ProviderErrorCode>,
+) -> StreamEvent {
+    StreamEvent::Retry(RetryNotice {
+        attempt,
+        max_attempts,
+        delay_ms,
+        message: message.to_string(),
+        error_code: error_code.map(|code| provider_code_str(code).to_string()),
+    })
+}
+
+/// 结束事件：适配器在流正常收尾但无统一响应可投影时下发。
+pub fn finish_event(reason: &str) -> StreamEvent {
+    StreamEvent::MessageEnd {
+        finish: finish_from_str(reason),
+        usage: None,
+    }
+}
+
 fn provider_code_str(code: ProviderErrorCode) -> &'static str {
     match code {
         ProviderErrorCode::ApiKeyMissing => "ApiKeyMissing",
@@ -399,7 +489,7 @@ fn provider_code_str(code: ProviderErrorCode) -> &'static str {
 mod tests {
     use super::*;
     use crate::types::chat_delta::RetryNotification;
-    use crate::types::message::ImageAttachmentRef;
+    use crate::types::message::{ContentBlock, ImageAttachmentRef};
     use serde_json::Value;
 
     fn plain(content: &str) -> ChatMessage {
@@ -530,15 +620,17 @@ mod tests {
         assert!(matches!(
             events[0],
             StreamEvent::PartStart {
-                index: 0,
-                kind: PartKind::Reasoning
+                index: REASONING_PART_INDEX,
+                kind: PartKind::Reasoning,
+                ..
             }
         ));
         assert!(matches!(
             events[3],
             StreamEvent::PartStart {
-                index: 1,
-                kind: PartKind::Text
+                index: TEXT_PART_INDEX,
+                kind: PartKind::Text,
+                ..
             }
         ));
         match &events[6] {

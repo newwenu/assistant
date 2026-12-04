@@ -1,14 +1,3 @@
-use assistant_providers::types::{parse_content, ChatMessage, ContentBlock};
-
-pub(super) fn apply_blocks(msg: &mut ChatMessage, blocks: Vec<ContentBlock>) {
-    if let Ok(json) = serde_json::to_string(&blocks) {
-        msg.content = json;
-    }
-    msg.content_blocks = Some(blocks);
-}
-
-pub(super) fn blocks_of(msg: &ChatMessage) -> Option<Vec<ContentBlock>> {
-    msg.content_blocks
-        .clone()
-        .or_else(|| parse_content(&msg.content))
-}
+/// 块读写只有一份实现，位于 `assistant_providers::types::message`；
+/// 本模块仅作为 `multimodal` 内部的转发入口，避免各子模块直接依赖 providers。
+pub(super) use assistant_providers::types::{blocks_of, set_blocks as apply_blocks};

@@ -4,12 +4,13 @@
 //! 任一终态（取消 / 超时 / provider 失败 / 请求构造失败）都以 `CallOutcome::Exit`
 //! 直接把 `RoundOutcome` 交回编排层，避免在编排层重复终态判断。
 
-use assistant_providers::base::{ChatDelta, ProviderErrorPayload};
+use assistant_providers::base::ProviderErrorPayload;
 
 use crate::agent::node_event::{AgentNode, AgentNodeDetail, ModelDetail, NodeState};
 use crate::agent::round_executor::{RoundOutcome, ToolErrorClass, TurnRunCtx};
 use crate::agent::tool_call::{DiscardedToolCall, ToolCallAccumulator};
 use crate::agent::tool_event::{ToolEvent, ToolEventPayload};
+use crate::kernel::ports::ProviderDelta;
 use crate::kernel::request::ChatRequest;
 use crate::kernel::stream::{self, StreamError, StreamOutcome};
 use crate::kernel::{MessageStatus, TurnError, TurnPhase, TurnStatus};
@@ -128,8 +129,8 @@ pub(super) async fn call_model_with_retries(
             model_call_budget,
             ctx.clock,
             request_started,
-            |_seq, delta: &ChatDelta| {
-                let outcome = accumulator.apply_chat_delta(delta);
+            |_seq, event: &ProviderDelta| {
+                let outcome = accumulator.apply_stream_event(event);
                 for chunk in [outcome.opened, outcome.params_partial]
                     .into_iter()
                     .flatten()
@@ -144,7 +145,7 @@ pub(super) async fn call_model_with_retries(
                         },
                     });
                 }
-                ctx.observer.delta(delta);
+                ctx.observer.delta(event);
             },
         )
         .await;

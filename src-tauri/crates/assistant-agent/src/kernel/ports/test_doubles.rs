@@ -1,10 +1,12 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use assistant_protocol::core::llm::StreamEvent;
 use assistant_providers::base::{
     BaseProviderAdapter, ChatDelta, ChatMessage, ChatOptions, ChatStream, ModelConfig,
     ProviderConfig, ProviderError, ProviderKind,
 };
+use assistant_providers::chat_delta_to_events;
 use assistant_providers::types::ToolSpec;
 use assistant_storage::agent_modes::AgentModeRow;
 use assistant_storage::attachment_store::AttachmentStore;
@@ -634,6 +636,15 @@ impl ScriptedResponse {
     }
 }
 
+/// 脚本增量经下行桥接投影为中性流事件；`context_window_tokens` 从 usage 快照透传。
+fn scripted_events(delta: ChatDelta) -> Vec<Result<StreamEvent, ProviderError>> {
+    let context_window_tokens = delta.usage.as_ref().and_then(|u| u.context_window_tokens);
+    chat_delta_to_events(&delta, context_window_tokens)
+        .into_iter()
+        .map(Ok)
+        .collect()
+}
+
 /// 一次模型调用的请求快照：用于断言 nudge 注入、收尾撤 tools 与 wire 配对。
 #[derive(Debug, Clone)]
 pub struct RecordedRequest {
@@ -718,12 +729,12 @@ impl BaseProviderAdapter for ScriptedAdapter {
             }),
         }
         match self.next_script() {
-            ScriptedResponse::Deltas(deltas) => {
-                Ok(Box::pin(futures::stream::iter(deltas.into_iter().map(Ok))))
-            }
+            ScriptedResponse::Deltas(deltas) => Ok(Box::pin(futures::stream::iter(
+                deltas.into_iter().flat_map(scripted_events),
+            ))),
             ScriptedResponse::Delayed(delay, deltas) => {
-                let items: Vec<Result<ChatDelta, ProviderError>> =
-                    deltas.into_iter().map(Ok).collect();
+                let items: Vec<Result<StreamEvent, ProviderError>> =
+                    deltas.into_iter().flat_map(scripted_events).collect();
                 Ok(Box::pin(
                     futures::stream::once(async move {
                         tokio::time::sleep(delay).await;
@@ -734,7 +745,8 @@ impl BaseProviderAdapter for ScriptedAdapter {
             }
             ScriptedResponse::Error(error) => Err(error),
             ScriptedResponse::Stall(deltas) => Ok(Box::pin(
-                futures::stream::iter(deltas.into_iter().map(Ok)).chain(futures::stream::pending()),
+                futures::stream::iter(deltas.into_iter().flat_map(scripted_events))
+                    .chain(futures::stream::pending()),
             )),
         }
     }

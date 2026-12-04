@@ -1,4 +1,5 @@
 use assistant_agent::kernel::{EventRoute, EventSink, SessionState, TurnEvent, TurnStatus};
+use assistant_providers::project_stream_event;
 use serde::Serialize;
 use tauri::Manager;
 
@@ -174,18 +175,21 @@ impl EventSink for TauriEventSink {
                 iteration,
                 delta,
             } => {
+                let Some(projected) = project_stream_event(&delta) else {
+                    return;
+                };
                 let payload = ChatDeltaPayloadDto {
                     conversation_id: self.conversation_id.clone(),
                     attempt_id: turn_id,
                     message_id: self.message_id.clone(),
                     seq,
                     iteration,
-                    delta_text: delta.delta_text.clone(),
-                    delta_reasoning: delta.delta_reasoning.clone(),
-                    finish_reason: delta.finish_reason.clone(),
-                    usage: delta.usage.clone().map(Into::into),
-                    delta_retry: delta.delta_retry.clone().map(Into::into),
-                    ..Default::default()
+                    delta_text: projected.delta_text,
+                    delta_reasoning: projected.delta_reasoning,
+                    finish_reason: projected.finish_reason,
+                    usage: projected.usage,
+                    delta_retry: projected.delta_retry,
+                    error: projected.error,
                 };
                 self.emit_wire(event_name::CHAT_DELTA, payload);
             }

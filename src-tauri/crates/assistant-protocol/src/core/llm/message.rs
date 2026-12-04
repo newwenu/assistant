@@ -45,6 +45,12 @@ impl Message {
     pub fn to_stored_content(&self) -> String {
         parts_to_stored_content(&self.parts)
     }
+
+    /// 严格解码：`None` 表示 `content` 不是块数组（纯文本、损坏 JSON、空数组），
+    /// 调用方据此走「整体降级为单 `Text`」或自己的兜底路径。
+    pub fn parse_stored_parts(content: &str) -> Option<Vec<Part>> {
+        parse_blocks(content)
+    }
 }
 
 /// 供只需要 parts 子集的调用方使用（如出站投影剔除工具调用后重新拼接 content）。
@@ -66,7 +72,9 @@ fn parse_blocks(content: &str) -> Option<Vec<Part>> {
     array.iter().map(decode_part).collect()
 }
 
-fn decode_part(value: &Value) -> Option<Part> {
+/// 单块解码：识别 6 类块，未知类型或字段缺失返回 `None`。
+/// 公开是为了让展示/检索等「按块容错」的调用方复用同一套类型映射，不再各自解析 JSON。
+pub fn decode_part(value: &Value) -> Option<Part> {
     match value.get("type")?.as_str()? {
         "text" => Some(Part::Text(TextPart {
             text: value.get("text")?.as_str()?.to_string(),
@@ -93,7 +101,6 @@ fn decode_part(value: &Value) -> Option<Part> {
         "tool_result" => Some(Part::ToolResult(ToolResultPart {
             call_id: value.get("tool_use_id")?.as_str()?.to_string(),
             output: value.get("output")?.as_str()?.to_string(),
-            is_error: false,
         })),
         _ => None,
     }

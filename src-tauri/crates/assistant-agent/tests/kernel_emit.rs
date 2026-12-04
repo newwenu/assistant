@@ -147,16 +147,55 @@ async fn seq_restarts_at_one_for_the_next_turn() {
     }
 }
 
-/// 事件轨迹的序列化文本（每行一条事件），用于逐字节比对。
+/// 事件轨迹的稳定文本投影（每行一条事件）。
+///
+/// `TurnEvent` 不实现 `Serialize`（不承载 wire），轨迹比对由测试侧投影生成：
+/// 变体名 + 关键字段，嵌套载荷统一走 `Debug`。
+fn trace_line(event: &TurnEvent) -> String {
+    match event {
+        TurnEvent::StreamStart { turn_id, phase } => {
+            format!("kind=stream_start turn={turn_id} phase={phase:?}")
+        }
+        TurnEvent::Delta {
+            turn_id,
+            seq,
+            iteration,
+            delta,
+        } => format!("kind=delta turn={turn_id} seq={seq} iteration={iteration} payload={delta:?}"),
+        TurnEvent::PhaseChanged { turn_id, phase } => {
+            format!("kind=phase_changed turn={turn_id} phase={phase:?}")
+        }
+        TurnEvent::Tool(event) => format!("kind=tool payload={event:?}"),
+        TurnEvent::Node(event) => format!("kind=node payload={event:?}"),
+        TurnEvent::CompactionStarted { turn_id } => {
+            format!("kind=compaction_started turn={turn_id}")
+        }
+        TurnEvent::CompactionFinished { turn_id, ok } => {
+            format!("kind=compaction_finished turn={turn_id} ok={ok}")
+        }
+        TurnEvent::Terminated {
+            turn_id,
+            status,
+            last_seq,
+            error,
+        } => format!(
+            "kind=terminated turn={turn_id} status={status:?} last_seq={last_seq} error={error:?}"
+        ),
+        TurnEvent::UserMessageConfirmed {
+            conversation_id,
+            user_msg_id,
+        } => format!(
+            "kind=user_message_confirmed conversation={conversation_id} user_msg={user_msg_id}"
+        ),
+    }
+}
+
+/// 事件轨迹文本（每行一条事件），用于逐字节比对。
 async fn trace_of() -> Vec<String> {
     let h = harness(vec![ScriptedResponse::text(&["Hello", " world"])]);
     let ctx = started_ctx(&h.tasks, "conv-1");
     h.runner.run(&ctx, &TurnSpec::chat()).await;
-    h.sink
-        .events()
-        .iter()
-        .map(|event| serde_json::to_string(event).expect("TurnEvent must serialize"))
-        .collect()
+    h.sink.events().iter().map(trace_line).collect()
 }
 
 /// V17 / H9：同一输入、同一代际起点，两遍运行的事件轨迹逐字节相同。
@@ -168,7 +207,7 @@ async fn event_trace_is_byte_identical_across_runs() {
     assert!(!first.is_empty(), "trace must not be empty");
     assert_eq!(first, second, "same input must yield the same trace");
     assert!(
-        first.iter().any(|line| line.contains("\"kind\":\"delta\"")),
+        first.iter().any(|line| line.contains("kind=delta")),
         "trace must be tagged by variant kind: {first:?}"
     );
 }

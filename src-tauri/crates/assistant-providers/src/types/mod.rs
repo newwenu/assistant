@@ -12,8 +12,8 @@ pub use config::{
     StreamTimeoutConfig,
 };
 pub use message::{
-    blocks_of, message_role_from_str, parse_content, plain_text_of, ChatMessage, ContentBlock,
-    ContentBlockType, FileAttachmentRef, ImageAttachmentRef, MessageRole,
+    blocks_of, message_role_from_str, parse_content, plain_text_of, set_blocks, ChatMessage,
+    ContentBlock, ContentBlockType, FileAttachmentRef, ImageAttachmentRef, MessageRole,
 };
 pub use tool::{ToolCall, ToolSpec};
 pub use unified::{

@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
-use assistant_providers::types::unified::UnifiedResponse;
+use assistant_protocol::core::llm::{
+    PartDelta, PartIndex, PartKind, StreamEvent, ToolCallHead, TOOL_PART_INDEX_BASE,
+};
 use log::{error, warn};
 use serde_json::Value;
-
-use assistant_providers::base::ChatDelta;
 
 /// 触发终结的边界，只用于日志与测试断言。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,22 +23,6 @@ pub struct FinalizedToolCall {
     pub arguments: Value,
     pub is_error: bool,
     pub parse_error: Option<String>,
-}
-
-/// 流内分组键：有 index 用 index，无 index 视作单槽。
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum ToolCallStreamKey {
-    Indexed(usize),
-    Unindexed,
-}
-
-impl From<Option<usize>> for ToolCallStreamKey {
-    fn from(value: Option<usize>) -> Self {
-        match value {
-            Some(index) => Self::Indexed(index),
-            None => Self::Unindexed,
-        }
-    }
 }
 
 /// 单 callId 的 `ArgsDelta` 累计发射上限（UTF-8 字节，按 `char` 边界截断）。
@@ -266,7 +250,9 @@ pub struct DiscardedToolCall {
 /// 跨 chunk 累积工具调用参数。provider 只负责透传片段与快照标记，分组与拼接在此完成。
 #[derive(Debug, Clone, Default)]
 pub struct ToolCallAccumulator {
-    pending: BTreeMap<ToolCallStreamKey, PendingToolCall>,
+    pending: BTreeMap<usize, PendingToolCall>,
+    /// 工具部件开启时的身份声明，按 `PartIndex` 暂存，供后续参数片段补全 id / name。
+    heads: BTreeMap<PartIndex, ToolCallHead>,
 }
 
 impl ToolCallAccumulator {
@@ -274,41 +260,54 @@ impl ToolCallAccumulator {
         Self::default()
     }
 
-    /// 从 provider 中立流片段累积。缺 `delta_tool_call_id` 的快照片段按 index 合成 id。
-    pub fn apply_chat_delta(&mut self, delta: &ChatDelta) -> ToolCallDeltaOutcome {
-        if delta.delta_tool_call_id.is_none()
-            && delta.delta_tool_call_name.is_none()
-            && delta.delta_tool_call_arguments.is_none()
-        {
-            return ToolCallDeltaOutcome::default();
+    /// 从 provider 中立流事件累积。分组键由 `PartIndex` 决定，`PartStart` 声明身份、
+    /// `PartDelta` 追加或覆盖参数、`PartEnd` 释放身份暂存。
+    pub fn apply_stream_event(&mut self, event: &StreamEvent) -> ToolCallDeltaOutcome {
+        match event {
+            StreamEvent::PartStart {
+                index,
+                kind: PartKind::ToolCall,
+                tool,
+            } => {
+                let head = tool.clone().unwrap_or_default();
+                self.heads.insert(*index, head.clone());
+                if head.id.as_ref().is_some_and(|id| !id.is_empty()) {
+                    self.apply_delta(tool_part_key(*index), head.id, head.name, None, false)
+                } else {
+                    ToolCallDeltaOutcome::default()
+                }
+            }
+            StreamEvent::PartDelta { index, delta } => {
+                let head = self.heads.get(index).cloned().unwrap_or_default();
+                match delta {
+                    PartDelta::ArgumentsChunk(chunk) => self.apply_delta(
+                        tool_part_key(*index),
+                        head.id,
+                        head.name,
+                        Some(chunk.clone()),
+                        false,
+                    ),
+                    PartDelta::ArgumentsSnapshot(snapshot) => self.apply_delta(
+                        tool_part_key(*index),
+                        head.id,
+                        head.name,
+                        Some(snapshot.clone()),
+                        true,
+                    ),
+                    PartDelta::Text(_) | PartDelta::Reasoning(_) => ToolCallDeltaOutcome::default(),
+                }
+            }
+            StreamEvent::PartEnd { index } => {
+                self.heads.remove(index);
+                ToolCallDeltaOutcome::default()
+            }
+            _ => ToolCallDeltaOutcome::default(),
         }
-
-        self.apply_delta(
-            ToolCallStreamKey::from(delta.delta_tool_call_index),
-            delta.delta_tool_call_id.clone(),
-            delta.delta_tool_call_name.clone(),
-            delta.delta_tool_call_arguments.clone(),
-            delta.delta_tool_call_arguments_is_snapshot,
-        )
-    }
-
-    pub fn apply_unified_response(&mut self, response: &UnifiedResponse) -> ToolCallDeltaOutcome {
-        let Some(tc) = &response.tool_call else {
-            return ToolCallDeltaOutcome::default();
-        };
-
-        self.apply_delta(
-            ToolCallStreamKey::from(tc.tool_call_index),
-            tc.id.clone(),
-            tc.name.clone(),
-            tc.arguments.clone(),
-            tc.arguments_is_snapshot,
-        )
     }
 
     pub fn apply_delta(
         &mut self,
-        key: ToolCallStreamKey,
+        key: usize,
         tool_id: Option<String>,
         tool_name: Option<String>,
         arguments: Option<String>,
@@ -324,7 +323,7 @@ impl ToolCallAccumulator {
             } else if arguments_is_snapshot
                 && tool_name.as_ref().is_some_and(|name| !name.is_empty())
             {
-                Some(synthetic_tool_id(&key))
+                Some(synthetic_tool_id(key))
             } else {
                 None
             };
@@ -333,7 +332,7 @@ impl ToolCallAccumulator {
             };
             let mut pending = PendingToolCall::default();
             pending.start_new(start_id, tool_name.clone());
-            self.pending.insert(key.clone(), pending);
+            self.pending.insert(key, pending);
             just_opened = true;
         }
 
@@ -395,7 +394,7 @@ impl ToolCallAccumulator {
 
     pub fn finalize_key(
         &mut self,
-        key: &ToolCallStreamKey,
+        key: &usize,
         boundary: ToolCallBoundary,
     ) -> Option<FinalizedToolCall> {
         let mut pending = self.pending.remove(key)?;
@@ -429,16 +428,19 @@ impl ToolCallAccumulator {
             })
             .collect();
         self.pending.clear();
+        self.heads.clear();
         discarded
     }
 }
 
+/// 工具部件序号去掉基址即 provider 侧工具序号；分组键与合成 id 沿用旧口径。
+fn tool_part_key(index: PartIndex) -> usize {
+    index.saturating_sub(TOOL_PART_INDEX_BASE)
+}
+
 /// 无 id 的快照流（Gemini）按分组键合成稳定 id，保证同一轮内唯一。
-fn synthetic_tool_id(key: &ToolCallStreamKey) -> String {
-    match key {
-        ToolCallStreamKey::Indexed(index) => format!("call_{index}"),
-        ToolCallStreamKey::Unindexed => "call_0".to_string(),
-    }
+fn synthetic_tool_id(key: usize) -> String {
+    format!("call_{key}")
 }
 
 /// 不超过 `max` 的最大 `char` 边界（`max >= text.len()` 时返回长度）。

@@ -1,14 +1,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use assistant_providers::base::{BaseProviderAdapter, ChatDelta, ProviderErrorPayload};
+use assistant_protocol::core::llm::StreamEvent;
+use assistant_providers::base::{BaseProviderAdapter, ProviderErrorPayload};
 use assistant_storage::agent_modes::AgentModeRow;
 use assistant_storage::attachment_store::AttachmentStore;
 use assistant_storage::conversations::ConversationDetail;
 use assistant_storage::providers::ProviderRow;
 use assistant_storage::token_usage::TokenUsageRecord;
 use async_trait::async_trait;
-use serde::Serialize;
 
 use crate::agent::node_event::AgentNodeEvent;
 use crate::agent::tool_event::ToolEvent;
@@ -19,17 +19,16 @@ use super::outcome::TurnStatus;
 use super::phase::TurnPhase;
 
 /// provider 流片段（provider 中立流类型，非 wire）。
-pub type ProviderDelta = ChatDelta;
+pub type ProviderDelta = StreamEvent;
 
 /// 终态携带的错误信息。复用 provider 已定义的序列化错误载荷，避免内核自造错误类型。
 pub type ChatError = ProviderErrorPayload;
 
 /// 运行时事件。适配层负责映射为线事件名，内核不写字符串字面量。
 ///
-/// `Serialize` 只服务测试轨迹比对（`kernel_emit`），不承载 wire 契约：
-/// 线事件一律经 `assistant-protocol` 的 DTO 投影。
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+/// 不实现 `Serialize`：线事件一律经 `assistant-protocol` 的 DTO 投影，
+/// 测试轨迹由测试侧的稳定文本投影生成。
+#[derive(Debug, Clone)]
 pub enum TurnEvent {
     StreamStart {
         turn_id: String,

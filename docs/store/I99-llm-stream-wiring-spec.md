@@ -187,7 +187,7 @@
 | R4 | `TurnEvent` 去掉 `Serialize` 后测试轨迹失去逐字节能力 | 轨迹投影写成稳定文本（变体名 + 关键字段），`kernel_emit` 的「两遍运行逐字节相同」用例保留 |
 | R5 | B2 收敛 `blocks_of` 时误改降级行为 | 收敛只允许「等价搬运」；差异必须写成用例固化，不得顺手改语义 |
 | R6 | B3 触碰落盘格式导致历史会话读错 | 以存量样本对照为准；编解码失败路径的降级行为（整体降级为单 `Text`）不得改变 |
-| R7 | 切换后 `ChatDelta` 残留引用变成死代码告警 | 见 D10 / §8 O2：先保留并显式登记，清理另立批次 |
+| R7 | 切换后 `ChatDelta` 残留引用变成死代码告警 | 见 D10 / §8 O2：先保留并显式登记，清理另立批次（已由 B5 关闭） |
 | R8 | 投影把 `Failed` 与传输错误混为一谈 | `Failed` 只承载模型侧失败载荷，传输错误仍走 `Err`（§3.1）；投影时 `Failed` 映射 `error` 字段，`Err` 走内核终态 |
 
 ---
@@ -213,6 +213,6 @@
 | 编号 | 事项 | 状态 |
 |---|---|---|
 | O1 | `PartIndex` 在 Anthropic 侧的分配口径 | 由 B1 桥接层决定：按 content block 出现序号分配；若某方言无法给出稳定序号，记录在该批回写中 |
-| O2 | `ChatDelta` / `ToolCallStreamKey` 的无索引分支的清理 | 延后。B1 通过后单独立批次，避免接线批夹带删除 |
+| O2 | `ChatDelta` / `ToolCallStreamKey` 的无索引分支的清理 | 已关闭（B5）。`ToolCallStreamKey` 与 `apply_chat_delta` / `apply_unified_response` 删除，分组键收敛为 `usize`；`ChatDelta` 仅作测试脚本输入，由测试侧 trait 摊平 |
 | O3 | `StreamEvent` 是否需要「首包耗时」变体 | 不做。TTFT 由内核在收到首个数据面事件时记录，不需要事件携带时间戳 |
 | O4 | `core::llm` 是否需要 `Serialize` 用于调试 | 不做（D3、D6）。调试用 `Debug` |

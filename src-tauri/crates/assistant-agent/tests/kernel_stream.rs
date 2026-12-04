@@ -7,14 +7,20 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use assistant_agent::agent::tool_call::{ToolCallAccumulator, ToolCallBoundary};
 use assistant_agent::kernel::ports::test_doubles::{FixedClock, ManualClock};
 use assistant_agent::kernel::stream::{
     consume as consume_with_clock, is_output_limit_reached, StreamAccumulator, StreamError,
     StreamOutcome,
 };
 use assistant_agent::kernel::Clock;
+use assistant_protocol::core::llm::{
+    FinishReason, PartDelta, PartKind, StreamEvent, ToolCallHead, TEXT_PART_INDEX,
+    TOOL_PART_INDEX_BASE,
+};
 use assistant_providers::base::{ChatDelta, ProviderError, TokenUsage};
-use common::chat::delta_text as text_delta;
+use assistant_providers::finish_to_str;
+use common::chat::{delta_text as text_delta, events_of, events_stream};
 use common::stream::PacedStream;
 use futures::stream::{self, Stream};
 use tokio_util::sync::CancellationToken;
@@ -27,8 +33,8 @@ async fn consume<S, F>(
     on_delta: F,
 ) -> Result<StreamOutcome, StreamError>
 where
-    S: Stream<Item = Result<ChatDelta, ProviderError>> + Unpin,
-    F: FnMut(u32, &ChatDelta) + Send,
+    S: Stream<Item = Result<StreamEvent, ProviderError>> + Unpin,
+    F: FnMut(u32, &StreamEvent) + Send,
 {
     let clock = FixedClock::default();
     let request_started = clock.now();
@@ -57,26 +63,36 @@ fn usage_delta(prompt: u32, completion: u32, total: u32) -> ChatDelta {
     }
 }
 
-/// 先吐出预设片段，然后永远挂起（用于超时 / 取消分支）。
+/// 把单个脚本 `ChatDelta` 喂给折叠层，等价于旧 `apply_delta` 的调用点。
+fn apply(accum: &mut StreamAccumulator, delta: &ChatDelta) {
+    for event in events_of(delta) {
+        accum.apply_stream_event(&event);
+    }
+}
+
+/// 先吐出预设事件，然后永远挂起（用于超时 / 取消分支）。
 struct StallingStream {
-    pending: Vec<ChatDelta>,
+    pending: Vec<StreamEvent>,
     index: usize,
 }
 
 impl StallingStream {
     fn new(pending: Vec<ChatDelta>) -> Self {
-        Self { pending, index: 0 }
+        Self {
+            pending: pending.iter().flat_map(events_of).collect(),
+            index: 0,
+        }
     }
 }
 
 impl Stream for StallingStream {
-    type Item = Result<ChatDelta, ProviderError>;
+    type Item = Result<StreamEvent, ProviderError>;
 
     fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         if self.index < self.pending.len() {
-            let delta = self.pending[self.index].clone();
+            let event = self.pending[self.index].clone();
             self.index += 1;
-            Poll::Ready(Some(Ok(delta)))
+            Poll::Ready(Some(Ok(event)))
         } else {
             Poll::Pending
         }
@@ -85,12 +101,12 @@ impl Stream for StallingStream {
 
 #[tokio::test]
 async fn seq_starts_at_one_and_increases_monotonically() {
-    let deltas = vec![
-        Ok(text_delta("a")),
-        Ok(reasoning_delta("think")),
-        Ok(text_delta("b")),
-        Ok(ChatDelta::finish("stop")),
-    ];
+    let deltas = events_stream(vec![
+        text_delta("a"),
+        reasoning_delta("think"),
+        text_delta("b"),
+        ChatDelta::finish("stop"),
+    ]);
     let seen: Arc<Mutex<Vec<u32>>> = Arc::new(Mutex::new(Vec::new()));
     let seen_clone = Arc::clone(&seen);
 
@@ -98,7 +114,7 @@ async fn seq_starts_at_one_and_increases_monotonically() {
         stream::iter(deltas),
         CancellationToken::new(),
         None,
-        move |seq, _delta| seen_clone.lock().unwrap().push(seq),
+        move |seq, _event| seen_clone.lock().unwrap().push(seq),
     )
     .await
     .expect("stream completes");
@@ -112,13 +128,13 @@ async fn seq_starts_at_one_and_increases_monotonically() {
 
 #[tokio::test]
 async fn finish_reason_terminates_stream_before_end() {
-    let deltas = vec![Ok(text_delta("hi")), Ok(ChatDelta::finish("stop"))];
+    let deltas = events_stream(vec![text_delta("hi"), ChatDelta::finish("stop")]);
 
     let outcome = consume(
         stream::iter(deltas),
         CancellationToken::new(),
         None,
-        |_seq, _delta| {},
+        |_seq, _event| {},
     )
     .await
     .expect("stream completes");
@@ -135,7 +151,7 @@ async fn cancelled_stream_keeps_accumulated_content() {
         StallingStream::new(vec![text_delta("partial")]),
         token,
         None,
-        move |_seq, _delta| cancel_handle.cancel(),
+        move |_seq, _event| cancel_handle.cancel(),
     )
     .await;
 
@@ -157,7 +173,7 @@ async fn timeout_keeps_accumulated_content() {
         StallingStream::new(vec![text_delta("before-timeout")]),
         CancellationToken::new(),
         Some(Duration::from_millis(20)),
-        |_seq, _delta| {},
+        |_seq, _event| {},
     )
     .await;
 
@@ -171,16 +187,14 @@ async fn timeout_keeps_accumulated_content() {
 
 #[tokio::test]
 async fn provider_error_returns_partial_outcome() {
-    let deltas = vec![
-        Ok(text_delta("kept")),
-        Err(ProviderError::StreamError("boom".to_string())),
-    ];
+    let mut deltas = events_stream(vec![text_delta("kept")]);
+    deltas.push(Err(ProviderError::StreamError("boom".to_string())));
 
     let result = consume(
         stream::iter(deltas),
         CancellationToken::new(),
         None,
-        |_seq, _delta| {},
+        |_seq, _event| {},
     )
     .await;
 
@@ -197,62 +211,78 @@ async fn provider_error_returns_partial_outcome() {
 
 #[tokio::test]
 async fn tool_call_fragments_are_forwarded_to_callback_untouched() {
-    let deltas = vec![
-        Ok(ChatDelta {
+    let deltas = events_stream(vec![
+        ChatDelta {
             delta_tool_call_id: Some("call_1".to_string()),
             delta_tool_call_name: Some("read".to_string()),
             ..Default::default()
-        }),
-        Ok(ChatDelta {
+        },
+        ChatDelta {
             delta_tool_call_arguments: Some("{\"path\":".to_string()),
             ..Default::default()
-        }),
-        Ok(ChatDelta {
+        },
+        ChatDelta {
             delta_tool_call_arguments: Some("\"a.txt\"}".to_string()),
             ..Default::default()
-        }),
-        Ok(ChatDelta::finish("tool_calls")),
-    ];
+        },
+        ChatDelta::finish("tool_calls"),
+    ]);
 
     let mut seen = Vec::new();
     let outcome = consume(
         stream::iter(deltas),
         CancellationToken::new(),
         None,
-        |_seq, delta| seen.push(delta.clone()),
+        |_seq, event| seen.push(event.clone()),
     )
     .await
     .expect("stream completes");
 
     assert_eq!(seen.len(), 4, "raw fragments reach the caller");
-    assert_eq!(seen[0].delta_tool_call_id.as_deref(), Some("call_1"));
-    assert_eq!(
-        seen[1].delta_tool_call_arguments.as_deref(),
-        Some("{\"path\":")
-    );
-    assert_eq!(
-        seen[2].delta_tool_call_arguments.as_deref(),
-        Some("\"a.txt\"}")
-    );
+    match &seen[0] {
+        StreamEvent::PartStart {
+            tool: Some(head), ..
+        } => {
+            assert_eq!(head.id.as_deref(), Some("call_1"));
+            assert_eq!(head.name.as_deref(), Some("read"));
+        }
+        other => panic!("expected tool PartStart, got {other:?}"),
+    }
+    match (&seen[1], &seen[2]) {
+        (
+            StreamEvent::PartDelta {
+                delta: PartDelta::ArgumentsChunk(first),
+                ..
+            },
+            StreamEvent::PartDelta {
+                delta: PartDelta::ArgumentsChunk(second),
+                ..
+            },
+        ) => {
+            assert_eq!(first, "{\"path\":");
+            assert_eq!(second, "\"a.txt\"}");
+        }
+        other => panic!("expected argument chunks, got {other:?}"),
+    }
     assert!(!outcome.has_effective_output);
 }
 
 #[tokio::test]
 async fn retry_notification_splits_attempt_usages() {
-    let deltas = vec![
-        Ok(text_delta("first")),
-        Ok(usage_delta(10, 2, 12)),
-        Ok(ChatDelta::retry_notification(1, 3, 100, "retrying")),
-        Ok(text_delta("second")),
-        Ok(usage_delta(20, 4, 24)),
-        Ok(ChatDelta::finish("stop")),
-    ];
+    let deltas = events_stream(vec![
+        text_delta("first"),
+        usage_delta(10, 2, 12),
+        ChatDelta::retry_notification(1, 3, 100, "retrying"),
+        text_delta("second"),
+        usage_delta(20, 4, 24),
+        ChatDelta::finish("stop"),
+    ]);
 
     let outcome = consume(
         stream::iter(deltas),
         CancellationToken::new(),
         None,
-        |_seq, _delta| {},
+        |_seq, _event| {},
     )
     .await
     .expect("stream completes");
@@ -266,13 +296,13 @@ async fn retry_notification_splits_attempt_usages() {
 
 #[tokio::test]
 async fn missing_usage_keeps_tokens_none() {
-    let deltas = vec![Ok(text_delta("no usage")), Ok(ChatDelta::finish("stop"))];
+    let deltas = events_stream(vec![text_delta("no usage"), ChatDelta::finish("stop")]);
 
     let outcome = consume(
         stream::iter(deltas),
         CancellationToken::new(),
         None,
-        |_seq, _delta| {},
+        |_seq, _event| {},
     )
     .await
     .expect("stream completes");
@@ -290,7 +320,11 @@ async fn missing_usage_keeps_tokens_none() {
 async fn timeout_caps_whole_call_even_when_chunks_keep_arriving() {
     let clock = Arc::new(ManualClock::starting_now());
     let request_started = clock.now();
-    let chunks = vec![text_delta("a"), text_delta("b"), text_delta("c")];
+    let chunks = events_of(&text_delta("a"))
+        .into_iter()
+        .chain(events_of(&text_delta("b")))
+        .chain(events_of(&text_delta("c")))
+        .collect();
 
     let result = consume_with_clock(
         PacedStream::new(clock.clone(), Duration::from_millis(60), chunks),
@@ -298,7 +332,7 @@ async fn timeout_caps_whole_call_even_when_chunks_keep_arriving() {
         Some(Duration::from_millis(100)),
         clock.as_ref(),
         request_started,
-        |_seq, _delta| {},
+        |_seq, _event| {},
     )
     .await;
 
@@ -318,13 +352,13 @@ async fn timeout_caps_whole_call_even_when_chunks_keep_arriving() {
 
 #[tokio::test]
 async fn empty_stream_completes_without_output() {
-    let deltas: Vec<Result<ChatDelta, ProviderError>> = vec![];
+    let deltas: Vec<Result<StreamEvent, ProviderError>> = vec![];
 
     let outcome = consume(
         stream::iter(deltas),
         CancellationToken::new(),
         None,
-        |_seq, _delta| {},
+        |_seq, _event| {},
     )
     .await
     .expect("stream completes");
@@ -340,10 +374,10 @@ async fn empty_stream_completes_without_output() {
 fn accumulator_text_only_collects_content_and_usage() {
     let mut accum = StreamAccumulator::new();
 
-    accum.apply_delta(&text_delta("Hello"));
-    accum.apply_delta(&text_delta(" world"));
-    accum.apply_delta(&usage_delta(100, 50, 150));
-    accum.apply_delta(&ChatDelta::finish("stop"));
+    apply(&mut accum, &text_delta("Hello"));
+    apply(&mut accum, &text_delta(" world"));
+    apply(&mut accum, &usage_delta(100, 50, 150));
+    apply(&mut accum, &ChatDelta::finish("stop"));
 
     let outcome = accum.into_outcome();
     assert_eq!(outcome.full_content, "Hello world");
@@ -358,10 +392,10 @@ fn accumulator_text_only_collects_content_and_usage() {
 fn accumulator_reasoning_is_kept_separate_from_content() {
     let mut accum = StreamAccumulator::new();
 
-    accum.apply_delta(&reasoning_delta("Let me think"));
-    accum.apply_delta(&reasoning_delta("..."));
-    accum.apply_delta(&text_delta("Answer"));
-    accum.apply_delta(&ChatDelta::finish("stop"));
+    apply(&mut accum, &reasoning_delta("Let me think"));
+    apply(&mut accum, &reasoning_delta("..."));
+    apply(&mut accum, &text_delta("Answer"));
+    apply(&mut accum, &ChatDelta::finish("stop"));
 
     let outcome = accum.into_outcome();
     assert_eq!(outcome.full_content, "Answer");
@@ -373,8 +407,8 @@ fn accumulator_reasoning_is_kept_separate_from_content() {
 fn accumulator_usage_overwrite_keeps_latest() {
     let mut accum = StreamAccumulator::new();
 
-    accum.apply_delta(&usage_delta(100, 20, 120));
-    accum.apply_delta(&usage_delta(100, 50, 150));
+    apply(&mut accum, &usage_delta(100, 20, 120));
+    apply(&mut accum, &usage_delta(100, 50, 150));
 
     let outcome = accum.into_outcome();
     assert_eq!(outcome.total_tokens, Some(150));
@@ -394,7 +428,7 @@ fn accumulator_prefers_provider_total_when_consistent() {
         ..Default::default()
     };
 
-    accum.apply_delta(&delta);
+    apply(&mut accum, &delta);
     let outcome = accum.into_outcome();
 
     assert_eq!(outcome.total_tokens, Some(130), "provider total wins");
@@ -414,7 +448,7 @@ fn accumulator_falls_back_when_total_below_sum() {
         ..Default::default()
     };
 
-    accum.apply_delta(&delta);
+    apply(&mut accum, &delta);
     let outcome = accum.into_outcome();
 
     assert_eq!(outcome.total_tokens, Some(120), "P + C wins over bad total");
@@ -425,9 +459,9 @@ fn accumulator_falls_back_when_total_below_sum() {
 fn accumulator_retry_splits_attempt_usages() {
     let mut accum = StreamAccumulator::new();
 
-    accum.apply_delta(&usage_delta(100, 10, 110));
-    accum.apply_delta(&ChatDelta::retry_notification(1, 3, 0, "retry"));
-    accum.apply_delta(&usage_delta(200, 20, 220));
+    apply(&mut accum, &usage_delta(100, 10, 110));
+    apply(&mut accum, &ChatDelta::retry_notification(1, 3, 0, "retry"));
+    apply(&mut accum, &usage_delta(200, 20, 220));
 
     let outcome = accum.into_outcome();
 
@@ -445,10 +479,10 @@ fn accumulator_retry_splits_attempt_usages() {
 fn accumulator_empty_delta_has_no_effective_output() {
     let mut accum = StreamAccumulator::new();
 
-    accum.apply_delta(&ChatDelta::default());
+    apply(&mut accum, &ChatDelta::default());
     assert!(!accum.has_effective_output());
 
-    accum.apply_delta(&usage_delta(100, 50, 150));
+    apply(&mut accum, &usage_delta(100, 50, 150));
     assert!(!accum.has_effective_output());
 }
 
@@ -473,23 +507,23 @@ fn output_limit_finish_reasons_are_recognized() {
 
 #[tokio::test]
 async fn compaction_stream_forwards_text_and_finish_fragments() {
-    let deltas = vec![
-        Ok(reasoning_delta("thinking")),
-        Ok(ChatDelta {
+    let deltas = events_stream(vec![
+        reasoning_delta("thinking"),
+        ChatDelta {
             delta_tool_call_id: Some("tc_1".to_string()),
             ..Default::default()
-        }),
-        Ok(ChatDelta {
+        },
+        ChatDelta {
             delta_tool_call_name: Some("search".to_string()),
             ..Default::default()
-        }),
-        Ok(ChatDelta {
+        },
+        ChatDelta {
             delta_tool_call_arguments: Some("{}".to_string()),
             ..Default::default()
-        }),
-        Ok(text_delta("Summary text")),
-        Ok(ChatDelta::finish("stop")),
-    ];
+        },
+        text_delta("Summary text"),
+        ChatDelta::finish("stop"),
+    ]);
 
     let emitted_text: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let emitted_finish: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
@@ -500,13 +534,15 @@ async fn compaction_stream_forwards_text_and_finish_fragments() {
         stream::iter(deltas),
         CancellationToken::new(),
         Some(Duration::from_secs(30)),
-        move |_seq, delta| {
-            if let Some(text) = delta.delta_text.as_ref().filter(|t| !t.is_empty()) {
-                et.lock().unwrap().push(text.clone());
+        move |_seq, event| match event {
+            StreamEvent::PartDelta {
+                delta: PartDelta::Text(text),
+                ..
+            } if !text.is_empty() => et.lock().unwrap().push(text.clone()),
+            StreamEvent::MessageEnd { finish, .. } => {
+                ef.lock().unwrap().push(finish_to_str(finish))
             }
-            if let Some(reason) = &delta.finish_reason {
-                ef.lock().unwrap().push(reason.clone());
-            }
+            _ => {}
         },
     )
     .await
@@ -523,18 +559,18 @@ async fn compaction_stream_forwards_text_and_finish_fragments() {
 
 #[tokio::test]
 async fn compaction_summary_is_outcome_full_content() {
-    let deltas = vec![
-        Ok(text_delta("The user asked about ")),
-        Ok(text_delta("Rust async patterns. ")),
-        Ok(text_delta("Key points: tokio::select!")),
-        Ok(ChatDelta::finish("stop")),
-    ];
+    let deltas = events_stream(vec![
+        text_delta("The user asked about "),
+        text_delta("Rust async patterns. "),
+        text_delta("Key points: tokio::select!"),
+        ChatDelta::finish("stop"),
+    ]);
 
     let outcome = consume(
         stream::iter(deltas),
         CancellationToken::new(),
         Some(Duration::from_secs(30)),
-        |_seq, _delta| {},
+        |_seq, _event| {},
     )
     .await
     .expect("stream completes");
@@ -549,10 +585,7 @@ async fn compaction_summary_is_outcome_full_content() {
 
 #[tokio::test]
 async fn compaction_cancel_returns_partial_summary() {
-    let deltas = vec![
-        Ok(text_delta("Partial summary")),
-        Ok(text_delta(" content")),
-    ];
+    let deltas = events_stream(vec![text_delta("Partial summary"), text_delta(" content")]);
     let token = CancellationToken::new();
     let handle = token.clone();
 
@@ -560,7 +593,7 @@ async fn compaction_cancel_returns_partial_summary() {
         stream::iter(deltas),
         token,
         Some(Duration::from_secs(30)),
-        move |seq, _delta| {
+        move |seq, _event| {
             if seq == 1 {
                 handle.cancel();
             }
@@ -586,7 +619,7 @@ async fn compaction_timeout_returns_partial_summary() {
         StallingStream::new(vec![text_delta("Partial")]),
         CancellationToken::new(),
         Some(Duration::from_secs(30)),
-        |_seq, _delta| {},
+        |_seq, _event| {},
     )
     .await;
 
@@ -604,16 +637,16 @@ async fn compaction_timeout_returns_partial_summary() {
 
 #[tokio::test]
 async fn compaction_provider_error_returns_partial_summary() {
-    let deltas = vec![
-        Ok(text_delta("Partial summary before error")),
-        Err(ProviderError::StreamError("provider failed".to_string())),
-    ];
+    let mut deltas = events_stream(vec![text_delta("Partial summary before error")]);
+    deltas.push(Err(ProviderError::StreamError(
+        "provider failed".to_string(),
+    )));
 
     let result = consume(
         stream::iter(deltas),
         CancellationToken::new(),
         Some(Duration::from_secs(30)),
-        |_seq, _delta| {},
+        |_seq, _event| {},
     )
     .await;
 
@@ -627,4 +660,75 @@ async fn compaction_provider_error_returns_partial_summary() {
             other.map(|o| o.full_content)
         ),
     }
+}
+
+// ─── A7：交错保序 ───
+
+/// A7：同一轮内「正文 → 工具调用 → 正文」交错到达，折叠后正文按到达顺序拼接。
+///
+/// 可证伪信号：切换前 `ChatDelta` 没有部件边界，正文与工具片段的先后只能靠字段出现
+/// 次序推断；切换后 `PartIndex` 显式区分正文（0）与工具（≥2），交错顺序不再丢失。
+#[tokio::test]
+async fn interleaved_text_and_tool_parts_keep_arrival_order() {
+    let events: Vec<Result<StreamEvent, ProviderError>> = vec![
+        Ok(StreamEvent::PartStart {
+            index: TEXT_PART_INDEX,
+            kind: PartKind::Text,
+            tool: None,
+        }),
+        Ok(StreamEvent::PartDelta {
+            index: TEXT_PART_INDEX,
+            delta: PartDelta::Text("before".to_string()),
+        }),
+        Ok(StreamEvent::PartStart {
+            index: TOOL_PART_INDEX_BASE,
+            kind: PartKind::ToolCall,
+            tool: Some(ToolCallHead {
+                id: Some("call_1".to_string()),
+                name: Some("read".to_string()),
+            }),
+        }),
+        Ok(StreamEvent::PartDelta {
+            index: TOOL_PART_INDEX_BASE,
+            delta: PartDelta::ArgumentsChunk("{\"path\":\"a.txt\"}".to_string()),
+        }),
+        Ok(StreamEvent::PartEnd {
+            index: TOOL_PART_INDEX_BASE,
+        }),
+        Ok(StreamEvent::PartDelta {
+            index: TEXT_PART_INDEX,
+            delta: PartDelta::Text("after".to_string()),
+        }),
+        Ok(StreamEvent::MessageEnd {
+            finish: FinishReason::Stop,
+            usage: None,
+        }),
+    ];
+
+    let mut tools = ToolCallAccumulator::new();
+    let outcome = consume(
+        stream::iter(events),
+        CancellationToken::new(),
+        None,
+        |_seq, event| {
+            tools.apply_stream_event(event);
+        },
+    )
+    .await
+    .expect("stream completes");
+
+    assert_eq!(
+        outcome.full_content, "beforeafter",
+        "正文片段必须按到达顺序拼接，不因中间插入工具部件而重排"
+    );
+    assert_eq!(outcome.finish_reason.as_deref(), Some("stop"));
+
+    let finalized = tools.finalize_all(ToolCallBoundary::FinishReason);
+    assert_eq!(finalized.len(), 1, "工具部件应独立成组");
+    assert_eq!(finalized[0].tool_id, "call_1");
+    assert_eq!(finalized[0].tool_name, "read");
+    assert_eq!(
+        finalized[0].arguments,
+        serde_json::json!({ "path": "a.txt" })
+    );
 }

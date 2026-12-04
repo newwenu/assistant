@@ -50,7 +50,6 @@ pub struct ToolCallPart {
 pub struct ToolResultPart {
     pub call_id: String,
     pub output: String,
-    pub is_error: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

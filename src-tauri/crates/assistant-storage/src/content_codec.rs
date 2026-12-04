@@ -1,49 +1,114 @@
+use assistant_protocol::core::llm::message::{decode_part, Message};
+use assistant_protocol::core::llm::Part;
 use serde_json::Value;
 
-fn parse_content_blocks(content: &str) -> Option<Vec<Value>> {
-    let parsed: Value = serde_json::from_str(content).ok()?;
-    match parsed {
-        // 空数组视同「不是块数组」，回退按原字符串处理（与前端 buildContentBlocks 不产出 [] 对齐）
-        Value::Array(arr) if !arr.is_empty() => Some(arr),
+/// 展示用块：主路径是 `core::llm` 的严格解码结果；严格解码失败的块保留原始
+/// `type` 与占位文本（`Opaque`），使未知类型的降级口径与收敛前完全一致。
+enum DisplayBlock {
+    Part(Part),
+    Opaque { kind: Option<String>, text: String },
+}
+
+/// 展示用块序列：先走 `core::llm` 的严格解码（与落盘 / 出站同一入口）；
+/// 严格解码失败时（典型是未知块类型）退回逐块容错，避免一个未来新增的块类型
+/// 把整条消息退化成原始 JSON。
+fn display_parts(content: &str) -> Option<Vec<DisplayBlock>> {
+    if let Some(parts) = Message::parse_stored_parts(content) {
+        return Some(parts.into_iter().map(DisplayBlock::Part).collect());
+    }
+    let value: Value = serde_json::from_str(content).ok()?;
+    let array = value.as_array()?;
+    // 空数组视同「不是块数组」，回退按原字符串处理（与前端 buildContentBlocks 不产出 [] 对齐）
+    if array.is_empty() {
+        return None;
+    }
+    Some(array.iter().map(display_block).collect())
+}
+
+fn display_block(value: &Value) -> DisplayBlock {
+    if let Some(part) = decode_part(value) {
+        return DisplayBlock::Part(part);
+    }
+    let kind = value
+        .get("type")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let text = match kind.as_deref() {
+        // 已知类型但字段缺失：旧口径是「计入非空但不贡献文本」
+        Some("text") | None => String::new(),
+        Some(_) => block_placeholder(value).unwrap_or_default(),
+    };
+    DisplayBlock::Opaque { kind, text }
+}
+
+fn is_text_block(block: &DisplayBlock) -> bool {
+    match block {
+        DisplayBlock::Part(part) => matches!(part, Part::Text(_)),
+        DisplayBlock::Opaque { kind, .. } => kind.as_deref() == Some("text"),
+    }
+}
+
+fn is_image_block(block: &DisplayBlock) -> bool {
+    match block {
+        DisplayBlock::Part(part) => matches!(part, Part::Image(_)),
+        DisplayBlock::Opaque { kind, .. } => kind.as_deref() == Some("image"),
+    }
+}
+
+fn text_of_block(block: &DisplayBlock) -> Option<&str> {
+    match block {
+        DisplayBlock::Part(Part::Text(text)) => Some(&text.text),
         _ => None,
     }
 }
 
-fn is_text_block(v: &Value) -> bool {
-    v.get("type").and_then(|t| t.as_str()) == Some("text")
-}
-
-fn text_of_block(v: &Value) -> Option<String> {
-    v.get("text").and_then(|t| t.as_str()).map(String::from)
-}
-
-/// 非文本块的派生占位符：`image → [图片]`、`file → [文件 <name>]`（名字缺失则 `[文件]`）、
-/// 其它类型 → `[<type>]`。占位符硬编码单一语言（受众是模型与索引，不是用户）。
-fn block_placeholder(v: &Value) -> Option<String> {
-    let kind = v.get("type").and_then(|t| t.as_str())?;
+/// 占位符的唯一生成口径：`image → [图片]`、`file → [文件 <name>]`（名字缺失或为空则
+/// `[文件]`）、其它类型 → `[<kind>]`。占位符硬编码单一语言（受众是模型与索引，不是用户）。
+fn placeholder_of(kind: &str, name: Option<&str>) -> String {
     match kind {
-        "image" => Some("[图片]".to_string()),
-        "file" => {
-            let name = v
-                .get("attachment")
-                .and_then(|a| a.get("name"))
-                .and_then(|n| n.as_str())
-                .filter(|n| !n.is_empty());
-            Some(match name {
-                Some(n) => format!("[文件 {}]", n),
-                None => "[文件]".to_string(),
-            })
-        }
-        other => Some(format!("[{}]", other)),
+        "image" => "[图片]".to_string(),
+        "file" => match name.filter(|n| !n.is_empty()) {
+            Some(name) => format!("[文件 {}]", name),
+            None => "[文件]".to_string(),
+        },
+        other => format!("[{}]", other),
     }
 }
 
+/// 未解码块（`Value` 形态）的占位符：取 `type` 与 `attachment.name` 后交给 [`placeholder_of`]。
+fn block_placeholder(v: &Value) -> Option<String> {
+    let kind = v.get("type").and_then(|t| t.as_str())?;
+    let name = v
+        .get("attachment")
+        .and_then(|a| a.get("name"))
+        .and_then(|n| n.as_str());
+    Some(placeholder_of(kind, name))
+}
+
+/// [`block_placeholder`] 的已解码版本：`Part` 先归一到同一套 `type` 字符串，占位口径不变。
+fn part_placeholder(part: &Part) -> Option<String> {
+    let (kind, name) = match part {
+        Part::Text(_) => return None,
+        Part::Image(_) => ("image", None),
+        Part::File(file) => ("file", file.attachment.name.as_deref()),
+        Part::Reasoning(_) => ("thinking", None),
+        Part::ToolCall(_) => ("tool_use", None),
+        Part::ToolResult(_) => ("tool_result", None),
+    };
+    Some(placeholder_of(kind, name))
+}
+
 /// 派生文本：text 块取文本，非 text 块取占位符（不静默丢弃）。
-fn derived_text_of_block(v: &Value) -> Option<String> {
-    if is_text_block(v) {
-        text_of_block(v)
-    } else {
-        block_placeholder(v)
+fn derived_text_of_block(block: &DisplayBlock) -> Option<String> {
+    match block {
+        DisplayBlock::Part(part) => text_of_block(block)
+            .map(str::to_string)
+            .or_else(|| part_placeholder(part)),
+        // 无 type 或 type=text 但字段缺失的块不贡献文本（旧口径），其余按占位
+        DisplayBlock::Opaque { kind, text } => match kind.as_deref() {
+            None | Some("text") => None,
+            Some(_) => Some(text.clone()),
+        },
     }
 }
 
@@ -64,7 +129,7 @@ pub fn is_content_empty(content: &str) -> bool {
     if content.trim().is_empty() {
         return true;
     }
-    if let Some(blocks) = parse_content_blocks(content) {
+    if let Some(blocks) = display_parts(content) {
         return blocks.iter().all(|b| {
             is_text_block(b)
                 && text_of_block(b)
@@ -78,7 +143,7 @@ pub fn is_content_empty(content: &str) -> bool {
 /// 固定宽度预览：按块累加（空格连接），文本块按剩余预算做字符边界截断，
 /// 占位符整体放入或整体不放；结果长度不超过 `max_len + 1`（补一个 `…`）。
 pub fn content_text_preview(content: &str, max_len: usize) -> String {
-    let Some(blocks) = parse_content_blocks(content) else {
+    let Some(blocks) = display_parts(content) else {
         let prefix = truncate_to_char_boundary(content, max_len);
         return if prefix.len() == content.len() {
             content.to_string()
@@ -121,7 +186,7 @@ pub fn content_text_preview(content: &str, max_len: usize) -> String {
 }
 
 pub fn content_plain_text(content: &str) -> String {
-    if let Some(blocks) = parse_content_blocks(content) {
+    if let Some(blocks) = display_parts(content) {
         blocks
             .iter()
             .filter_map(derived_text_of_block)
@@ -138,24 +203,24 @@ pub fn content_plain_text(content: &str) -> String {
 ///
 /// 与 [`content_plain_text`] 分开实现的原因：后者被全文检索复用，占位口径不能改。
 pub fn content_markdown_text(content: &str) -> (String, usize) {
-    let Some(blocks) = parse_content_blocks(content) else {
+    let Some(blocks) = display_parts(content) else {
         return (content.to_string(), 0);
     };
     let mut images = 0usize;
-    let parts: Vec<String> = blocks
+    let parts_text: Vec<String> = blocks
         .iter()
         .filter_map(|block| {
             if is_text_block(block) {
-                return text_of_block(block);
+                return text_of_block(block).map(str::to_string);
             }
-            if block.get("type").and_then(|t| t.as_str()) == Some("image") {
+            if is_image_block(block) {
                 images += 1;
                 return Some("![image omitted]".to_string());
             }
-            block_placeholder(block)
+            derived_text_of_block(block)
         })
         .collect();
-    (parts.join("\n"), images)
+    (parts_text.join("\n"), images)
 }
 
 #[cfg(test)]

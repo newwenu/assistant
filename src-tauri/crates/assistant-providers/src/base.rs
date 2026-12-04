@@ -221,7 +221,9 @@ pub struct ModelConfig {
     pub attachment: Option<crate::capability::CapabilityFact>,
 }
 
-pub type ChatStream = Pin<Box<dyn Stream<Item = Result<ChatDelta, ProviderError>> + Send>>;
+/// 适配器下行统一产出中性 `StreamEvent`；`ChatDelta` 只保留给历史消费者与测试替身。
+pub type ChatStream =
+    Pin<Box<dyn Stream<Item = Result<assistant_protocol::core::llm::StreamEvent, ProviderError>> + Send>>;
 
 pub trait BaseProviderAdapter: Send + Sync {
     fn kind(&self) -> &ProviderKind;

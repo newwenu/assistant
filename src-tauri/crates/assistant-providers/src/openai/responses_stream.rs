@@ -5,7 +5,8 @@ use eventsource_stream::Eventsource;
 use futures::StreamExt;
 use log::{debug, warn};
 
-use crate::base::{ChatDelta, ChatMessage, ChatOptions, ChatStream, ProviderError};
+use crate::base::{ChatMessage, ChatOptions, ChatStream, ProviderError};
+use crate::core_bridge::{finish_event, retry_event, unified_responses_to_events};
 use crate::openai::responses_types::{
     parse_responses_output_item, parse_responses_replay_capture, parse_responses_usage,
     ResponsesStreamEvent,
@@ -13,10 +14,10 @@ use crate::openai::responses_types::{
 use crate::sse_log::SseLogCollector;
 use crate::stream::stats::StreamStats;
 use crate::stream::timeout::{StreamTimeoutController, StreamTimeoutStage};
-use crate::types::chat_delta::unified_responses_into_chat_deltas;
 use crate::types::unified::{
     ReasoningContentKind, ToolCallCompletion, UnifiedResponse, UnifiedTokenUsage, UnifiedToolCall,
 };
+use assistant_protocol::core::llm::StreamEvent;
 use tokio_util::sync::CancellationToken;
 
 use super::message_converter;
@@ -247,7 +248,7 @@ pub(crate) fn responses_stream(
                     if err.is_retryable() && attempt < retry_config.max_attempts {
                         let delay = retry_config.delay_ms(attempt, &err);
                         warn!("Attempt {} failed, retrying in {}ms: {}", attempt + 1, delay, err);
-                        yield Ok(ChatDelta::retry_notification_with_code(attempt, retry_config.max_attempts, delay, &err, err.code()));
+                        yield Ok(retry_event(attempt, retry_config.max_attempts, delay, &err, Some(err.code())));
                         tokio::select! {
                             _ = tokio::time::sleep(Duration::from_millis(delay)) => {},
                             _ = cancel_token.cancelled() => {
@@ -270,7 +271,7 @@ pub(crate) fn responses_stream(
                 if classified.error.is_retryable() && attempt < retry_config.max_attempts {
                     let delay = retry_config.delay_ms(attempt, &classified.error);
                     warn!("Attempt {} failed (HTTP {}), retrying in {}ms", attempt + 1, status, delay);
-                    yield Ok(ChatDelta::retry_http_notification_with_code(attempt, retry_config.max_attempts, delay, status, classified.error.code()));
+                    yield Ok(retry_event(attempt, retry_config.max_attempts, delay, format!("HTTP {}", status), Some(classified.error.code())));
                     tokio::select! {
                         _ = tokio::time::sleep(Duration::from_millis(delay)) => {},
                         _ = cancel_token.cancelled() => {
@@ -314,7 +315,7 @@ pub(crate) fn responses_stream(
                             if attempt < retry_config.max_attempts {
                                 let delay = retry_config.delay_ms(attempt, &err);
                                 warn!("First token timeout, retrying in {}ms", delay);
-                                yield Ok(ChatDelta::retry_notification_with_code(attempt, retry_config.max_attempts, delay, &err, err.code()));
+                                yield Ok(retry_event(attempt, retry_config.max_attempts, delay, &err, Some(err.code())));
                                 tokio::select! {
                                     _ = tokio::time::sleep(Duration::from_millis(delay)) => {},
                                     _ = cancel_token.cancelled() => {
@@ -348,7 +349,7 @@ pub(crate) fn responses_stream(
                         if !timeout_ctrl.first_token_received() && err.is_retryable() && attempt < retry_config.max_attempts {
                             let delay = retry_config.delay_ms(attempt, &err);
                             warn!("SSE stream error, retrying in {}ms: {}", delay, err);
-                            yield Ok(ChatDelta::retry_notification_with_code(attempt, retry_config.max_attempts, delay, &err, err.code()));
+                            yield Ok(retry_event(attempt, retry_config.max_attempts, delay, &err, Some(err.code())));
                             tokio::select! {
                                 _ = tokio::time::sleep(Duration::from_millis(delay)) => {},
                                 _ = cancel_token.cancelled() => {
@@ -372,7 +373,7 @@ pub(crate) fn responses_stream(
                     stats.record_sse_event("done");
                     stats.log_summary("done");
                     if !received_finish_reason {
-                        yield Ok(ChatDelta::finish("stop"));
+                        yield Ok(finish_event("stop"));
                     }
                     return;
                 }
@@ -729,22 +730,13 @@ pub(crate) fn responses_stream(
                 for ur in &unified_responses {
                     stats.record_unified_response(ur);
                 }
-                let deltas = unified_responses_into_chat_deltas(unified_responses, context_window_tokens);
+                let events = unified_responses_to_events(unified_responses, context_window_tokens);
 
-                for delta in deltas {
-                    let has_content = delta.delta_text.is_some()
-                        || delta.delta_reasoning.is_some()
-                        || delta.delta_tool_call_id.is_some()
-                        || delta.delta_tool_call_name.is_some()
-                        || delta.delta_tool_call_arguments.is_some()
-                        || delta.finish_reason.is_some()
-                        || delta.usage.is_some();
-                    if has_content {
-                        if delta.finish_reason.is_some() {
-                            received_finish_reason = true;
-                        }
-                        yield Ok(delta);
+                for event in events {
+                    if matches!(event, StreamEvent::MessageEnd { .. }) {
+                        received_finish_reason = true;
                     }
+                    yield Ok(event);
                 }
             }
 

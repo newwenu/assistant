@@ -3,6 +3,7 @@
 //! 落库只有两条路径：assistant 行走 `persist_row` / `persist_row_as_new`（`persist_final_text`
 //! 只做择行），tool 行走 `append_tool_results`。代际过期时一律跳过并留日志，不报错。
 
+use assistant_providers::normalize_chat_message;
 use assistant_providers::types::{ChatMessage, MessageRole};
 
 use crate::agent::node_event::{AgentNode, AgentNodeDetail, NodeState, PersistDetail};
@@ -324,16 +325,19 @@ pub(super) async fn append_tool_results(
     // 整批一次性落库：逐条提交时进程若在批中途退出，就会留下「有调用、无结果」的孤立行。
     let mut reqs = Vec::with_capacity(results.len());
     for result in &results {
-        state.request.chat_messages.push(ChatMessage {
-            role: MessageRole::Tool,
-            content: result.content.clone(),
-            tool_calls: None,
-            tool_call_id: Some(result.call_id.clone()),
-            name: Some(result.tool_name.clone()),
-            is_error: result.is_error,
-            thinking_signature: None,
-            content_blocks: None,
-        });
+        state
+            .request
+            .chat_messages
+            .push(normalize_chat_message(ChatMessage {
+                role: MessageRole::Tool,
+                content: result.content.clone(),
+                tool_calls: None,
+                tool_call_id: Some(result.call_id.clone()),
+                name: Some(result.tool_name.clone()),
+                is_error: result.is_error,
+                thinking_signature: None,
+                content_blocks: None,
+            }));
         reqs.push(AppendToolMessageReq {
             conversation_id: ctx.conversation_id.to_string(),
             parent_id: state.last_row_id.clone(),

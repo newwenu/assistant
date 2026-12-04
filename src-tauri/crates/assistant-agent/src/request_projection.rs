@@ -1,23 +1,10 @@
-use assistant_providers::types::{parse_content, ChatMessage, ContentBlock, MessageRole};
+use assistant_providers::types::{blocks_of, set_blocks, ChatMessage, ContentBlock, MessageRole};
 
 use crate::multimodal::{self, ProjectionPurpose};
 use crate::token_estimate::{estimate_text_tokens, truncate_to_tokens};
 
 /// 历史用户文本块被截断时至少保留的 token 数，避免把历史指令切没。
 const MIN_HISTORY_TEXT_TOKENS: usize = 200;
-
-fn blocks_of(msg: &ChatMessage) -> Option<Vec<ContentBlock>> {
-    msg.content_blocks
-        .clone()
-        .or_else(|| parse_content(&msg.content))
-}
-
-fn apply_blocks(msg: &mut ChatMessage, blocks: Vec<ContentBlock>) {
-    if let Ok(json) = serde_json::to_string(&blocks) {
-        msg.content = json;
-    }
-    msg.content_blocks = Some(blocks);
-}
 
 /// 请求总量超预算时按固定优先级卸载：
 /// 图片（最旧优先）→ Tool 内容 → 历史用户文本（最后手段）。
@@ -63,7 +50,7 @@ pub fn offload_if_over_budget(
             }
         }
         if changed {
-            apply_blocks(&mut messages[idx], blocks);
+            set_blocks(&mut messages[idx], blocks);
             total = estimate_total_tokens(messages);
         }
     }
@@ -131,7 +118,7 @@ pub fn offload_if_over_budget(
             changed = true;
         }
         if changed {
-            apply_blocks(&mut messages[idx], blocks);
+            set_blocks(&mut messages[idx], blocks);
             total = estimate_total_tokens(messages);
         }
     }

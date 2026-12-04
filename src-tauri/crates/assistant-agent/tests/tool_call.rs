@@ -3,30 +3,47 @@ mod common;
 use assistant_agent::agent::tool_call::repair_truncated_json;
 use assistant_agent::agent::tool_call::ToolCallAccumulator;
 use assistant_agent::agent::tool_call::ToolCallBoundary;
-use assistant_agent::agent::tool_call::ToolCallStreamKey;
+use assistant_agent::agent::tool_call::ToolCallDeltaOutcome;
 use assistant_providers::base::ChatDelta;
-use assistant_providers::types::unified::UnifiedResponse;
-use assistant_providers::types::unified::UnifiedToolCall;
 use common::chat::delta_tool_call as delta;
+
+/// 测试侧输入适配：`ChatDelta` 是 provider 存量 wire 载荷，内核只消费 `StreamEvent`。
+/// 该 trait 仅把脚本形状摊平到 [`ToolCallAccumulator::apply_delta`]，不参与生产路径。
+trait ChatDeltaFeeder {
+    fn apply_chat_delta(&mut self, delta: &ChatDelta) -> ToolCallDeltaOutcome;
+}
+
+impl ChatDeltaFeeder for ToolCallAccumulator {
+    fn apply_chat_delta(&mut self, delta: &ChatDelta) -> ToolCallDeltaOutcome {
+        if delta.delta_tool_call_id.is_none()
+            && delta.delta_tool_call_name.is_none()
+            && delta.delta_tool_call_arguments.is_none()
+        {
+            return ToolCallDeltaOutcome::default();
+        }
+
+        self.apply_delta(
+            delta.delta_tool_call_index.unwrap_or(0),
+            delta.delta_tool_call_id.clone(),
+            delta.delta_tool_call_name.clone(),
+            delta.delta_tool_call_arguments.clone(),
+            delta.delta_tool_call_arguments_is_snapshot,
+        )
+    }
+}
 
 #[test]
 fn accumulates_fragments_across_chunks() {
     let mut acc = ToolCallAccumulator::new();
 
     acc.apply_delta(
-        ToolCallStreamKey::Indexed(0),
+        0,
         Some("call_1".to_string()),
         Some("search".to_string()),
         Some("{\"q\":".to_string()),
         false,
     );
-    acc.apply_delta(
-        ToolCallStreamKey::Indexed(0),
-        None,
-        None,
-        Some("\"test\"}".to_string()),
-        false,
-    );
+    acc.apply_delta(0, None, None, Some("\"test\"}".to_string()), false);
 
     let finalized = acc.finalize_all(ToolCallBoundary::FinishReason);
     assert_eq!(finalized.len(), 1);
@@ -73,19 +90,13 @@ fn snapshot_replaces_accumulated_arguments() {
     let mut acc = ToolCallAccumulator::new();
 
     acc.apply_delta(
-        ToolCallStreamKey::Indexed(0),
+        0,
         Some("call_1".to_string()),
         Some("tool_a".to_string()),
         Some("{\"partial\"".to_string()),
         false,
     );
-    acc.apply_delta(
-        ToolCallStreamKey::Indexed(0),
-        None,
-        None,
-        Some("{\"full\":true}".to_string()),
-        true,
-    );
+    acc.apply_delta(0, None, None, Some("{\"full\":true}".to_string()), true);
 
     let finalized = acc.finalize_all(ToolCallBoundary::FinishReason);
     assert_eq!(finalized[0].raw_arguments, "{\"full\":true}");
@@ -96,7 +107,7 @@ fn invalid_json_becomes_error() {
     let mut acc = ToolCallAccumulator::new();
 
     acc.apply_delta(
-        ToolCallStreamKey::Indexed(0),
+        0,
         Some("call_1".to_string()),
         Some("tool_a".to_string()),
         Some("{\"a\":".to_string()),
@@ -114,7 +125,7 @@ fn new_tool_finalizes_previous() {
     let mut acc = ToolCallAccumulator::new();
 
     acc.apply_delta(
-        ToolCallStreamKey::Indexed(0),
+        0,
         Some("call_1".to_string()),
         Some("tool_a".to_string()),
         Some("{\"x\":1}".to_string()),
@@ -122,7 +133,7 @@ fn new_tool_finalizes_previous() {
     );
 
     let outcome = acc.apply_delta(
-        ToolCallStreamKey::Indexed(0),
+        0,
         Some("call_2".to_string()),
         Some("tool_b".to_string()),
         None,
@@ -135,21 +146,16 @@ fn new_tool_finalizes_previous() {
 }
 
 #[test]
-fn apply_unified_response() {
+fn apply_delta_finalizes_unified_tool_call() {
     let mut acc = ToolCallAccumulator::new();
 
-    let response = UnifiedResponse {
-        tool_call: Some(UnifiedToolCall {
-            tool_call_index: Some(0),
-            id: Some("tc_1".to_string()),
-            name: Some("search".to_string()),
-            arguments: Some("{\"q\":\"hello\"}".to_string()),
-            arguments_is_snapshot: false,
-        }),
-        ..Default::default()
-    };
-
-    acc.apply_unified_response(&response);
+    acc.apply_delta(
+        0,
+        Some("tc_1".to_string()),
+        Some("search".to_string()),
+        Some("{\"q\":\"hello\"}".to_string()),
+        false,
+    );
 
     let finalized = acc.finalize_all(ToolCallBoundary::FinishReason);
     assert_eq!(finalized.len(), 1);
@@ -385,4 +391,68 @@ fn args_delta_truncates_on_char_boundary() {
         "4096 - 3000 = 1096 非 3 的倍数，退到字符边界"
     );
     assert!(chunk.chars().all(|c| c == '文'));
+}
+
+/// B1-7：`apply_stream_event` 以 `PartIndex` 为分组键，交错的两个工具互不串扰。
+#[test]
+fn stream_events_group_by_part_index() {
+    use assistant_protocol::core::llm::{
+        PartDelta, PartKind, StreamEvent, ToolCallHead, TOOL_PART_INDEX_BASE,
+    };
+
+    let mut acc = ToolCallAccumulator::new();
+    let first = TOOL_PART_INDEX_BASE;
+    let second = TOOL_PART_INDEX_BASE + 1;
+
+    for event in [
+        StreamEvent::PartStart {
+            index: first,
+            kind: PartKind::ToolCall,
+            tool: Some(ToolCallHead {
+                id: Some("call_1".to_string()),
+                name: Some("read".to_string()),
+            }),
+        },
+        StreamEvent::PartStart {
+            index: second,
+            kind: PartKind::ToolCall,
+            tool: Some(ToolCallHead {
+                id: Some("call_2".to_string()),
+                name: Some("write".to_string()),
+            }),
+        },
+        StreamEvent::PartDelta {
+            index: first,
+            delta: PartDelta::ArgumentsChunk("{\"path\":\"a\"".to_string()),
+        },
+        StreamEvent::PartDelta {
+            index: second,
+            delta: PartDelta::ArgumentsChunk("{\"body\":\"b\"".to_string()),
+        },
+        StreamEvent::PartDelta {
+            index: first,
+            delta: PartDelta::ArgumentsChunk("}".to_string()),
+        },
+        StreamEvent::PartDelta {
+            index: second,
+            delta: PartDelta::ArgumentsChunk("}".to_string()),
+        },
+        StreamEvent::PartEnd { index: first },
+        StreamEvent::PartEnd { index: second },
+    ] {
+        acc.apply_stream_event(&event);
+    }
+
+    let finalized = acc.finalize_all(ToolCallBoundary::StreamEnd);
+    assert_eq!(finalized.len(), 2, "两个部件各成一组");
+    let read = finalized
+        .iter()
+        .find(|call| call.tool_id == "call_1")
+        .expect("call_1 必须存在");
+    assert_eq!(read.arguments, serde_json::json!({ "path": "a" }));
+    let write = finalized
+        .iter()
+        .find(|call| call.tool_id == "call_2")
+        .expect("call_2 必须存在");
+    assert_eq!(write.arguments, serde_json::json!({ "body": "b" }));
 }

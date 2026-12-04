@@ -11,12 +11,13 @@ use crate::anthropic::types::{
     AnthropicSSEError, AnthropicUsage, ContentBlockDelta, ContentBlockStart, MessageDelta,
     MessageStart, MessagesRequest,
 };
-use crate::base::{ChatDelta, ChatMessage, ChatOptions, ChatStream, ProviderError};
+use crate::base::{ChatMessage, ChatOptions, ChatStream, ProviderError};
 use crate::client::quirks::{normalize_generic_reasoning_effort, wants_bearer_auth};
+use crate::core_bridge::{retry_event, unified_responses_to_events};
 use crate::sse_log::SseLogCollector;
 use crate::stream::stats::StreamStats;
 use crate::stream::timeout::{StreamTimeoutController, StreamTimeoutStage};
-use crate::types::chat_delta::unified_responses_into_chat_deltas;
+use assistant_protocol::core::llm::{PartDelta, StreamEvent};
 use tokio_util::sync::CancellationToken;
 
 use super::message_converter;
@@ -141,7 +142,7 @@ pub(crate) fn chat_completion_stream(
                     if err.is_retryable() && attempt < retry_config.max_attempts {
                         let delay = retry_config.delay_ms(attempt, &err);
                         warn!("Attempt {} failed, retrying in {}ms: {}", attempt + 1, delay, err);
-                        yield Ok(ChatDelta::retry_notification_with_code(attempt, retry_config.max_attempts, delay, &err, err.code()));
+                        yield Ok(retry_event(attempt, retry_config.max_attempts, delay, &err, Some(err.code())));
                         tokio::select! {
                             _ = tokio::time::sleep(Duration::from_millis(delay)) => {},
                             _ = cancel_token.cancelled() => {
@@ -164,7 +165,7 @@ pub(crate) fn chat_completion_stream(
                 if classified.error.is_retryable() && attempt < retry_config.max_attempts {
                     let delay = retry_config.delay_ms(attempt, &classified.error);
                     warn!("Attempt {} failed (HTTP {}), retrying in {}ms", attempt + 1, status, delay);
-                    yield Ok(ChatDelta::retry_http_notification_with_code(attempt, retry_config.max_attempts, delay, status, classified.error.code()));
+                    yield Ok(retry_event(attempt, retry_config.max_attempts, delay, format!("HTTP {}", status), Some(classified.error.code())));
                     tokio::select! {
                         _ = tokio::time::sleep(Duration::from_millis(delay)) => {},
                         _ = cancel_token.cancelled() => {
@@ -204,7 +205,7 @@ pub(crate) fn chat_completion_stream(
                             if attempt < retry_config.max_attempts {
                                 let delay = retry_config.delay_ms(attempt, &err);
                                 warn!("First token timeout, retrying in {}ms", delay);
-                                yield Ok(ChatDelta::retry_notification_with_code(attempt, retry_config.max_attempts, delay, &err, err.code()));
+                                yield Ok(retry_event(attempt, retry_config.max_attempts, delay, &err, Some(err.code())));
                                 tokio::select! {
                                     _ = tokio::time::sleep(Duration::from_millis(delay)) => {},
                                     _ = cancel_token.cancelled() => {
@@ -238,7 +239,7 @@ pub(crate) fn chat_completion_stream(
                         if !timeout_ctrl.first_token_received() && err.is_retryable() && attempt < retry_config.max_attempts {
                             let delay = retry_config.delay_ms(attempt, &err);
                             warn!("SSE stream error, retrying in {}ms: {}", delay, err);
-                            yield Ok(ChatDelta::retry_notification_with_code(attempt, retry_config.max_attempts, delay, &err, err.code()));
+                            yield Ok(retry_event(attempt, retry_config.max_attempts, delay, &err, Some(err.code())));
                             tokio::select! {
                                 _ = tokio::time::sleep(Duration::from_millis(delay)) => {},
                                 _ = cancel_token.cancelled() => {
@@ -313,15 +314,21 @@ pub(crate) fn chat_completion_stream(
                                     || unified.thinking_signature.is_some();
                                 if has_content {
                                     stats.record_unified_response(&unified);
-                                    let deltas = unified_responses_into_chat_deltas(
+                                    let events = unified_responses_to_events(
                                         vec![unified],
                                         context_window_tokens,
                                     );
-                                    for delta in deltas {
-                                        if delta.delta_text.is_some() || delta.delta_reasoning.is_some() {
+                                    for event in events {
+                                        if matches!(
+                                            event,
+                                            StreamEvent::PartDelta {
+                                                delta: PartDelta::Text(_) | PartDelta::Reasoning(_),
+                                                ..
+                                            }
+                                        ) {
                                             timeout_ctrl.mark_first_token();
                                         }
-                                        yield Ok(delta);
+                                        yield Ok(event);
                                     }
                                 }
                             }
@@ -344,15 +351,21 @@ pub(crate) fn chat_completion_stream(
                                 match content_block_delta_to_unified(content_block_delta) {
                                     Ok(unified) => {
                                         stats.record_unified_response(&unified);
-                                        let deltas = unified_responses_into_chat_deltas(
+                                        let events = unified_responses_to_events(
                                             vec![unified],
                                             context_window_tokens,
                                         );
-                                        for delta in deltas {
-                                            if delta.delta_text.is_some() || delta.delta_reasoning.is_some() {
+                                        for event in events {
+                                            if matches!(
+                                                event,
+                                                StreamEvent::PartDelta {
+                                                    delta: PartDelta::Text(_) | PartDelta::Reasoning(_),
+                                                    ..
+                                                }
+                                            ) {
                                                 timeout_ctrl.mark_first_token();
                                             }
-                                            yield Ok(delta);
+                                            yield Ok(event);
                                         }
                                     }
                                     Err(e) => {
@@ -389,12 +402,12 @@ pub(crate) fn chat_completion_stream(
                                     received_finish_reason = true;
                                 }
                                 stats.record_unified_response(&unified);
-                                let deltas = unified_responses_into_chat_deltas(
+                                let events = unified_responses_to_events(
                                     vec![unified],
                                     context_window_tokens,
                                 );
-                                for delta in deltas {
-                                    yield Ok(delta);
+                                for event in events {
+                                    yield Ok(event);
                                 }
                             }
                             Err(e) => {

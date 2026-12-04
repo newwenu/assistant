@@ -1,3 +1,7 @@
+use assistant_protocol::core::llm::{
+    Arguments, AttachmentRef, FilePart, ImagePart, Message, Part, ReasoningPart, TextPart,
+    ToolCallPart, ToolResultPart,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -136,10 +140,109 @@ pub enum ContentBlock {
     },
 }
 
+/// 块 JSON 串 → 线形状块列表。解码统一走 `core::llm::Message` 的入口，
+/// 纯文本 / 损坏 JSON / 空数组都返回 `None`（调用方按纯文本原样使用 `content`）。
 pub fn parse_content(content: &str) -> Option<Vec<ContentBlock>> {
-    serde_json::from_str::<Vec<ContentBlock>>(content)
-        .ok()
-        .filter(|b| !b.is_empty())
+    Message::parse_stored_parts(content)
+        .map(|parts| parts.iter().map(part_to_content_block).collect())
+}
+
+/// 线形状块 → 中性 `Part`；运行时缓存字段（`cached_data` / `file_path`）一并带过去。
+pub fn content_block_to_part(block: &ContentBlock) -> Part {
+    match block {
+        ContentBlock::Text { text } => Part::Text(TextPart { text: text.clone() }),
+        ContentBlock::Thinking {
+            thinking,
+            signature,
+        } => Part::Reasoning(ReasoningPart {
+            text: thinking.clone(),
+            signature: signature.clone(),
+        }),
+        ContentBlock::Image {
+            attachment,
+            cached_data,
+            file_path,
+        } => Part::Image(ImagePart {
+            attachment: AttachmentRef {
+                id: attachment.attachment_id.clone(),
+                media_type: attachment.media_type.clone(),
+                bytes: attachment.bytes,
+                width: attachment.width,
+                height: attachment.height,
+                name: attachment.name.clone(),
+            },
+            cached_data: cached_data.clone(),
+            file_path: file_path.clone(),
+        }),
+        ContentBlock::File {
+            attachment,
+            cached_data,
+            file_path,
+        } => Part::File(FilePart {
+            attachment: AttachmentRef {
+                id: attachment.attachment_id.clone(),
+                media_type: None,
+                bytes: Some(attachment.bytes),
+                width: None,
+                height: None,
+                name: Some(attachment.name.clone()),
+            },
+            cached_data: cached_data.clone(),
+            file_path: file_path.clone(),
+        }),
+        ContentBlock::ToolUse { id, name, input } => Part::ToolCall(ToolCallPart {
+            id: id.clone(),
+            name: name.clone(),
+            arguments: Arguments::Raw(input.clone()),
+        }),
+        ContentBlock::ToolResult { id, output } => Part::ToolResult(ToolResultPart {
+            call_id: id.clone(),
+            output: output.clone(),
+        }),
+    }
+}
+
+/// 中性 `Part` → 线形状块。
+pub fn part_to_content_block(part: &Part) -> ContentBlock {
+    match part {
+        Part::Text(text) => ContentBlock::Text {
+            text: text.text.clone(),
+        },
+        Part::Reasoning(reasoning) => ContentBlock::Thinking {
+            thinking: reasoning.text.clone(),
+            signature: reasoning.signature.clone(),
+        },
+        Part::Image(image) => ContentBlock::Image {
+            attachment: ImageAttachmentRef {
+                attachment_id: image.attachment.id.clone(),
+                media_type: image.attachment.media_type.clone(),
+                bytes: image.attachment.bytes,
+                width: image.attachment.width,
+                height: image.attachment.height,
+                name: image.attachment.name.clone(),
+            },
+            cached_data: image.cached_data.clone(),
+            file_path: image.file_path.clone(),
+        },
+        Part::File(file) => ContentBlock::File {
+            attachment: FileAttachmentRef {
+                attachment_id: file.attachment.id.clone(),
+                name: file.attachment.name.clone().unwrap_or_default(),
+                bytes: file.attachment.bytes.unwrap_or(0),
+            },
+            cached_data: file.cached_data.clone(),
+            file_path: file.file_path.clone(),
+        },
+        Part::ToolCall(call) => ContentBlock::ToolUse {
+            id: call.id.clone(),
+            name: call.name.clone(),
+            input: call.arguments.as_raw(),
+        },
+        Part::ToolResult(result) => ContentBlock::ToolResult {
+            id: result.call_id.clone(),
+            output: result.output.clone(),
+        },
+    }
 }
 
 /// 统一取数：优先内存缓存 `content_blocks`，否则解析 `content` 里的 JSON 块。
@@ -148,6 +251,14 @@ pub fn blocks_of(m: &ChatMessage) -> Option<Vec<ContentBlock>> {
     m.content_blocks
         .clone()
         .or_else(|| parse_content(&m.content))
+}
+
+/// 统一写回：块与 `content` 必须同步更新，否则下游 [`blocks_of`] 会读到旧串。
+pub fn set_blocks(m: &mut ChatMessage, blocks: Vec<ContentBlock>) {
+    if let Ok(json) = serde_json::to_string(&blocks) {
+        m.content = json;
+    }
+    m.content_blocks = Some(blocks);
 }
 
 /// 拼接全部 `Text` 块，供「纯文本出站形状」使用；非文本块不参与。

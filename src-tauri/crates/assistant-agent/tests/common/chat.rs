@@ -4,8 +4,23 @@
 
 #![allow(dead_code)]
 
-use assistant_providers::base::ChatDelta;
+use assistant_protocol::core::llm::StreamEvent;
+use assistant_providers::base::{ChatDelta, ProviderError};
 use assistant_providers::types::{ChatMessage, MessageRole, ToolSpec};
+
+/// 单个脚本 `ChatDelta` 经下行桥接投影为中性流事件。
+///
+/// 测试侧统一入口：内核只消费 `StreamEvent`，脚本仍以 wire 形状书写，
+/// 避免每个用例各自展开桥接细节。
+pub fn events_of(delta: &ChatDelta) -> Vec<StreamEvent> {
+    let context_window_tokens = delta.usage.as_ref().and_then(|u| u.context_window_tokens);
+    assistant_providers::chat_delta_to_events(delta, context_window_tokens)
+}
+
+/// 把一串脚本 `ChatDelta` 展平为可直接喂给 `consume` 的事件流。
+pub fn events_stream(deltas: Vec<ChatDelta>) -> Vec<Result<StreamEvent, ProviderError>> {
+    deltas.iter().flat_map(events_of).map(Ok).collect()
+}
 
 /// 纯文本消息：其余字段一律缺省。
 pub fn text_msg(role: MessageRole, content: &str) -> ChatMessage {
