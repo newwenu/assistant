@@ -39,6 +39,7 @@ const TRAVERSAL_FILES = [
 const FEATURE_PROBE_PREFIX: Record<string, string> = {
   timekeeper: "tools",
   serial_debug: "tools",
+  model_convert: "tools",
 };
 
 interface FeatureEntry {

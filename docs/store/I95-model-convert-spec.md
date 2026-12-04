@@ -91,7 +91,7 @@
 | --- | --- | --- | --- |
 | safetensors 单文件 | ✅ 重写 / 精度重编码 | ⚠️ 需同目录 `config.json` + `tokenizer.json` | ⚠️ 同上 |
 | PyTorch `.bin` 单文件 | ✅ | ⚠️ 需同目录 `config.json` + `tokenizer.json` | ⚠️ 同上 |
-| GGUF 单文件 | ✅（警告：分词器不随行） | ✅ 重写 / 精度重编码 | ⏳ P4（需合成 `tokenizer.json`） |
+| GGUF 单文件 | ✅（警告：分词器不随行） | ✅ 重写 / 精度重编码 | ✅（合成 `config.json` + `tokenizer.json`） |
 | HuggingFace 目录 | ✅（多分片合并为单文件） | ⚠️ 需 `config.json` + `tokenizer.json` | ✅ 重分片 + 重写 |
 
 `HuggingFace 目录` 指含 `config.json` 且带 `*.safetensors`（或 `*.bin`）+ 可选 `model.safetensors.index.json` 的目录。
@@ -207,16 +207,19 @@
 | --- | --- | --- |
 | `kind.rs` | 格式检测（后缀候选 + magic/opcode 校验） | 只回答「这是什么」，不读张量 |
 | `tensor.rs` | 逻辑张量抽象、dtype 三方映射、dtype 转换 | 无 IO，纯函数，可单测 |
+| `error.rs` | 错误码封闭集合与到 DTO 的映射 | 只定义失败分类，不做 IO、不持状态 |
 | `read/safetensors.rs` | 头解析 + 张量定位 | 只产出 `TensorSource` 迭代器 |
 | `read/gguf.rs` | 头解析、KV 元数据、对齐、张量表 | 同上 |
 | `read/torch_bin.rs` | 受限 pickle 白名单解析 + storage 顺序 | 同上 |
 | `read/hf_dir.rs` | 分片枚举、`index.json`、伴随文件探测 | 复用上面三个 reader |
+| `inspect.rs` | 体检编排：按 `kind` 分派 reader，组装 `ModelInspectDto` | 只读不写，不碰目标格式 |
 | `write/safetensors.rs` | 布局计算 + 流式写 + 原子改名 | 只接受 `TensorStream` |
 | `write/gguf.rs` | KV 序列化 + 对齐布局 + 流式写 | 同上 |
 | `write/hf_dir.rs` | 重分片 + `index.json` + 伴随文件拷贝 | 同上 |
 | `meta/config.rs` | HF `config.json` ↔ GGUF KV 映射 | 纯数据映射，无 IO |
 | `meta/tokenizer.rs` | HF `tokenizer.json` ↔ GGUF 词表/merges 映射 | 同上 |
 | `job.rs` | 作业槽、进度统计、取消标志、节流 | 唯一持有跨线程状态的地方 |
+| `convert.rs` | 转换管线编排：方向校验、布局规划、逐张量搬运、收尾 | 只调度 reader/writer，不解析字节布局 |
 
 `read/*` 与 `write/*` 之间的唯一接口是「张量流」（逐张量产出 `(meta, bytes)`），禁止 reader 与 writer 互相直接引用——这是 `CODE-SPLIT-PRINCIPLE` 的职责边界，也让 N×M 方向组合不必写 N×M 条代码路径。
 
@@ -290,7 +293,7 @@ detect → inspect（校验方向状态）→ 规划布局 → 逐张量 [读 | 
 
 HF `config.json` → KV 映射：`hidden_size`→`embedding_length`、`num_hidden_layers`→`block_count`、`num_attention_heads`→`head_count`、`num_key_value_heads`→`head_count_kv`、`intermediate_size`→`feed_forward_length`、`max_position_embeddings`→`context_length`、`rms_norm_eps`→`layer_norm_rms_epsilon`、`rope_theta`→`rope.freq_base`、`head_dim`→`rope.dimension_count`（缺省 `hidden_size / head_count`）。
 
-v1 架构白名单：`llama`、`qwen2`、`qwen3`、`mistral`、`gemma3`。白名单外 → `UnsupportedArchitecture`，不做「猜架构」（猜错等于产出不可用文件）。
+v1 架构白名单：`llama`、`qwen2`、`qwen3`、`mistral`、`gemma3`、`phi3`、`deepseek2`（HF `deepseek_v2` 经显式别名映射到 `deepseek2`）。白名单外 → `UnsupportedArchitecture`，不做「猜架构」（猜错等于产出不可用文件）。
 
 ---
 
@@ -345,14 +348,14 @@ v1 架构白名单：`llama`、`qwen2`、`qwen3`、`mistral`、`gemma3`。白名
 | 1 | 清单登记 | `config/features.json` 增 `"model_convert": { "default": true }` |
 | 2 | 预置同步 | `config/presets.json` 的 `full` 加入 `model_convert`，并新增 `model-convert-only`（N16 强制要求单特性预置） |
 | 3 | crate 落地 | `src-tauri/crates/assistant-model-convert/{Cargo.toml,src/lib.rs}` + workspace `members` 与 `[workspace.dependencies]` 登记 |
-| 4 | 主 app 依赖与特性 | `src-tauri/Cargo.toml`：`model_convert = ["dep:assistant-model-convert"]`，`default` 加入 `model_convert` |
+| 4 | 主 app 依赖与特性 | `src-tauri/Cargo.toml`：`[dependencies]` 增 `assistant-model-convert = { workspace = true, optional = true }`（`dep:` 语法要求依赖本身先以 `optional` 声明），`[features]` 增 `model_convert = ["dep:assistant-model-convert"]`，`default` 加入 `model_convert` |
 | 5 | 插件文件 | `src-tauri/src/feature_plugins/model_convert_plugin.rs`（双互斥 `#[cfg]` 块 + 块外 `pub(crate) use mounted::{init, on_exit, on_setup}`），`generate_handler![...]` 列出 5 条命令（ACL 由此派生，N3） |
 | 6 | 插件模块登记 | `src-tauri/src/feature_plugins/mod.rs` 增 `pub mod model_convert_plugin;`（1 行，无 cfg） |
 | 7 | 命令目录 | `src-tauri/src/cmd/model_convert/{mod.rs,inspect.rs,convert.rs}` + `src-tauri/src/cmd/mod.rs` 增 1 行 `#[cfg(feature = "model_convert")] pub(crate) mod model_convert;`（**该特性后端 cfg 行数 = 1**，满足 ≤3 约束） |
 | 8 | 前端特性目录 | `src/features/model_convert/{module.ts,ipc.ts,tool/*}`（§7.1） |
 | 9 | 探针前缀登记 | `src/features/__tests__/coreBoundary.test.ts` 的 `FEATURE_PROBE_PREFIX` 增 `model_convert: "tools"` |
 | 10 | 生成器执行 | `npm run contract:gen`（产出 5 件装配面 + DTO 类型），生成物不手改 |
-| 11 | 门禁与快照 | `src/features/__tests__/toolRegistryOrder.test.ts` 更新顺序快照（`model-convert` 追加末尾）与计数（24 → 25）；`.github/workflows/ci.yml` 增 `model_convert` 单特性 lane 三步（编译 / `assembly_contract` / `assert-feature-shed`）与 slim 态字符串探针 `--feature model_convert --prefix tools`（N17） |
+| 11 | 门禁与快照 | `src/features/__tests__/toolRegistryOrder.test.ts` 更新顺序快照（`model-convert` 追加末尾）与计数（24 → 25）；`.github/workflows/ci.yml` 增 `model_convert` 单特性 lane 三步（编译 / `assembly_contract` / `assert-feature-shed`）、slim 构建命令追加 `MODEL_CONVERT_ENABLED=0`（`coreBoundary.test.ts` 对每个清单特性断言该 env 出现），以及 slim 态字符串探针 `--feature model_convert --prefix tools`（N17） |
 
 **命令层薄**：`src-tauri/src/cmd/model_convert/*.rs` 只做参数解包、DTO 组装与错误映射，业务全部在 crate 内（`CODE-SPLIT-PRINCIPLE`）。
 
@@ -424,7 +427,7 @@ v1 架构白名单：`llama`、`qwen2`、`qwen3`、`mistral`、`gemma3`。白名
 | OQ3 | 待定 | 是否暴露「只体检不转换」的批量模式（v1 按单文件不做） |
 | OQ4 | 待定 | `tensorLimit` 上限 5000 是否够用（超大 MoE 模型张量数可达数千） |
 | OQ5 | 待定 | 慢盘（网络盘、外接 USB）下 `etaMs` 可能给出十分钟以上甚至数小时的数值，是否改为「不显示」而非给数；v1 先按 §5.3 如实给数 |
-| TBR1 | 延后 P4 | GGUF → `hf_dir`：由 GGUF 词表合成 `tokenizer.json` |
-| TBR2 | 延后 P4 | 架构白名单扩展（`phi3`、`deepseek2` 等） |
+| TBR1 | 已完成 P4 | GGUF → `hf_dir`：由 GGUF 词表合成 `tokenizer.json`（`gpt2`→BPE、`llama`→Unigram，其余拒绝） |
+| TBR2 | 已完成 P4 | 架构白名单扩展至 `phi3`、`deepseek2`（HF `deepseek_v2` 别名） |
 | TBR3 | 延后 | 转换历史记录（最近 N 次作业与输出路径） |
 | TBR4 | 延后 | 输出后自动用系统默认程序打开所在目录（`opener:default` 已就绪） |

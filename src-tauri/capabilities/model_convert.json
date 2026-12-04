@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "model_convert",
+  "description": "Capability for the optional model_convert feature",
+  "windows": [
+    "main",
+    "orb"
+  ],
+  "permissions": [
+    "model-convert:default"
+  ]
+}

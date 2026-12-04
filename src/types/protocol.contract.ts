@@ -306,7 +306,19 @@ pdf: ModelCapabilityDto | null,
  * 附件能力事实；存量 models_json 无此字段，缺省即 None。
  */
 attachment: ModelCapabilityDto | null, };
+export type ModelConvertCapabilitiesDto = { directions: Array<ModelConvertDirectionDto>, architectures: Array<string>, maxTensors: number, shardBytesDefault: number, };
+export type ModelConvertDirectionDto = { source: ModelSourceKindDto, target: ModelTargetKindDto, status: ModelConvertDirectionStatusDto, requires: Array<string>, reason: string | null, };
+export type ModelConvertDirectionStatusDto = "supported" | "conditional" | "pending" | "unsupported";
+export type ModelConvertErrorCodeDto = "invalidInput" | "notFound" | "unsupportedFormat" | "unsupportedDirection" | "unsupportedArchitecture" | "unsupportedTokenizer" | "missingConfig" | "missingTokenizer" | "corruptFile" | "outputExists" | "busy" | "insufficientSpace" | "cancelled" | "io";
+export type ModelConvertErrorDto = { code: ModelConvertErrorCodeDto, message: string, detail: string | null, };
+export type ModelConvertJobDto = { jobId: string, state: ModelConvertStateDto, phase: ModelConvertPhaseDto | null, bytesDone: number, bytesTotal: number, tensorDone: number, tensorTotal: number, currentTensor: string | null, sourceKind: ModelSourceKindDto | null, targetKind: ModelTargetKindDto | null, outputPath: string | null, error: ModelConvertErrorDto | null, startedAtMs: number | null, finishedAtMs: number | null, };
+export type ModelConvertOptionsDto = { targetKind: ModelTargetKindDto, outputPath: string, dtype?: string | null, overwrite: boolean, };
+export type ModelConvertPhaseDto = "preparing" | "reading" | "writing" | "finalizing";
+export type ModelConvertProgressDto = { jobId: string, phase: ModelConvertPhaseDto, bytesDone: number, bytesTotal: number, tensorDone: number, tensorTotal: number, currentTensor: string | null, bytesPerSec: number | null, etaMs: number | null, };
+export type ModelConvertRequestDto = { inputPath: string, options: ModelConvertOptionsDto, };
+export type ModelConvertStateDto = "idle" | "running" | "cancelling" | "succeeded" | "failed" | "cancelled";
 export type ModelDetailDto = { attempt: number, retryReason: string | null, promptTokens: number | null, completionTokens: number | null, finishReason: string | null, toolCallCount: number, };
+export type ModelDtypeCountDto = { dtype: string, tensorCount: number, bytes: number, };
 export type ModelEffortSupportDto = { modelId: string, 
 /**
  * 该端点可原样下发的档位；端点不归一（responses）时等于目录声明档位。
@@ -316,6 +328,10 @@ expressible: Array<string>,
  * 目录声明但会被该端点丢弃的档位（保序）；别名档位不计入。
  */
 unsupported: Array<string>, };
+export type ModelInspectDto = { path: string, kind: ModelSourceKindDto, fileSizeBytes: number, tensorCount: number, tensorBytes: number, dtypeBreakdown: Array<ModelDtypeCountDto>, isQuantized: boolean, quantScheme: string | null, shardCount: number, hasConfig: boolean, hasTokenizer: boolean, hasChatTemplate: boolean, arch: string | null, name: string | null, tensors: Array<ModelTensorInfoDto>, tensorsTruncated: boolean, warnings: Array<string>, };
+export type ModelSourceKindDto = "safetensors" | "torch_bin" | "gguf" | "hf_dir";
+export type ModelTargetKindDto = "safetensors" | "gguf" | "hf_dir";
+export type ModelTensorInfoDto = { name: string, dtype: string, shape: Array<number>, bytes: number, isQuantized: boolean, };
 export type MousePositionDto = { clientX: number, clientY: number, };
 export type NodeStateDto = "pending" | "running" | "waiting" | "finished" | "error" | "skipped" | "cancelled";
 export type OrbBallGeometryDto = { ballWidth: number, ballHeight: number, windowWidth: number, windowHeight: number, 

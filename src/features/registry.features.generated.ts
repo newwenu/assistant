@@ -20,5 +20,9 @@ export async function loadFeatureModules(): Promise<FeatureModule[]> {
     const { serialDebugModule } = await import("./serial_debug/module");
     modules.push(serialDebugModule);
   }
+  if (__MODEL_CONVERT_ENABLED__) {
+    const { modelConvertModule } = await import("./model_convert/module");
+    modules.push(modelConvertModule);
+  }
   return modules;
 }

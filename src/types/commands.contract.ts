@@ -127,6 +127,13 @@ export const commandGroups = {
     "unlock_conversation",
     "update_mcp_server",
   ],
+  model_convert: [
+    "model_convert_cancel",
+    "model_convert_capabilities",
+    "model_convert_inspect",
+    "model_convert_start",
+    "model_convert_status",
+  ],
   serial_debug: [
     "serial_debug_close",
     "serial_debug_list_ports",

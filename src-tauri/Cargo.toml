@@ -26,6 +26,7 @@ members = [
     "crates/assistant-resource-probe",
     "crates/assistant-serial",
     "crates/assistant-orchestrator",
+    "crates/assistant-model-convert",
 ]
 
 [workspace.package]
@@ -117,6 +118,7 @@ assistant-crash = { path = "crates/assistant-crash" }
 assistant-resource-probe = { path = "crates/assistant-resource-probe" }
 assistant-serial = { path = "crates/assistant-serial" }
 assistant-orchestrator = { path = "crates/assistant-orchestrator" }
+assistant-model-convert = { path = "crates/assistant-model-convert" }
 arboard = "3"
 csv = "1"
 hmac = "0.12"
@@ -162,7 +164,7 @@ ssh-key = { version = "0.6", features = ["encryption", "rsa", "ed25519"] }
 rsa = { version = "0.9", features = ["pem"] }
 
 [features]
-default = ["vault", "timekeeper", "serial_debug"]
+default = ["vault", "timekeeper", "serial_debug", "model_convert"]
 vault = [
     "dep:assistant-vault",
     "dep:assistant-sync",
@@ -171,6 +173,7 @@ vault = [
 ]
 timekeeper = ["dep:assistant-clock"]
 serial_debug = ["dep:assistant-serial"]
+model_convert = ["dep:assistant-model-convert"]
 
 # P7-C5 端到端夹具：仅测试用，不进 Tauri bundle
 [[bin]]
@@ -219,6 +222,7 @@ assistant-sync = { workspace = true, optional = true }
 assistant-vault = { workspace = true, optional = true }
 assistant-clock = { workspace = true, optional = true }
 assistant-serial = { workspace = true, optional = true }
+assistant-model-convert = { workspace = true, optional = true }
 assistant-crash = { workspace = true }
 assistant-resource-probe = { workspace = true }
 assistant-orchestrator = { workspace = true }

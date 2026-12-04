@@ -241,6 +241,7 @@ dependencies = [
  "assistant-crash",
  "assistant-crypto",
  "assistant-i18n",
+ "assistant-model-convert",
  "assistant-orb",
  "assistant-orchestrator",
  "assistant-protocol",
@@ -342,6 +343,16 @@ name = "assistant-i18n"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "assistant-model-convert"
+version = "0.1.0"
+dependencies = [
+ "assistant-protocol",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

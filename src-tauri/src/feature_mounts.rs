@@ -19,6 +19,12 @@ pub(crate) struct FeatureMount {
 }
 const MOUNTS: &[FeatureMount] = &[
     FeatureMount {
+        id: "model_convert",
+        plugin: crate::feature_plugins::model_convert_plugin::init,
+        on_setup: crate::feature_plugins::model_convert_plugin::on_setup,
+        on_exit: crate::feature_plugins::model_convert_plugin::on_exit,
+    },
+    FeatureMount {
         id: "serial_debug",
         plugin: crate::feature_plugins::serial_debug_plugin::init,
         on_setup: crate::feature_plugins::serial_debug_plugin::on_setup,

@@ -1,7 +1,10 @@
 {
-  "full": { "features": ["vault", "timekeeper", "serial_debug"] },
+  "full": {
+    "features": ["vault", "timekeeper", "serial_debug", "model_convert"]
+  },
   "slim": { "features": [] },
   "vault-only": { "features": ["vault"] },
   "timekeeper-only": { "features": ["timekeeper"] },
-  "serial-debug-only": { "features": ["serial_debug"] }
+  "serial-debug-only": { "features": ["serial_debug"] },
+  "model-convert-only": { "features": ["model_convert"] }
 }

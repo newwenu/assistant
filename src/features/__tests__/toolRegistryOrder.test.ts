@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { aggregate } from "@/features/aggregate";
+import { modelConvertModule } from "@/features/model_convert/module";
 import { serialDebugModule } from "@/features/serial_debug/module";
 import { timekeeperModule } from "@/features/timekeeper/module";
 import { getTools, setFeatureTools } from "@/tools/framework/registry";
@@ -37,6 +38,7 @@ const ALL_ORDER = [
   "timekeeper",
   ...CORE_ORDER.slice(12),
   "serial-debug",
+  "model-convert",
 ];
 
 afterEach(() => setFeatureTools([]));
@@ -46,8 +48,12 @@ describe("A4 工具页顺序快照", () => {
     expect(getTools().map((tool) => tool.id)).toEqual(CORE_ORDER);
   });
 
-  it("开启态：特性工具按 order 并入后共 24 个，顺序与改造前一致", () => {
-    const featureTools = aggregate([timekeeperModule, serialDebugModule]).tools;
+  it("开启态：特性工具按 order 并入后共 25 个，顺序与改造前一致", () => {
+    const featureTools = aggregate([
+      timekeeperModule,
+      serialDebugModule,
+      modelConvertModule,
+    ]).tools;
     setFeatureTools(featureTools);
     expect(getTools().map((tool) => tool.id)).toEqual(ALL_ORDER);
   });

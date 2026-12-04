@@ -4,6 +4,7 @@
 // 取值是 ACL 插件名（下划线转连字符），供 `plugin:<namespace>|<command>` 拼接。
 
 export const FEATURE_IDS = [
+  "model-convert",
   "serial-debug",
   "timekeeper",
   "vault",

@@ -27,6 +27,7 @@ const EXPECTED_CATEGORIES: Record<string, string> = {
   "fs-link": "dev",
   timekeeper: "productivity",
   "serial-debug": "dev",
+  "model-convert": "converter",
 };
 
 describe("工具分类回归", () => {

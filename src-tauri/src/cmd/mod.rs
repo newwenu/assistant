@@ -9,6 +9,8 @@ pub(crate) mod conversation;
 mod ext_conf;
 mod mascot_asset;
 mod mcp;
+#[cfg(feature = "model_convert")]
+pub(crate) mod model_convert;
 pub(crate) mod orb;
 pub(crate) mod orchestration;
 mod os_tool_exec;

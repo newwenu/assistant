@@ -7,5 +7,8 @@
   },
   "serial_debug": {
     "default": true
+  },
+  "model_convert": {
+    "default": true
   }
 }
