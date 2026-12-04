@@ -7,7 +7,7 @@ use log::{debug, warn};
 
 use crate::base::{ChatDelta, ChatMessage, ChatOptions, ChatStream, ProviderError};
 use crate::openai::responses_types::{
-    parse_responses_output_item, parse_responses_replay_capture, ResponsesDone,
+    parse_responses_output_item, parse_responses_replay_capture, parse_responses_usage,
     ResponsesStreamEvent,
 };
 use crate::sse_log::SseLogCollector;
@@ -15,7 +15,7 @@ use crate::stream::stats::StreamStats;
 use crate::stream::timeout::{StreamTimeoutController, StreamTimeoutStage};
 use crate::types::chat_delta::unified_responses_into_chat_deltas;
 use crate::types::unified::{
-    ReasoningContentKind, ToolCallCompletion, UnifiedResponse, UnifiedToolCall,
+    ReasoningContentKind, ToolCallCompletion, UnifiedResponse, UnifiedTokenUsage, UnifiedToolCall,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -59,6 +59,34 @@ fn responses_completed_tool_call_completion(saw_function_call: bool) -> ToolCall
         ToolCallCompletion::NormalToolUse
     } else {
         ToolCallCompletion::NormalNoToolUse
+    }
+}
+
+/// 终态事件的 usage：未上报与解析失败各记一条 warn，单字段缺失按 0 继续搬运。
+fn responses_usage(
+    response: Option<&serde_json::Value>,
+    event_kind: &str,
+) -> Option<UnifiedTokenUsage> {
+    let Some(response) = response else {
+        warn!("[Responses SSE] {event_kind} 缺少 response 对象，无法读取 usage");
+        return None;
+    };
+    match parse_responses_usage(response) {
+        Ok(Some(usage)) => {
+            let missing = usage.missing_main_fields();
+            if !missing.is_empty() {
+                warn!("[Responses SSE] {event_kind} usage 主字段缺失 {missing:?}，按 0 搬运");
+            }
+            Some(usage.into())
+        }
+        Ok(None) => {
+            warn!("[Responses SSE] {event_kind} 未上报 usage");
+            None
+        }
+        Err(err) => {
+            warn!("[Responses SSE] {event_kind} usage 解析失败：{err}");
+            None
+        }
     }
 }
 
@@ -633,12 +661,7 @@ pub(crate) fn responses_stream(
                             }
                         }
 
-                        let usage = resp_event.response.clone().and_then(|v| {
-                            serde_json::from_value::<ResponsesDone>(v)
-                                .ok()
-                                .and_then(|r| r.usage)
-                                .map(Into::into)
-                        });
+                        let usage = responses_usage(resp_event.response.as_ref(), &resp_event.kind);
 
                         received_finish_reason = true;
                         unified_responses.push(UnifiedResponse {
@@ -690,12 +713,7 @@ pub(crate) fn responses_stream(
                                 _ => ToolCallCompletion::Unknown,
                             };
 
-                        let usage = resp_event.response.clone().and_then(|v| {
-                            serde_json::from_value::<ResponsesDone>(v)
-                                .ok()
-                                .and_then(|r| r.usage)
-                                .map(Into::into)
-                        });
+                        let usage = responses_usage(resp_event.response.as_ref(), &resp_event.kind);
 
                         received_finish_reason = true;
                         unified_responses.push(UnifiedResponse {

@@ -113,9 +113,23 @@ fn build_content(m: &ChatMessage, target: OpenAiTarget) -> Value {
 
     // 无媒体时保持字符串形状（部分第三方兼容端点只接受字符串 content）；
     // 正文一律从块里取纯文本，避免把 ContentBlock JSON 字面量发给模型。
-    match blocks {
-        Some(blocks) => json!(plain_text_of(&blocks)),
-        None => json!(m.content),
+    json!(text_content(m))
+}
+
+/// 消息正文的纯文本视图：有内容块时拼接文本块，否则原样返回 `content`。
+fn text_content(m: &ChatMessage) -> String {
+    match blocks_of(m) {
+        Some(blocks) => plain_text_of(&blocks),
+        None => m.content.clone(),
+    }
+}
+
+fn content_is_empty(content: &Value) -> bool {
+    match content {
+        Value::String(text) => text.trim().is_empty(),
+        Value::Array(parts) => parts.is_empty(),
+        Value::Null => true,
+        _ => false,
     }
 }
 
@@ -156,52 +170,124 @@ fn tool_arguments_json(arguments: &str) -> String {
     }
 }
 
+/// 空工具结果的出站占位：`/responses` 的 `function_call_output` 不允许空 `output`。
+const EMPTY_TOOL_OUTPUT: &str = "(空结果)";
+
 pub(crate) fn convert_messages(messages: &[ChatMessage], target: OpenAiTarget) -> Vec<Value> {
-    messages
-        .iter()
-        .map(|m| match m.role {
-            MessageRole::Tool => {
-                let tool_call_id = m.tool_call_id.as_deref().unwrap_or("");
-                json!({
-                    "role": "tool",
-                    "tool_call_id": tool_call_id,
-                    "content": m.content
-                })
-            }
-            MessageRole::Assistant if m.tool_calls.is_some() => {
-                let tool_calls: Vec<Value> = m
-                    .tool_calls
-                    .as_ref()
-                    .map(|calls| {
-                        calls
-                            .iter()
-                            .map(|tc| {
-                                json!({
-                                    "id": tc.id,
-                                    "type": "function",
-                                    "function": {
-                                        "name": tc.name,
-                                        "arguments": tool_arguments_json(&tc.arguments)
-                                    }
-                                })
+    match target {
+        // `/responses` 的 `input` 是 item 数组：工具调用与工具结果各有独立 item 类型，
+        // 且任何 message item 的 `content` 不能为空（否则整请求 400），必须单独构造。
+        OpenAiTarget::Responses => responses_input_items(messages),
+        OpenAiTarget::ChatCompletions => messages.iter().map(chat_completion_message).collect(),
+    }
+}
+
+fn chat_completion_message(m: &ChatMessage) -> Value {
+    match m.role {
+        MessageRole::Tool => {
+            let tool_call_id = m.tool_call_id.as_deref().unwrap_or("");
+            json!({
+                "role": "tool",
+                "tool_call_id": tool_call_id,
+                "content": m.content
+            })
+        }
+        MessageRole::Assistant if m.tool_calls.is_some() => {
+            let tool_calls: Vec<Value> = m
+                .tool_calls
+                .as_ref()
+                .map(|calls| {
+                    calls
+                        .iter()
+                        .map(|tc| {
+                            json!({
+                                "id": tc.id,
+                                "type": "function",
+                                "function": {
+                                    "name": tc.name,
+                                    "arguments": tool_arguments_json(&tc.arguments)
+                                }
                             })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                json!({
-                    "role": "assistant",
-                    "content": if m.content.is_empty() { Value::Null } else { json!(m.content) },
-                    "tool_calls": tool_calls
+                        })
+                        .collect()
                 })
+                .unwrap_or_default();
+            json!({
+                "role": "assistant",
+                "content": if m.content.is_empty() { Value::Null } else { json!(m.content) },
+                "tool_calls": tool_calls
+            })
+        }
+        _ => {
+            json!({
+                "role": role_str(&m.role),
+                "content": build_content(m, OpenAiTarget::ChatCompletions)
+            })
+        }
+    }
+}
+
+/// Responses 端点的 `input` item 序列：消息是 `message` item，工具调用是 `function_call`
+/// item，工具结果是 `function_call_output` item。
+///
+/// 与 Chat Completions 的差别不只是字段名：`role = "tool"` 与 `tool_calls` 数组在
+/// `/responses` 上都不是合法输入，且空 `content` 的 message item 会被直接拒绝
+/// （`input: Message content cannot be empty`）。因此这里逐条按 item 语义重排：
+/// 只有工具调用的 assistant 轮次只产出 `function_call` item，不再补空 content 的 message。
+fn responses_input_items(messages: &[ChatMessage]) -> Vec<Value> {
+    let mut items: Vec<Value> = Vec::with_capacity(messages.len());
+
+    for m in messages {
+        match m.role {
+            MessageRole::Tool => {
+                let call_id = m.tool_call_id.as_deref().unwrap_or("");
+                let output = if m.content.trim().is_empty() {
+                    EMPTY_TOOL_OUTPUT.to_string()
+                } else {
+                    m.content.clone()
+                };
+                items.push(json!({
+                    "type": "function_call_output",
+                    "call_id": call_id,
+                    "output": output,
+                }));
+            }
+            MessageRole::Assistant => {
+                let text = text_content(m);
+                if !text.trim().is_empty() {
+                    items.push(json!({ "role": "assistant", "content": text }));
+                }
+                if let Some(calls) = m.tool_calls.as_ref() {
+                    for tc in calls {
+                        items.push(json!({
+                            "type": "function_call",
+                            "call_id": tc.id,
+                            "name": tc.name,
+                            "arguments": tool_arguments_json(&tc.arguments),
+                        }));
+                    }
+                }
             }
             _ => {
-                json!({
+                let content = build_content(m, OpenAiTarget::Responses);
+                if content_is_empty(&content) {
+                    // 空消息在 Responses 上无法表达（没有「空 content」的合法 item），
+                    // 直接不下发，避免整请求被拒。
+                    log::warn!(
+                        "[openai] /responses 输入存在空 content 的消息，已跳过: role={:?}",
+                        m.role
+                    );
+                    continue;
+                }
+                items.push(json!({
                     "role": role_str(&m.role),
-                    "content": build_content(m, target)
-                })
+                    "content": content
+                }));
             }
-        })
-        .collect()
+        }
+    }
+
+    items
 }
 
 #[cfg(test)]
@@ -428,10 +514,96 @@ mod tests {
             content_blocks: None,
         };
         let out = convert_messages(&[assistant], OpenAiTarget::Responses);
-        assert_eq!(
-            out[0]["tool_calls"][0]["function"]["arguments"],
-            json!("{}")
-        );
+        assert_eq!(out[0]["type"], json!("function_call"));
+        assert_eq!(out[0]["arguments"], json!("{}"));
+    }
+
+    #[test]
+    fn responses_tool_history_becomes_function_call_items() {
+        let assistant = ChatMessage {
+            role: MessageRole::Assistant,
+            content: String::new(),
+            tool_calls: Some(vec![crate::base::ToolCall {
+                id: "call_1".to_string(),
+                name: "read_file".to_string(),
+                arguments: r#"{"path":"a.txt"}"#.to_string(),
+            }]),
+            tool_call_id: None,
+            name: None,
+            is_error: false,
+            thinking_signature: None,
+            content_blocks: None,
+        };
+        let tool_result = ChatMessage {
+            role: MessageRole::Tool,
+            content: "file body".to_string(),
+            tool_calls: None,
+            tool_call_id: Some("call_1".to_string()),
+            name: Some("read_file".to_string()),
+            is_error: false,
+            thinking_signature: None,
+            content_blocks: None,
+        };
+        let out = convert_messages(&[assistant, tool_result], OpenAiTarget::Responses);
+        // 只有工具调用的 assistant 轮次不产出空 content 的 message item
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0]["type"], json!("function_call"));
+        assert_eq!(out[0]["call_id"], json!("call_1"));
+        assert_eq!(out[0]["name"], json!("read_file"));
+        assert_eq!(out[0]["arguments"], json!(r#"{"path":"a.txt"}"#));
+        assert!(out[0].get("tool_calls").is_none());
+        assert_eq!(out[1]["type"], json!("function_call_output"));
+        assert_eq!(out[1]["call_id"], json!("call_1"));
+        assert_eq!(out[1]["output"], json!("file body"));
+        assert!(out[1].get("role").is_none());
+    }
+
+    #[test]
+    fn responses_assistant_with_text_and_tool_call_keeps_message_item() {
+        let assistant = ChatMessage {
+            role: MessageRole::Assistant,
+            content: "我来读一下".to_string(),
+            tool_calls: Some(vec![crate::base::ToolCall {
+                id: "call_1".to_string(),
+                name: "read_file".to_string(),
+                arguments: r#"{"path":"a.txt"}"#.to_string(),
+            }]),
+            tool_call_id: None,
+            name: None,
+            is_error: false,
+            thinking_signature: None,
+            content_blocks: None,
+        };
+        let out = convert_messages(&[assistant], OpenAiTarget::Responses);
+        assert_eq!(out[0]["role"], json!("assistant"));
+        assert_eq!(out[0]["content"], json!("我来读一下"));
+        assert_eq!(out[1]["type"], json!("function_call"));
+    }
+
+    #[test]
+    fn responses_drops_empty_message_items() {
+        let empty_user = ChatMessage {
+            role: MessageRole::User,
+            content: "   ".to_string(),
+            tool_calls: None,
+            tool_call_id: None,
+            name: None,
+            is_error: false,
+            thinking_signature: None,
+            content_blocks: None,
+        };
+        let empty_assistant = ChatMessage {
+            role: MessageRole::Assistant,
+            content: String::new(),
+            tool_calls: None,
+            tool_call_id: None,
+            name: None,
+            is_error: false,
+            thinking_signature: None,
+            content_blocks: None,
+        };
+        let out = convert_messages(&[empty_user, empty_assistant], OpenAiTarget::Responses);
+        assert!(out.is_empty());
     }
 
     #[test]

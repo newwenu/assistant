@@ -42,30 +42,60 @@ pub struct ResponsesDone {
 
 #[derive(Debug, Deserialize)]
 pub struct ResponsesUsage {
-    pub input_tokens: u32,
+    #[serde(default)]
+    pub input_tokens: Option<u32>,
     #[serde(default)]
     pub input_tokens_details: Option<ResponsesInputTokensDetails>,
-    pub output_tokens: u32,
-    pub total_tokens: u32,
+    #[serde(default)]
+    pub output_tokens: Option<u32>,
+    #[serde(default)]
+    pub total_tokens: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct ResponsesInputTokensDetails {
-    pub cached_tokens: u32,
+    #[serde(default)]
+    pub cached_tokens: Option<u32>,
     #[serde(default)]
     pub cache_write_tokens: Option<u32>,
+}
+
+impl ResponsesUsage {
+    /// 三个主字段中缺失的部分；调用方据此记录告警（缺失字段按 0 搬运）。
+    pub fn missing_main_fields(&self) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if self.input_tokens.is_none() {
+            missing.push("input_tokens");
+        }
+        if self.output_tokens.is_none() {
+            missing.push("output_tokens");
+        }
+        if self.total_tokens.is_none() {
+            missing.push("total_tokens");
+        }
+        missing
+    }
+}
+
+/// 解析 `response.completed` / `response.incomplete` 的 `response` 对象里的 usage。
+///
+/// `Ok(None)` = 上游未上报 usage；`Err` = usage 形状非法（含其它字段类型不匹配）。
+pub fn parse_responses_usage(response: &Value) -> Result<Option<ResponsesUsage>, String> {
+    let done: ResponsesDone =
+        serde_json::from_value(response.clone()).map_err(|err| err.to_string())?;
+    Ok(done.usage)
 }
 
 impl From<ResponsesUsage> for UnifiedTokenUsage {
     fn from(usage: ResponsesUsage) -> Self {
         let (cached_content_token_count, cache_creation_token_count) = usage
             .input_tokens_details
-            .map(|details| (Some(details.cached_tokens), details.cache_write_tokens))
+            .map(|details| (details.cached_tokens, details.cache_write_tokens))
             .unwrap_or((None, None));
         Self {
-            prompt_token_count: usage.input_tokens,
-            candidates_token_count: usage.output_tokens,
-            total_token_count: usage.total_tokens,
+            prompt_token_count: usage.input_tokens.unwrap_or(0),
+            candidates_token_count: usage.output_tokens.unwrap_or(0),
+            total_token_count: usage.total_tokens.unwrap_or(0),
             reasoning_token_count: None,
             cached_content_token_count,
             cache_creation_token_count,
@@ -242,6 +272,47 @@ mod tests {
         ).unwrap();
         let u: UnifiedTokenUsage = zero_write.into();
         assert_eq!(u.cache_creation_token_count, Some(0));
+    }
+
+    #[test]
+    fn responses_usage_tolerates_missing_main_fields() {
+        let partial: ResponsesUsage = serde_json::from_str(r#"{"output_tokens":40}"#).unwrap();
+        assert_eq!(
+            partial.missing_main_fields(),
+            vec!["input_tokens", "total_tokens"]
+        );
+        let u: UnifiedTokenUsage = partial.into();
+        assert_eq!(u.prompt_token_count, 0);
+        assert_eq!(u.candidates_token_count, 40);
+        assert_eq!(u.total_token_count, 0);
+    }
+
+    #[test]
+    fn responses_usage_details_without_cached_tokens() {
+        let usage: ResponsesUsage = serde_json::from_str(
+            r#"{"input_tokens":200,"input_tokens_details":{},"output_tokens":40,"total_tokens":240}"#,
+        ).unwrap();
+        let u: UnifiedTokenUsage = usage.into();
+        assert_eq!(u.cached_content_token_count, None);
+        assert_eq!(u.cache_creation_token_count, None);
+    }
+
+    #[test]
+    fn parse_responses_usage_distinguishes_absent_and_invalid() {
+        assert!(parse_responses_usage(&json!({"id": "resp_1"}))
+            .unwrap()
+            .is_none());
+
+        let usage = parse_responses_usage(&json!({"id": "resp_1", "usage": {"input_tokens": 10}}))
+            .unwrap()
+            .expect("usage 存在");
+        assert_eq!(usage.input_tokens, Some(10));
+        assert_eq!(
+            usage.missing_main_fields(),
+            vec!["output_tokens", "total_tokens"]
+        );
+
+        assert!(parse_responses_usage(&json!({"usage": "oops"})).is_err());
     }
 
     #[test]

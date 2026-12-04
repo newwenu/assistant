@@ -31,7 +31,17 @@ pub fn message_role_from_str(role: &str) -> MessageRole {
         "system" => MessageRole::System,
         "assistant" => MessageRole::Assistant,
         "tool" => MessageRole::Tool,
-        _ => MessageRole::User,
+        "user" | "" => MessageRole::User,
+        other => {
+            // 兜底到 user 是历史行为：`user` 之外的角色一旦漏认，工具结果就会被当成
+            // 用户发言发给模型。存量库的 role 取值受控，走到这里说明出现了非预期取值，
+            // 必须留痕，否则只会在 wire 上表现为「工具输出变成 user 消息」。
+            log::warn!(
+                "[providers] 消息角色取值非预期，已按 user 处理: {:?}",
+                other
+            );
+            MessageRole::User
+        }
     }
 }
 
